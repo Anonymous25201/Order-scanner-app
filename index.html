@@ -106,14 +106,14 @@
 
             <p class="text-slate-400 text-xs flex items-center gap-1.5">
                 <i class="fa-solid fa-circle-info text-indigo-400"></i>
-                Upload order pad photos or use your smartphone via USB as a live scanner machine. Gemini AI automatically extracts article numbers, colors, sizes, and quantities directly into Excel.
+                Open this page on your <b class="text-slate-200">phone</b> and tap <b class="text-emerald-400">Phone Camera Scan</b> — snap each order pad page and Gemini AI extracts article numbers, colors, sizes and quantities into the table instantly. No file transfer to PC needed. When finished, tap <b class="text-emerald-400">Export Excel (.xlsx)</b>.
             </p>
         </div>
 
         <!-- ==========================================
              2. SMARTPHONE USB SCANNER GUIDE (How-To)
              ========================================== -->
-        <div class="bg-gradient-to-r from-teal-950/90 via-slate-800 to-indigo-950 border border-teal-500/40 rounded-3xl p-5 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div class="bg-gradient-to-r from-teal-950/90 via-slate-800 to-indigo-950 border border-teal-500/40 rounded-3xl p-5 shadow-xl hidden md:flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div class="flex items-center gap-3.5">
                 <div class="w-12 h-12 rounded-2xl bg-teal-500/20 text-teal-300 border border-teal-500/50 flex items-center justify-center text-xl shrink-0 shadow-inner">
                     <i class="fa-solid fa-video"></i>
@@ -169,17 +169,17 @@
                         <li><b>Android 14+</b>: Tap USB notification and select <b>"Webcam"</b>.</li>
                         <li><b>Other Android / iPhone</b>: Open <b>DroidCam</b> or <b>Iriun Webcam</b> app (free) via USB.</li>
                         <li>Mount phone on a stand pointing straight down at your order pad.</li>
-                        <li>Click <b>"Open Live USB Scanner"</b> above, select your phone camera, and press <b>Spacebar</b> to scan each page into Excel!</li>
+                        <li>Click <b>"Connect iVCam Scanner"</b> above, select your phone camera, and press <b>Spacebar</b> to scan each page into Excel!</li>
                     </ol>
                 </div>
                 <div class="space-y-2">
-                    <div class="text-emerald-400 font-bold uppercase tracking-wide text-[10px]">Method 2: Directly on Smartphone Browser</div>
+                    <div class="text-emerald-400 font-bold uppercase tracking-wide text-[10px]">Method 2: Directly on Smartphone Browser (fastest — no PC transfer)</div>
                     <ol class="list-decimal list-inside space-y-1.5 text-slate-300">
-                        <li>Open this web page in Chrome/Safari on your phone.</li>
-                        <li>Tap <b>"Click or Drag & Drop Photos Here"</b> — it will open your phone's native camera immediately.</li>
-                        <li>Snap photos of 10, 20 or more order pad pages.</li>
-                        <li>Tap <b>"Start Scanning"</b> — Gemini AI reads the handwriting and builds the table.</li>
-                        <li>Tap <b>"Export Excel (.xlsx)"</b> — download the ready spreadsheet!</li>
+                        <li>Open this web page in Chrome/Safari on your phone and enter your Gemini API Key once.</li>
+                        <li>Tap <b>"Phone Camera Scan Mode"</b> — the rear camera opens full-screen.</li>
+                        <li>Place the order pad page in view and tap <b>"Capture &amp; Auto-Read Page"</b>. Gemini AI reads it instantly and the rows appear in the table — repeat for every page.</li>
+                        <li>Or use <b>"Take Photo"</b> / <b>"Drag &amp; Drop Photos"</b> to add 10–20 pages, they are auto-read one by one.</li>
+                        <li>Fix anything in the table, then tap <b>"Export Excel (.xlsx)"</b> — download the ready spreadsheet!</li>
                     </ol>
                 </div>
             </div>
@@ -211,11 +211,33 @@
              4. PHOTO UPLOAD & SCAN TRIGGER
              ========================================== -->
         <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 space-y-4">
+
+            <!-- ==========================================
+                 PHONE CAMERA SCAN MODE (DIRECT: CAMERA -> AI -> TABLE)
+                 ========================================== -->
+            <button 
+                type="button" 
+                onclick="openPhoneScanner()" 
+                class="w-full bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:brightness-110 active:scale-[0.99] text-white font-black py-4 px-5 rounded-2xl shadow-xl transition flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-3 text-center"
+            >
+                <i class="fa-solid fa-camera text-xl"></i>
+                <span class="text-sm sm:text-base leading-tight">Phone Camera Scan Mode / फोन कैमरा से सीधे स्कैन करें</span>
+                <span class="text-[10px] font-black bg-white/25 border border-white/30 px-2.5 py-1 rounded-full uppercase tracking-wider whitespace-nowrap">Auto-reads every page</span>
+            </button>
+
             <label for="imageInput" class="border-2 border-dashed border-indigo-500/40 hover:border-indigo-400 bg-slate-900/50 hover:bg-slate-900 transition rounded-xl p-6 flex flex-col items-center justify-center cursor-pointer text-center group">
                 <i class="fa-solid fa-cloud-arrow-up text-3xl text-indigo-400 group-hover:scale-110 transition mb-2"></i>
                 <span class="text-sm font-semibold text-slate-200">Click or Drag &amp; Drop Order Pad Photos Here / फोटो यहाँ डालें</span>
-                <span class="text-[11px] text-slate-500 mt-0.5">Select multiple photos at once (JPG, PNG, HEIC) or use phone camera</span>
+                <span class="text-[11px] text-slate-500 mt-0.5">Select multiple photos at once (JPG, PNG, HEIC) from your gallery</span>
                 <input type="file" id="imageInput" multiple accept="image/*" class="hidden" onchange="handleFilesSelect(event)">
+            </label>
+
+            <!-- DIRECT PHONE CAMERA BUTTON (opens rear camera instantly on phones) -->
+            <label for="cameraInput" class="border-2 border-emerald-500/40 hover:border-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/15 transition rounded-xl p-4 flex flex-col items-center justify-center cursor-pointer text-center group">
+                <i class="fa-solid fa-camera text-2xl text-emerald-400 group-hover:scale-110 transition mb-1.5"></i>
+                <span class="text-sm font-bold text-emerald-200">Take Photo / फोटो खींचें <span class="text-[11px] font-semibold text-emerald-400/80">(opens phone camera directly)</span></span>
+                <span class="text-[11px] text-emerald-500/70 mt-0.5">Best for 1 page at a time — reads it into the table automatically</span>
+                <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden" onchange="handleFilesSelect(event)">
             </label>
 
             <!-- Thumbnail Reel -->
@@ -229,7 +251,7 @@
                     class="flex-1 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-3.5 px-4 rounded-xl shadow-lg transition active:scale-95 flex items-center justify-center gap-2 text-sm"
                 >
                     <i class="fa-solid fa-bolt"></i>
-                    <span>Start AI Batch Extraction / स्कैन शुरू करें (<span id="badgeFileCount">0</span>)</span>
+                    <span>Scan Pending Pages / बाकी पेज स्कैन करें (<span id="badgeFileCount">0</span>)</span>
                 </button>
                 <span id="badgeStatus" class="self-center text-xs font-bold text-slate-400 whitespace-nowrap px-2">Idle</span>
             </div>
@@ -355,7 +377,7 @@
                         <tr id="emptyRow">
                             <td colspan="8" class="text-center py-12 text-slate-500">
                                 <i class="fa-solid fa-folder-open text-3xl mb-2 block text-slate-600"></i>
-                                Upload photos or capture from USB Smartphone Camera to populate data.
+                                Upload photos or tap Phone Camera Scan Mode to populate data.
                             </td>
                         </tr>
                     </tbody>
@@ -375,13 +397,13 @@
     <!-- ==========================================
          7. USB / SMARTPHONE CAMERA SCANNER MODAL
          ========================================== -->
-    <div id="usbCamModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
-        <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-3xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <div id="usbCamModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 sm:bg-slate-950/80 backdrop-blur-md flex items-center justify-center sm:p-4 p-0">
+        <div class="bg-slate-900 border-slate-700 sm:border rounded-none sm:rounded-3xl max-w-3xl w-full shadow-2xl overflow-hidden flex flex-col h-full sm:h-auto sm:max-h-[90vh]">
             
-            <div class="p-4 bg-slate-800 border-b border-slate-700 flex justify-between items-center">
+            <div class="p-4 bg-slate-800 border-b border-slate-700 flex justify-between items-center shrink-0">
                 <div class="flex items-center gap-2">
                     <span class="w-3 h-3 rounded-full bg-emerald-400 animate-ping"></span>
-                    <h3 class="text-base font-bold text-white">Live USB Smartphone Desk Scanner</h3>
+                    <h3 class="text-sm sm:text-base font-bold text-white">Phone Page Scanner / पेज स्कैनर</h3>
                 </div>
                 <button onclick="toggleUsbCamModal()" class="text-slate-400 hover:text-white p-1 text-lg">✕</button>
             </div>
@@ -395,12 +417,12 @@
                             <option value="">Detecting phone webcam...</option>
                         </select>
                     </div>
-                    <span class="text-[11px] text-teal-400 font-mono">Tip: Press SPACEBAR to capture</span>
+                    <span class="text-[11px] text-teal-400 font-mono">Tap Capture per page · SPACEBAR on PC</span>
                 </div>
 
                 <!-- Video Viewfinder Frame with Guide Overlays -->
-                <div class="relative bg-black rounded-2xl overflow-hidden aspect-[4/3] flex items-center justify-center border-2 border-indigo-500/50 shadow-inner">
-                    <video id="scannerVideo" autoplay playsinline class="w-full h-full object-contain"></video>
+                <div class="relative bg-black rounded-2xl overflow-hidden aspect-[3/4] sm:aspect-[4/3] flex items-center justify-center border-2 border-indigo-500/50 shadow-inner shrink-0">
+                    <video id="scannerVideo" autoplay playsinline muted class="w-full h-full object-contain"></video>
                     
                     <!-- Document Alignment Reticle -->
                     <div class="absolute inset-8 border-2 border-dashed border-teal-400/40 rounded-xl pointer-events-none flex items-center justify-center">
@@ -412,25 +434,47 @@
                     <div id="camStatusOverlay" class="absolute bottom-3 left-3 bg-slate-950/80 text-white text-xs px-3 py-1 rounded-full border border-slate-700">
                         Ready to scan
                     </div>
+                    <div id="camQueueBadge" class="absolute top-3 right-3 bg-slate-950/85 text-emerald-300 text-[11px] font-bold px-3 py-1 rounded-full border border-emerald-500/40">
+                        0 pages scanned
+                    </div>
                 </div>
 
                 <!-- Action Bar -->
-                <div class="flex gap-2">
+                <div class="flex gap-2 shrink-0">
                     <button 
                         onclick="capturePageFromVideo()" 
                         id="btnSnap"
-                        class="flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-extrabold py-3.5 rounded-xl shadow-lg transition flex items-center justify-center gap-2 text-sm"
+                        class="flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-black py-4 sm:py-3.5 rounded-xl shadow-lg transition flex items-center justify-center gap-2 text-sm sm:text-sm"
                     >
-                        <i class="fa-solid fa-camera"></i>
-                        <span>Capture Page &amp; Add to Queue (Spacebar)</span>
+                        <i class="fa-solid fa-camera text-lg"></i>
+                        <span>Capture &amp; Auto-Read Page / पेज स्कैन करें</span>
+                    </button>
+                    <button 
+                        onclick="toggleTorch()" 
+                        id="btnTorch"
+                        class="hidden bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold px-4 rounded-xl text-sm border border-slate-700"
+                        title="Toggle flashlight for better reading"
+                    >
+                        <i class="fa-solid fa-lightbulb"></i>
+                    </button>
+                    <button 
+                        onclick="downloadExcel()" 
+                        class="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-4 rounded-xl text-sm border border-emerald-500/40"
+                        title="Export Excel now"
+                    >
+                        <i class="fa-solid fa-file-excel"></i>
                     </button>
                     <button 
                         onclick="toggleUsbCamModal()" 
-                        class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold px-5 py-3.5 rounded-xl text-sm"
+                        class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold px-5 py-4 sm:py-3.5 rounded-xl text-sm"
                     >
-                        Close
+                        Done
                     </button>
                 </div>
+
+                <p class="text-[11px] text-slate-500 text-center shrink-0 pb-1">
+                    Every capture is read by AI instantly and added to the table below. Tap <b class="text-emerald-400">Done</b> to review, then <b class="text-emerald-400">Export Excel (.xlsx)</b>.
+                </p>
             </div>
         </div>
     </div>
@@ -453,12 +497,20 @@
         let masterRows = [];
         let masterIndex = null;
         let activeStream = null;
+        let pageSeq = 0;          // Stable page numbers that survive thumbnail deletion
+        let torchOn = false;
+        let isScanning = false;
 
-        // Current Gemini models
+        // Universal Gemini model sequence with automatic fallback
         const MODEL_SEQUENCE = [
+            "gemini-2.5-flash",
+            "gemini-2.0-flash",
+            "gemini-1.5-flash",
             "gemini-flash-latest",
             "gemini-3.5-flash",
-            "gemini-3.1-flash-lite"
+            "gemini-3.1-flash-lite",
+            "gemini-2.5-pro",
+            "gemini-1.5-pro"
         ];
 
         window.onload = function() {
@@ -467,6 +519,8 @@
                 userApiKey = storedKey;
                 document.getElementById('apiKeyInput').value = storedKey;
             }
+
+            loadState();
 
             // Keyboard shortcut for spacebar capture when live camera modal is open
             window.addEventListener('keydown', (e) => {
@@ -496,6 +550,7 @@
         document.getElementById('topDealerInput').addEventListener('input', function(e) {
             const val = e.target.value.trim() || 'UNKNOWN DEALER';
             document.getElementById('kpiDealerName').innerText = val;
+            saveState();
         });
 
         function toggleHowTo() {
@@ -533,7 +588,53 @@
             }, 3500);
         }
 
+        function setStatus(text, colorClass) {
+            const el = document.getElementById('badgeStatus');
+            el.innerText = text;
+            el.className = `font-bold ${colorClass || 'text-slate-400'}`;
+        }
+
+        // --- AUTO-SAVE (rows survive refresh / browser tab kill on phones) ---
+        const STORAGE_ROWS = 'order_scanner_rows_v1';
+        const STORAGE_DEALER = 'order_scanner_dealer_v1';
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_ROWS, JSON.stringify(masterRows));
+                localStorage.setItem(STORAGE_DEALER, document.getElementById('topDealerInput').value);
+            } catch (e) {
+                console.warn("Could not autosave:", e);
+            }
+        }
+
+        function loadState() {
+            try {
+                const dealer = localStorage.getItem(STORAGE_DEALER);
+                if (dealer) {
+                    document.getElementById('topDealerInput').value = dealer;
+                    document.getElementById('kpiDealerName').innerText = dealer;
+                }
+
+                const saved = JSON.parse(localStorage.getItem(STORAGE_ROWS) || '[]');
+                if (Array.isArray(saved) && saved.length > 0) {
+                    masterRows = saved;
+                    renderTable(masterRows);
+                    updateStats();
+                    showToast(`Restored ${saved.length} rows from your last session.`);
+                }
+            } catch (e) {
+                console.warn("Could not restore state:", e);
+            }
+        }
+
         // --- USB / LIVE CAMERA FUNCTIONS (WITH IVCAM AUTO-DETECTION) ---
+        async function openPhoneScanner() {
+            const modal = document.getElementById('usbCamModal');
+            modal.classList.remove('hidden');
+            // On phones this opens the rear camera full-screen; on PC it opens the webcam.
+            await startCameraStream(null, false);
+        }
+
         async function connectIvCam() {
             const modal = document.getElementById('usbCamModal');
             modal.classList.remove('hidden');
@@ -587,6 +688,16 @@
                 activeStream = await navigator.mediaDevices.getUserMedia(constraints);
                 video.srcObject = activeStream;
 
+                // Flashlight button only when the camera supports torch (most phones)
+                torchOn = false;
+                try {
+                    const track = activeStream.getVideoTracks()[0];
+                    const hasTorch = !!(track && track.getCapabilities && track.getCapabilities().torch);
+                    document.getElementById('btnTorch').classList.toggle('hidden', !hasTorch);
+                } catch (e) {
+                    document.getElementById('btnTorch').classList.add('hidden');
+                }
+
                 // Re-enumerate to get updated labels with permissions granted
                 const updatedDevices = await navigator.mediaDevices.enumerateDevices();
                 const updatedVideoDevices = updatedDevices.filter(d => d.kind === 'videoinput');
@@ -613,12 +724,13 @@
                     statusOverlay.innerHTML = `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-circle-check"></i> Connected to iVCam Smartphone</span> - Press <b>SPACEBAR</b> to scan`;
                     showToast("Connected to iVCam Smartphone Scanner!");
                 } else {
-                    statusOverlay.innerHTML = `Camera Active - Press <b>SPACEBAR</b> to capture`;
+                    statusOverlay.innerHTML = `Camera ready — tap <b>Capture &amp; Auto-Read</b> for each page`;
                 }
+                updateQueueBadge();
             } catch (err) {
                 console.error("Camera access error:", err);
                 statusOverlay.innerText = "Camera access error: " + err.message;
-                alert("Could not start iVCam / Camera. Please make sure iVCam is running on your phone & PC, then allow camera access in browser.");
+                alert("Could not start the camera. On your phone: allow camera permission when the browser asks, and make sure you are on https://. On PC: check that no other app is using the camera.");
             }
         }
 
@@ -636,6 +748,27 @@
             }
         }
 
+        async function toggleTorch() {
+            const track = activeStream && activeStream.getVideoTracks()[0];
+            if (!track) return;
+            torchOn = !torchOn;
+            try {
+                await track.applyConstraints({ advanced: [{ torch: torchOn }] });
+                document.getElementById('btnTorch').classList.toggle('bg-amber-600', torchOn);
+                document.getElementById('btnTorch').classList.toggle('text-white', torchOn);
+            } catch (e) {
+                torchOn = false;
+                showToast("Flashlight not available on this camera.");
+            }
+        }
+
+        function updateQueueBadge() {
+            const badge = document.getElementById('camQueueBadge');
+            if (!badge) return;
+            const done = uploadedFiles.filter(f => f.status === 'done').length;
+            badge.innerText = `${uploadedFiles.length} scanned / ${done} read`;
+        }
+
         function capturePageFromVideo() {
             const video = document.getElementById('scannerVideo');
             if (!video || !activeStream) return;
@@ -647,17 +780,19 @@
             ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
             canvas.toBlob((blob) => {
-                const capturedFile = new File([blob], `USB_Scan_Page_${uploadedFiles.length + 1}.jpg`, { type: "image/jpeg" });
-                uploadedFiles.push({
+                pageSeq += 1;
+                const fileObj = {
                     id: crypto.randomUUID(),
-                    file: capturedFile,
+                    seq: pageSeq,
+                    file: new File([blob], `Phone_Scan_Page_${pageSeq}.jpg`, { type: "image/jpeg" }),
                     status: 'pending'
-                });
+                };
+                uploadedFiles.push(fileObj);
                 renderThumbnails();
                 updateStats();
                 document.getElementById('btnStartScan').disabled = false;
-                showToast(`Captured Page ${uploadedFiles.length}! Ready in queue.`);
-                
+                showToast(`Captured Page ${fileObj.seq} — reading with AI...`);
+
                 // Play audio beep
                 try {
                     const actx = new (window.AudioContext || window.webkitAudioContext)();
@@ -667,17 +802,120 @@
                     osc.start();
                     osc.stop(actx.currentTime + 0.15);
                 } catch(e) {}
+
+                // AUTO-EXTRACT: read this page straight into the Excel table
+                autoExtractQueue();
             }, 'image/jpeg', 0.85);
+        }
+
+        // --- AUTO-EXTRACT: page photo -> AI -> row in table (no batch tap needed) ---
+        // Processes every pending/failed page one-by-one, and keeps picking up
+        // pages captured while it is already running (continuous scanning).
+        async function autoExtractQueue() {
+            if (isScanning) return;
+            if (!getActiveApiKey()) {
+                showToast("Add your Gemini API Key first — pages are saved, tap 'Scan Pending Pages' later.");
+                return;
+            }
+
+            isScanning = true;
+            const btn = document.getElementById('btnStartScan');
+            const progress = document.getElementById('progressText');
+            const processedThisRun = new Set();
+            let added = 0;
+
+            btn.disabled = true;
+            setStatus("Extracting...", 'text-amber-400');
+
+            try {
+                let next;
+                while ((next = uploadedFiles.find(f =>
+                    !processedThisRun.has(f.id) && (f.status === 'pending' || f.status === 'error')
+                ))) {
+                    processedThisRun.add(next.id);
+                    next.status = 'processing';
+                    renderThumbnails();
+                    updateStats();
+
+                    const doneCount = uploadedFiles.filter(f => f.status === 'done').length;
+                    progress.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Auto-reading <b>Page ${next.seq}</b> (${doneCount + 1} of ${uploadedFiles.length})...`;
+
+                    try {
+                        const rows = await extractRowsForFile(next);
+                        next.status = 'done';
+                        added += rows.length;
+                        showToast(rows.length > 0
+                            ? `Page ${next.seq}: ${rows.length} order line(s) added ✓`
+                            : `Page ${next.seq}: no order rows found.`);
+                    } catch (err) {
+                        console.error(`Page ${next.seq} extraction failed:`, err);
+                        next.status = 'error';
+                        showToast(`Page ${next.seq} failed: ${err.message}`);
+                    }
+
+                    renderThumbnails();
+                    updateStats();
+                }
+            } finally {
+                isScanning = false;
+                btn.disabled = !uploadedFiles.some(f => f.status === 'pending' || f.status === 'error');
+                setStatus('Ready', 'text-emerald-400');
+                progress.innerHTML = `<span class="text-emerald-400 font-semibold"><i class="fa-solid fa-check"></i> Auto-read complete — ${added} row(s) added to the Excel table.</span>`;
+                if (added > 0) showToast(`Done! ${added} row(s) in table — tap Export Excel when ready.`);
+            }
+        }
+
+        // Runs the Gemini OCR for one queued file and appends the split rows to the table
+        async function extractRowsForFile(fileObj) {
+            const pageLabel = `Page ${fileObj.seq}`;
+            const result = await processSinglePage(fileObj, pageLabel);
+            const newRows = [];
+
+            if (result && result.items && result.items.length > 0) {
+                const topDealer = document.getElementById('topDealerInput').value.trim();
+                const pageDealer = result.dealerName || topDealer;
+                const pageStation = result.station || "";
+
+                result.items.forEach(item => {
+                    const splitRows = splitItem(
+                        item,
+                        pageLabel,
+                        pageDealer,
+                        pageStation,
+                        getSplitMode(),
+                        getMonthLabels(),
+                        result.monthLabels
+                    );
+                    newRows.push(...splitRows);
+                });
+            }
+
+            globalExpandColours(newRows);
+            checkQtyValidity(newRows);
+
+            masterRows = [...masterRows, ...newRows];
+            renderTable(masterRows);
+            updateStats();
+            saveState();
+            return newRows;
         }
 
         // --- FILE SELECTION & THUMBNAILS ---
         function handleFilesSelect(event) {
-            const files = Array.from(event.target.files);
-            if (files.length === 0) return;
+            const files = Array.from(event.target.files || []);
+            // Reset so the same photo / camera can be used again immediately
+            event.target.value = '';
+            addFiles(files);
+        }
+
+        function addFiles(files) {
+            if (!files || files.length === 0) return;
 
             files.forEach(file => {
+                pageSeq += 1;
                 uploadedFiles.push({
                     id: crypto.randomUUID(),
+                    seq: pageSeq,
                     file: file,
                     status: 'pending'
                 });
@@ -687,24 +925,86 @@
             updateStats();
             document.getElementById('btnStartScan').disabled = uploadedFiles.length === 0;
             showToast(`Added ${files.length} photo(s).`);
+
+            // Auto-read them straight into the table (skipped if no API key yet)
+            autoExtractQueue();
+        }
+
+        // --- DRAG & DROP (drop photos straight onto the upload box) ---
+        (function setupDropZone() {
+            const zone = document.querySelector('label[for="imageInput"]');
+            if (!zone) return;
+
+            const highlight = on => {
+                zone.classList.toggle('border-indigo-400', on);
+                zone.classList.toggle('bg-slate-900', on);
+            };
+
+            ['dragenter', 'dragover'].forEach(ev =>
+                zone.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); highlight(true); }));
+            ['dragleave', 'dragend'].forEach(ev =>
+                zone.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); highlight(false); }));
+
+            zone.addEventListener('drop', e => {
+                e.preventDefault();
+                e.stopPropagation();
+                highlight(false);
+                if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+                    addFiles(Array.from(e.dataTransfer.files));
+                }
+            });
+
+            // Stopping the browser from opening files dropped outside the box
+            window.addEventListener('dragover', e => e.preventDefault());
+            window.addEventListener('drop', e => e.preventDefault());
+        })();
+
+        let thumbUrlById = {};
+        function releaseRemovedThumbUrls() {
+            const liveIds = new Set(uploadedFiles.map(f => f.id));
+            Object.keys(thumbUrlById).forEach(id => {
+                if (!liveIds.has(id)) {
+                    URL.revokeObjectURL(thumbUrlById[id]);
+                    delete thumbUrlById[id];
+                }
+            });
         }
 
         function renderThumbnails() {
             const container = document.getElementById('thumbContainer');
             container.innerHTML = '';
-            uploadedFiles.forEach((item, index) => {
-                const url = URL.createObjectURL(item.file);
+            releaseRemovedThumbUrls();
+
+            uploadedFiles.forEach((item) => {
+                // One stable URL per page — re-renders must not revoke a URL an <img> is still loading
+                if (!thumbUrlById[item.id]) {
+                    thumbUrlById[item.id] = URL.createObjectURL(item.file);
+                }
+                const url = thumbUrlById[item.id];
+
+                let statusOverlay = '';
+                if (item.status === 'processing') {
+                    statusOverlay = `<span class="absolute inset-0 bg-slate-950/75 flex items-center justify-center"><i class="fa-solid fa-spinner fa-spin text-emerald-400 text-sm"></i></span>`;
+                } else if (item.status === 'done') {
+                    statusOverlay = `<span class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-emerald-500 text-white text-[9px] flex items-center justify-center shadow"><i class="fa-solid fa-check"></i></span>`;
+                } else if (item.status === 'error') {
+                    statusOverlay = `<span onclick="event.stopPropagation(); autoExtractQueue()" title="Tap to retry" class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-red-500 text-white text-[9px] flex items-center justify-center shadow cursor-pointer"><i class="fa-solid fa-rotate-right"></i></span>`;
+                }
+
                 const div = document.createElement('div');
                 div.className = "relative group w-16 h-16 rounded-xl overflow-hidden border border-slate-700 bg-slate-950 flex-shrink-0";
                 div.innerHTML = `
                     <img src="${url}" class="w-full h-full object-cover">
-                    <span class="absolute bottom-0 inset-x-0 bg-slate-900/80 text-[10px] text-center text-slate-300 font-mono py-0.5">P${index + 1}</span>
+                    ${statusOverlay}
+                    <span class="absolute bottom-0 inset-x-0 bg-slate-900/80 text-[10px] text-center text-slate-300 font-mono py-0.5">P${item.seq}</span>
                     <button onclick="removeFile('${item.id}')" class="absolute top-0.5 right-0.5 bg-red-600/80 hover:bg-red-500 text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px]">
                         ✕
                     </button>
                 `;
                 container.appendChild(div);
             });
+
+            updateQueueBadge();
         }
 
         function removeFile(id) {
@@ -715,27 +1015,38 @@
         }
 
         function clearAll() {
+            if (isScanning) {
+                showToast("Please wait — scanning is still running.");
+                return;
+            }
             uploadedFiles = [];
             masterRows = [];
+            pageSeq = 0;
+            try {
+                localStorage.removeItem(STORAGE_ROWS);
+                localStorage.removeItem(STORAGE_DEALER);
+            } catch (e) {}
             renderThumbnails();
             renderTable(masterRows);
             updateStats();
             document.getElementById('btnStartScan').disabled = true;
             document.getElementById('imageInput').value = '';
-            document.getElementById('badgeStatus').innerText = 'Idle';
-            document.getElementById('badgeStatus').className = 'font-bold text-slate-400';
+            document.getElementById('cameraInput').value = '';
+            setStatus('Idle', 'text-slate-400');
             document.getElementById('progressText').innerHTML = '';
             showToast("Cleared all data.");
         }
 
         function updateStats() {
             document.getElementById('statFilesCount').innerText = `${uploadedFiles.length} Pages`;
-            document.getElementById('badgeFileCount').innerText = uploadedFiles.length;
+            const pendingCount = uploadedFiles.filter(f => f.status === 'pending' || f.status === 'error').length;
+            document.getElementById('badgeFileCount').innerText = pendingCount;
             document.getElementById('statRowsCount').innerText = `${masterRows.length} Rows`;
             const total = masterRows.reduce((acc, r) => acc + (parseInt(r.qty, 10) || 0), 0);
             document.getElementById('statTotalQty').innerText = `${total.toLocaleString()} Pairs`;
             document.getElementById('footGrandTotal').innerText = total.toLocaleString();
             document.getElementById('visibleBadge').innerText = `${masterRows.length} rows`;
+            updateQueueBadge();
         }
 
         // --- AGGRESSIVE COMPRESSION ---
@@ -747,7 +1058,8 @@
                     const canvas = document.getElementById('conversionCanvas');
                     const ctx = canvas.getContext('2d');
                     
-                    const maxDim = 800; 
+                    // Phone cameras shoot 12MP+ — keep enough detail for handwriting OCR
+                    const maxDim = 1400; 
                     let width = img.width;
                     let height = img.height;
                     
@@ -766,12 +1078,12 @@
                     ctx.drawImage(img, 0, 0, width, height);
                     URL.revokeObjectURL(url);
                     
-                    const dataUrl = canvas.toDataURL('image/jpeg', 0.6);
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
                     resolve(dataUrl.split(',')[1]);
                 };
                 img.onerror = (err) => {
                     URL.revokeObjectURL(url);
-                    reject(new Error("Failed to read image."));
+                    reject(new Error("Could not read this photo (HEIC?). Use the camera button or save it as JPG/PNG."));
                 };
                 img.src = url;
             });
@@ -996,71 +1308,17 @@
             });
         }
 
-        // --- BATCH SCAN EXECUTION ---
+        // --- BATCH SCAN EXECUTION (manual button -> same auto-read engine) ---
         async function startBatchScan() {
             const activeKey = getActiveApiKey();
             if (!activeKey) {
                 alert("Please enter your Gemini API Key in the top bar.");
                 return;
             }
-
-            const btn = document.getElementById('btnStartScan');
-            const statusEl = document.getElementById('badgeStatus');
-            const progress = document.getElementById('progressText');
-
-            btn.disabled = true;
-            statusEl.innerText = "Extracting...";
-            statusEl.className = "font-bold text-amber-400";
-
-            let totalNewRows = [];
-            const splitMode = getSplitMode();
-            const monthLabels = getMonthLabels();
-
-            for (let i = 0; i < uploadedFiles.length; i++) {
-                const fileObj = uploadedFiles[i];
-                progress.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Processing Page ${i + 1} of ${uploadedFiles.length}...`;
-
-                try {
-                    const result = await processSinglePage(fileObj, i);
-                    if (result && result.items && result.items.length > 0) {
-                        const topDealer = document.getElementById('topDealerInput').value.trim();
-                        const pageDealer = result.dealerName || topDealer;
-                        const pageStation = result.station || "";
-
-                        result.items.forEach(item => {
-                            const splitRows = splitItem(
-                                item, 
-                                `Page ${i + 1}`, 
-                                pageDealer, 
-                                pageStation, 
-                                splitMode, 
-                                monthLabels, 
-                                result.monthLabels
-                            );
-                            totalNewRows.push(...splitRows);
-                        });
-                    }
-                } catch (err) {
-                    console.error(`Page ${i + 1} extraction failed:`, err);
-                    showToast(`Error on Page ${i + 1}: ${err.message}`);
-                }
-            }
-
-            globalExpandColours(totalNewRows);
-            checkQtyValidity(totalNewRows);
-
-            masterRows = [...masterRows, ...totalNewRows];
-            renderTable(masterRows);
-            updateStats();
-
-            btn.disabled = false;
-            statusEl.innerText = "Complete";
-            statusEl.className = "font-bold text-emerald-400";
-            progress.innerHTML = `<span class="text-emerald-400 font-semibold"><i class="fa-solid fa-check"></i> Completed extraction! Added ${totalNewRows.length} rows.</span>`;
-            showToast(`Extracted ${totalNewRows.length} rows into Excel table!`);
+            await autoExtractQueue();
         }
 
-        async function processSinglePage(fileObj, pageIndex) {
+        async function processSinglePage(fileObj, pageLabel) {
             const activeKey = getActiveApiKey();
             const base64Data = await fileToNormalizedBase64(fileObj.file);
             const topDealer = document.getElementById('topDealerInput').value.trim();
@@ -1069,7 +1327,7 @@
 Analyze this order form page line-by-line and return a JSON object.
 
 CRITICAL INSTRUCTIONS:
-1. "pageNo": "Page ${pageIndex + 1}"
+1. "pageNo": "${pageLabel}"
 2. "dealerName": extracted dealer name written at header (if blank use "${topDealer || 'VENUS ENTERPRISES'}")
 3. "station": extracted station or town name (or "")
 4. "monthLabels": check if month column headers (JULY, AUG...) exist above QTY column. Return array e.g. ["July","August"] or [].
@@ -1098,7 +1356,13 @@ DITTO MARKS (",", ",,", "-do-"): Copy exact value from row above. Ignore checkma
             const responseJson = await callGeminiApiWithFallback(payload, activeKey);
             const rawText = responseJson.candidates?.[0]?.content?.parts?.[0]?.text;
             if (!rawText) throw new Error("Empty AI response.");
-            return JSON.parse(rawText);
+            
+            // Clean markdown code blocks (```json ... ```) if returned by model
+            const cleanedText = rawText
+                .replace(/^```(?:json)?\s*/i, '')
+                .replace(/\s*```$/i, '')
+                .trim();
+            return JSON.parse(cleanedText);
         }
 
         // --- TABLE RENDERING & FILTERING ---
