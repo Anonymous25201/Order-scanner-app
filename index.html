@@ -1,0 +1,1197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AI Order Pad Scanner - Master Converter (USB Phone Scanner Ready)</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SheetJS for Full Excel .xlsx Import and Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- FontAwesome 6 Icons -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap');
+      * {
+        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      .custom-scrollbar::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      .custom-scrollbar::-webkit-scrollbar-thumb {
+        background: #334155;
+        border-radius: 4px;
+      }
+      .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+        background: #475569;
+      }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 font-sans min-h-screen pb-16 antialiased selection:bg-indigo-500 selection:text-white">
+    <div class="max-w-7xl mx-auto p-4 md:p-8 space-y-6">
+
+        <!-- ==========================================
+             1. HEADER BANNER & DEALER CONFIG
+             ========================================== -->
+        <div class="bg-gradient-to-r from-indigo-950 via-slate-800 to-indigo-900 border border-slate-700 p-6 rounded-3xl shadow-2xl space-y-4">
+            
+            <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 border-b border-slate-700/60 pb-4">
+                <div class="space-y-1 w-full lg:w-2/3">
+                    <div class="inline-flex items-center gap-2 bg-indigo-500/20 text-indigo-300 text-xs px-3 py-1 rounded-full font-semibold border border-indigo-500/30">
+                        <i class="fa-solid fa-store text-indigo-400"></i> Primary Dealer Focus
+                    </div>
+                    
+                    <!-- TOP DEALER NAME DISPLAY / OVERRIDE INPUT -->
+                    <div class="pt-2">
+                        <label class="block text-[11px] uppercase tracking-wider font-bold text-slate-400 mb-1">
+                            Dealer Name / डीलर का नाम
+                        </label>
+                        <div class="relative">
+                            <i class="fa-solid fa-building absolute left-3.5 top-3.5 text-indigo-400 text-sm"></i>
+                            <input 
+                                type="text" 
+                                id="topDealerInput" 
+                                placeholder="e.g. VENUS ENTERPRISES / MAHALAXMI FOOTWEAR" 
+                                value="VENUS ENTERPRISES" 
+                                class="w-full pl-10 pr-4 py-2.5 bg-slate-950/90 border border-indigo-500/50 rounded-xl text-lg font-black text-white focus:outline-none focus:ring-2 focus:ring-indigo-400 tracking-wide shadow-inner"
+                            >
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap gap-2.5 w-full lg:w-auto justify-start lg:justify-end">
+                    <button 
+                        onclick="downloadExcel()" 
+                        id="btnExcel" 
+                        class="flex-1 lg:flex-none bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-3 px-5 rounded-xl shadow-lg transition active:scale-95 flex items-center justify-center gap-2 text-sm"
+                    >
+                        <i class="fa-solid fa-file-excel text-lg"></i>
+                        <span>Export Excel (.xlsx) / एक्सेल फाइल बनाएं</span>
+                    </button>
+                    <button 
+                        onclick="clearAll()" 
+                        class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium py-3 px-4 rounded-xl shadow transition text-sm"
+                        title="Reset & Clear All"
+                    >
+                        <i class="fa-solid fa-rotate-left"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Gemini API Key Bar -->
+            <div class="bg-slate-950/80 border border-indigo-500/30 rounded-2xl p-3.5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 text-xs">
+                <div class="flex items-center gap-2 text-slate-300">
+                    <i class="fa-solid fa-key text-amber-400 text-sm"></i>
+                    <span class="font-bold">Gemini API Key:</span>
+                </div>
+                
+                <div class="flex flex-col sm:flex-row gap-2 flex-1 max-w-xl">
+                    <input 
+                        type="password" 
+                        id="apiKeyInput" 
+                        placeholder="Paste AIzaSy... API Key here" 
+                        class="flex-1 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-white font-mono focus:outline-none focus:ring-1 focus:ring-indigo-400 text-xs"
+                    >
+                    <button 
+                        onclick="saveApiKey()" 
+                        class="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-4 py-1.5 rounded-lg transition active:scale-95 flex items-center justify-center gap-1.5"
+                    >
+                        <i class="fa-solid fa-floppy-disk"></i> Save Key
+                    </button>
+                </div>
+            </div>
+
+            <p class="text-slate-400 text-xs flex items-center gap-1.5">
+                <i class="fa-solid fa-circle-info text-indigo-400"></i>
+                Upload order pad photos or use your smartphone via USB as a live scanner machine. Gemini AI automatically extracts article numbers, colors, sizes, and quantities directly into Excel.
+            </p>
+        </div>
+
+        <!-- ==========================================
+             2. SMARTPHONE USB SCANNER GUIDE (How-To)
+             ========================================== -->
+        <div class="bg-gradient-to-r from-teal-950/80 to-slate-800 border border-teal-500/30 rounded-2xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-teal-500/20 text-teal-300 border border-teal-500/40 flex items-center justify-center text-lg shrink-0">
+                    <i class="fa-solid fa-mobile-screen-button"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                        Smartphone USB Desk Scanner Mode
+                        <span class="text-[10px] bg-teal-500/20 text-teal-300 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">Ready</span>
+                    </h3>
+                    <p class="text-xs text-slate-300">
+                        Connect your smartphone to PC via USB cable (or DroidCam/Webcam) to scan paper order pads right from your desk with Spacebar!
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex gap-2 w-full md:w-auto">
+                <button 
+                    onclick="toggleUsbCamModal()" 
+                    class="flex-1 md:flex-none bg-teal-600 hover:bg-teal-500 text-white font-bold py-2 px-4 rounded-xl text-xs transition shadow flex items-center justify-center gap-2"
+                >
+                    <i class="fa-solid fa-camera"></i>
+                    <span>Open Live USB Scanner (Spacebar)</span>
+                </button>
+                <button 
+                    onclick="toggleHowTo()" 
+                    class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium py-2 px-3 rounded-xl text-xs transition"
+                >
+                    <i class="fa-solid fa-question-circle"></i> Setup Guide
+                </button>
+            </div>
+        </div>
+
+        <!-- Bilingual How-To-Use Guide -->
+        <div id="howToContent" class="hidden bg-slate-800 border border-slate-700 rounded-2xl p-5 space-y-4">
+            <div class="flex justify-between items-center border-b border-slate-700 pb-2">
+                <span class="text-sm font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-circle-question text-emerald-400"></i>
+                    इस्तेमाल कैसे करें (How to Connect &amp; Use Smartphone as Scanner)
+                </span>
+                <button onclick="toggleHowTo()" class="text-slate-400 hover:text-white">✕</button>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs text-slate-300">
+                <div class="space-y-2">
+                    <div class="text-emerald-400 font-bold uppercase tracking-wide text-[10px]">Method 1: USB Cable to PC (Overhead Scanner)</div>
+                    <ol class="list-decimal list-inside space-y-1.5 text-slate-300">
+                        <li>Connect phone to PC with a USB cable.</li>
+                        <li><b>Android 14+</b>: Tap USB notification and select <b>"Webcam"</b>.</li>
+                        <li><b>Other Android / iPhone</b>: Open <b>DroidCam</b> or <b>Iriun Webcam</b> app (free) via USB.</li>
+                        <li>Mount phone on a stand pointing straight down at your order pad.</li>
+                        <li>Click <b>"Open Live USB Scanner"</b> above, select your phone camera, and press <b>Spacebar</b> to scan each page into Excel!</li>
+                    </ol>
+                </div>
+                <div class="space-y-2">
+                    <div class="text-emerald-400 font-bold uppercase tracking-wide text-[10px]">Method 2: Directly on Smartphone Browser</div>
+                    <ol class="list-decimal list-inside space-y-1.5 text-slate-300">
+                        <li>Open this web page in Chrome/Safari on your phone.</li>
+                        <li>Tap <b>"Click or Drag & Drop Photos Here"</b> — it will open your phone's native camera immediately.</li>
+                        <li>Snap photos of 10, 20 or more order pad pages.</li>
+                        <li>Tap <b>"Start Scanning"</b> — Gemini AI reads the handwriting and builds the table.</li>
+                        <li>Tap <b>"Export Excel (.xlsx)"</b> — download the ready spreadsheet!</li>
+                    </ol>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==========================================
+             3. SLIM STATS STRIP
+             ========================================== -->
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl px-5 py-3 flex flex-wrap gap-x-8 gap-y-2 items-center text-xs">
+            <div class="flex items-center gap-2">
+                <span class="text-slate-500 uppercase tracking-wide">Dealer / डीलर:</span>
+                <span class="font-bold text-indigo-300" id="kpiDealerName">VENUS ENTERPRISES</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="text-slate-500 uppercase tracking-wide">Pages / पेज:</span>
+                <span class="font-bold text-sky-400" id="statFilesCount">0</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="text-slate-500 uppercase tracking-wide">Rows / लाइनें:</span>
+                <span class="font-bold text-slate-200" id="statRowsCount">0</span>
+            </div>
+            <div class="flex items-center gap-2 ml-auto">
+                <span class="text-slate-500 uppercase tracking-wide">Grand Total / कुल:</span>
+                <span class="font-black text-emerald-400 text-base" id="statTotalQty">0</span>
+            </div>
+        </div>
+
+        <!-- ==========================================
+             4. PHOTO UPLOAD & SCAN TRIGGER
+             ========================================== -->
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 space-y-4">
+            <label for="imageInput" class="border-2 border-dashed border-indigo-500/40 hover:border-indigo-400 bg-slate-900/50 hover:bg-slate-900 transition rounded-xl p-6 flex flex-col items-center justify-center cursor-pointer text-center group">
+                <i class="fa-solid fa-cloud-arrow-up text-3xl text-indigo-400 group-hover:scale-110 transition mb-2"></i>
+                <span class="text-sm font-semibold text-slate-200">Click or Drag &amp; Drop Order Pad Photos Here / फोटो यहाँ डालें</span>
+                <span class="text-[11px] text-slate-500 mt-0.5">Select multiple photos at once (JPG, PNG, HEIC) or use phone camera</span>
+                <input type="file" id="imageInput" multiple accept="image/*" class="hidden" onchange="handleFilesSelect(event)">
+            </label>
+
+            <!-- Thumbnail Reel -->
+            <div id="thumbContainer" class="flex flex-wrap gap-2 max-h-28 overflow-y-auto p-1 custom-scrollbar"></div>
+
+            <div class="flex flex-col sm:flex-row gap-3 items-stretch pt-2">
+                <button 
+                    onclick="startBatchScan()" 
+                    id="btnStartScan" 
+                    disabled 
+                    class="flex-1 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-3.5 px-4 rounded-xl shadow-lg transition active:scale-95 flex items-center justify-center gap-2 text-sm"
+                >
+                    <i class="fa-solid fa-bolt"></i>
+                    <span>Start AI Batch Extraction / स्कैन शुरू करें (<span id="badgeFileCount">0</span>)</span>
+                </button>
+                <span id="badgeStatus" class="self-center text-xs font-bold text-slate-400 whitespace-nowrap px-2">Idle</span>
+            </div>
+            
+            <div id="progressText" class="text-[11px] text-center text-slate-400 font-mono min-h-[1.5rem] break-words px-2"></div>
+        </div>
+
+        <!-- ==========================================
+             5. ADVANCED SETTINGS (Article Master & Split)
+             ========================================== -->
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+            <button onclick="toggleSettings()" class="w-full flex items-center justify-between px-5 py-3 text-left hover:bg-slate-700/40 transition">
+                <span class="text-sm font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-gear text-amber-400"></i>
+                    Settings / सेटिंग्स <span class="text-slate-500 font-normal text-xs">(Article Master List, Split Mode)</span>
+                </span>
+                <i id="settingsChevron" class="fa-solid fa-chevron-down text-slate-400 transition-transform"></i>
+            </button>
+            <div id="settingsContent" class="hidden px-5 pb-5 space-y-5 border-t border-slate-700 pt-4">
+
+                <!-- Article List Upload -->
+                <div>
+                    <h3 class="text-sm font-bold text-white flex items-center gap-2 mb-1">
+                        <i class="fa-solid fa-list-check text-emerald-400"></i> Article Master List / आर्टिकल लिस्ट
+                    </h3>
+                    <p class="text-xs text-slate-400 mb-3">
+                        Upload your stock list (CSV/Excel — Article No., Colour, Size columns). The AI checks scanned handwriting against real catalog codes and auto-corrects spelling misreads.
+                    </p>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <label for="masterListInput" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl shadow transition active:scale-95 text-xs flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap">
+                            <i class="fa-solid fa-file-arrow-up"></i>
+                            <span>Upload Today's List / आज की लिस्ट</span>
+                        </label>
+                        <input type="file" id="masterListInput" accept=".csv,.xlsx,.xls" class="hidden" onchange="handleMasterListUpload(event)">
+                        <button onclick="rematchAllRows()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium px-4 py-2 rounded-xl shadow transition text-xs flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-rotate"></i> Re-check All Rows / फिर से जांचें
+                        </button>
+                    </div>
+                    <div id="masterListStatus" class="text-xs text-slate-400 bg-slate-900/60 rounded-lg px-3 py-2 border border-slate-700 mt-2">
+                        No article list loaded yet.
+                    </div>
+                </div>
+
+                <!-- Split Mode -->
+                <div>
+                    <h3 class="text-sm font-bold text-white flex items-center gap-2 mb-1">
+                        <i class="fa-solid fa-shuffle text-amber-400"></i> Quantity Split Mode
+                    </h3>
+                    <p class="text-xs text-slate-400 mb-2">
+                        Multiple numbers on one line (e.g. 2+5+5=12) can mean "one per color/size" or "one per dispatch month".
+                    </p>
+                    <div class="flex flex-col md:flex-row gap-3 items-start md:items-center">
+                        <select id="splitModeSelect" onchange="onSplitModeChange()" class="px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400">
+                            <option value="auto">Auto-detect from image (default)</option>
+                            <option value="colour">Colour/Size-wise</option>
+                            <option value="month">Month-wise (dispatch schedule)</option>
+                        </select>
+                        <div id="monthLabelsRow" class="hidden flex-1 flex flex-col sm:flex-row gap-2 items-start sm:items-center">
+                            <label class="text-xs text-slate-400 whitespace-nowrap">Month labels:</label>
+                            <input type="text" id="monthLabelsInput" value="July,August,September" placeholder="e.g. July,August,September" class="flex-1 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs focus:outline-none focus:ring-1 focus:ring-indigo-400">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==========================================
+             6. EXTRACTION RESULTS TABLE
+             ========================================== -->
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden shadow-xl">
+            <div class="p-4 bg-slate-800/90 border-b border-slate-700 flex flex-col sm:flex-row justify-between items-center gap-3">
+                <div class="flex items-center gap-3 w-full sm:w-auto">
+                    <h2 class="text-base font-bold text-white flex items-center gap-2">
+                        <i class="fa-solid fa-table-list text-emerald-400"></i> Extracted Orders Table
+                    </h2>
+                    <span id="visibleBadge" class="bg-slate-700 text-slate-300 text-xs px-2.5 py-0.5 rounded-full font-mono">0 rows</span>
+                </div>
+                <div class="w-full sm:w-64 relative">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                    <input type="text" id="searchInput" onkeyup="filterTable()" placeholder="Search article, color, page..." class="w-full pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+            </div>
+
+            <!-- Find & Replace Bar -->
+            <div class="p-3 bg-slate-900/60 border-b border-slate-700 flex flex-col md:flex-row gap-2 items-stretch md:items-center text-xs">
+                <div class="flex items-center gap-1.5 text-slate-400 font-semibold whitespace-nowrap">
+                    <i class="fa-solid fa-arrow-right-arrow-left text-amber-400"></i> Find &amp; Replace:
+                </div>
+                <select id="frField" class="px-2 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-400">
+                    <option value="all">All fields</option>
+                    <option value="article">Article No.</option>
+                    <option value="colour">Colour</option>
+                    <option value="size">Size</option>
+                    <option value="station">Station</option>
+                </select>
+                <input type="text" id="frFind" placeholder="Find (e.g. wrong spelling)" class="flex-1 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-400">
+                <i class="fa-solid fa-arrow-right text-slate-500 hidden md:block self-center"></i>
+                <input type="text" id="frReplace" placeholder="Replace with" class="flex-1 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-400">
+                <label class="flex items-center gap-1.5 text-slate-400 whitespace-nowrap px-1">
+                    <input type="checkbox" id="frExact" class="accent-indigo-500"> Exact match only
+                </label>
+                <button onclick="findReplaceAll()" class="bg-amber-600 hover:bg-amber-500 text-white font-bold px-4 py-1.5 rounded-lg transition active:scale-95 whitespace-nowrap">
+                    <i class="fa-solid fa-check-double"></i> Replace All
+                </button>
+            </div>
+
+            <!-- Main Table View -->
+            <div class="overflow-x-auto max-h-[550px] custom-scrollbar">
+                <table class="w-full text-left text-xs border-collapse" id="masterTable">
+                    <thead class="bg-slate-950 text-slate-300 sticky top-0 z-10 uppercase tracking-wider font-semibold border-b border-slate-700">
+                        <tr>
+                            <th class="py-3 px-4">Page No.</th>
+                            <th class="py-3 px-4">Month</th>
+                            <th class="py-3 px-4">Station</th>
+                            <th class="py-3 px-4">Article No.</th>
+                            <th class="py-3 px-4">Colour</th>
+                            <th class="py-3 px-4">Size</th>
+                            <th class="py-3 px-4 text-right">Qty</th>
+                            <th class="py-3 px-4 text-center">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody" class="divide-y divide-slate-700/60 text-slate-300 font-medium">
+                        <tr id="emptyRow">
+                            <td colspan="8" class="text-center py-12 text-slate-500">
+                                <i class="fa-solid fa-folder-open text-3xl mb-2 block text-slate-600"></i>
+                                Upload photos or capture from USB Smartphone Camera to populate data.
+                            </td>
+                        </tr>
+                    </tbody>
+                    <tfoot class="bg-slate-950/90 font-bold text-slate-100 border-t border-slate-700 sticky bottom-0">
+                        <tr>
+                            <td colspan="6" class="py-3 px-4 text-right uppercase text-xs tracking-wider">Grand Total Quantity:</td>
+                            <td class="py-3 px-4 text-right text-sm text-emerald-400 font-black" id="footGrandTotal">0</td>
+                            <td></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ==========================================
+         7. USB / SMARTPHONE CAMERA SCANNER MODAL
+         ========================================== -->
+    <div id="usbCamModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-3xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            
+            <div class="p-4 bg-slate-800 border-b border-slate-700 flex justify-between items-center">
+                <div class="flex items-center gap-2">
+                    <span class="w-3 h-3 rounded-full bg-emerald-400 animate-ping"></span>
+                    <h3 class="text-base font-bold text-white">Live USB Smartphone Desk Scanner</h3>
+                </div>
+                <button onclick="toggleUsbCamModal()" class="text-slate-400 hover:text-white p-1 text-lg">✕</button>
+            </div>
+
+            <div class="p-4 space-y-3 flex-1 overflow-y-auto">
+                <!-- Video source selector -->
+                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-xs">
+                    <div class="flex items-center gap-2">
+                        <span class="text-slate-400">Camera Source:</span>
+                        <select id="cameraSourceSelect" onchange="switchCameraSource()" class="bg-slate-900 border border-slate-700 text-white px-2 py-1 rounded-lg">
+                            <option value="">Detecting phone webcam...</option>
+                        </select>
+                    </div>
+                    <span class="text-[11px] text-teal-400 font-mono">Tip: Press SPACEBAR to capture</span>
+                </div>
+
+                <!-- Video Viewfinder Frame with Guide Overlays -->
+                <div class="relative bg-black rounded-2xl overflow-hidden aspect-[4/3] flex items-center justify-center border-2 border-indigo-500/50 shadow-inner">
+                    <video id="scannerVideo" autoplay playsinline class="w-full h-full object-contain"></video>
+                    
+                    <!-- Document Alignment Reticle -->
+                    <div class="absolute inset-8 border-2 border-dashed border-teal-400/40 rounded-xl pointer-events-none flex items-center justify-center">
+                        <span class="bg-slate-950/70 text-teal-300 text-[10px] px-3 py-1 rounded-full uppercase tracking-wider font-bold">
+                            Align Order Pad Here
+                        </span>
+                    </div>
+
+                    <div id="camStatusOverlay" class="absolute bottom-3 left-3 bg-slate-950/80 text-white text-xs px-3 py-1 rounded-full border border-slate-700">
+                        Ready to scan
+                    </div>
+                </div>
+
+                <!-- Action Bar -->
+                <div class="flex gap-2">
+                    <button 
+                        onclick="capturePageFromVideo()" 
+                        id="btnSnap"
+                        class="flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-extrabold py-3.5 rounded-xl shadow-lg transition flex items-center justify-center gap-2 text-sm"
+                    >
+                        <i class="fa-solid fa-camera"></i>
+                        <span>Capture Page &amp; Add to Queue (Spacebar)</span>
+                    </button>
+                    <button 
+                        onclick="toggleUsbCamModal()" 
+                        class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold px-5 py-3.5 rounded-xl text-sm"
+                    >
+                        Close
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hidden Canvas for Image Resizing & Compression -->
+    <canvas id="conversionCanvas" class="hidden"></canvas>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-5 right-5 bg-indigo-600 text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-2xl transition-all duration-300 transform translate-y-20 opacity-0 z-50 flex items-center gap-2">
+        <i class="fa-solid fa-circle-info"></i> <span id="toastMsg">Notification</span>
+    </div>
+
+    <!-- ==========================================
+         8. FULL OCR ENGINE JAVASCRIPT
+         ========================================== -->
+    <script>
+        const apiKey = "";
+        let userApiKey = "";
+        let uploadedFiles = [];
+        let masterRows = [];
+        let masterIndex = null;
+        let activeStream = null;
+
+        // Current Gemini models
+        const MODEL_SEQUENCE = [
+            "gemini-flash-latest",
+            "gemini-3.5-flash",
+            "gemini-3.1-flash-lite"
+        ];
+
+        window.onload = function() {
+            const storedKey = localStorage.getItem('gemini_ocr_api_key');
+            if (storedKey) {
+                userApiKey = storedKey;
+                document.getElementById('apiKeyInput').value = storedKey;
+            }
+
+            // Keyboard shortcut for spacebar capture when live camera modal is open
+            window.addEventListener('keydown', (e) => {
+                const modal = document.getElementById('usbCamModal');
+                if (modal && !modal.classList.contains('hidden') && e.code === 'Space') {
+                    e.preventDefault();
+                    capturePageFromVideo();
+                }
+            });
+        };
+
+        function getActiveApiKey() {
+            return apiKey || userApiKey || document.getElementById('apiKeyInput').value.trim();
+        }
+
+        function saveApiKey() {
+            const keyVal = document.getElementById('apiKeyInput').value.trim();
+            if (!keyVal) {
+                showToast("Please enter a valid API key.");
+                return;
+            }
+            userApiKey = keyVal;
+            localStorage.setItem('gemini_ocr_api_key', keyVal);
+            showToast("Gemini API key saved successfully!");
+        }
+
+        document.getElementById('topDealerInput').addEventListener('input', function(e) {
+            const val = e.target.value.trim() || 'UNKNOWN DEALER';
+            document.getElementById('kpiDealerName').innerText = val;
+        });
+
+        function toggleHowTo() {
+            const content = document.getElementById('howToContent');
+            content.classList.toggle('hidden');
+        }
+
+        function toggleSettings() {
+            const content = document.getElementById('settingsContent');
+            const chevron = document.getElementById('settingsChevron');
+            content.classList.toggle('hidden');
+            chevron.classList.toggle('rotate-180');
+        }
+
+        function onSplitModeChange() {
+            const mode = document.getElementById('splitModeSelect').value;
+            document.getElementById('monthLabelsRow').classList.toggle('hidden', mode !== 'month');
+        }
+
+        function getSplitMode() {
+            return document.getElementById('splitModeSelect').value;
+        }
+
+        function getMonthLabels() {
+            return document.getElementById('monthLabelsInput').value
+                .split(',').map(s => s.trim()).filter(Boolean);
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMsg').innerText = msg;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3500);
+        }
+
+        // --- USB / LIVE CAMERA FUNCTIONS ---
+        async function toggleUsbCamModal() {
+            const modal = document.getElementById('usbCamModal');
+            const isOpening = modal.classList.contains('hidden');
+            modal.classList.toggle('hidden');
+
+            if (isOpening) {
+                await startCameraStream();
+            } else {
+                stopCameraStream();
+            }
+        }
+
+        async function startCameraStream(deviceId = null) {
+            const video = document.getElementById('scannerVideo');
+            const select = document.getElementById('cameraSourceSelect');
+
+            try {
+                if (activeStream) {
+                    activeStream.getTracks().forEach(t => t.stop());
+                }
+
+                const constraints = {
+                    video: deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
+                };
+
+                activeStream = await navigator.mediaDevices.getUserMedia(constraints);
+                video.srcObject = activeStream;
+
+                // Enumerate video devices
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                const videoDevices = devices.filter(d => d.kind === 'videoinput');
+
+                select.innerHTML = '';
+                videoDevices.forEach((dev, idx) => {
+                    const opt = document.createElement('option');
+                    opt.value = dev.deviceId;
+                    opt.text = dev.label || `Camera ${idx + 1} (USB / Phone)`;
+                    if (deviceId === dev.deviceId) opt.selected = true;
+                    select.appendChild(opt);
+                });
+
+                document.getElementById('camStatusOverlay').innerText = "Camera Active - Press Spacebar to capture";
+            } catch (err) {
+                console.error("Camera access error:", err);
+                alert("Could not start camera. Please verify USB connection or permissions.");
+            }
+        }
+
+        function stopCameraStream() {
+            if (activeStream) {
+                activeStream.getTracks().forEach(t => t.stop());
+                activeStream = null;
+            }
+        }
+
+        function switchCameraSource() {
+            const select = document.getElementById('cameraSourceSelect');
+            if (select.value) {
+                startCameraStream(select.value);
+            }
+        }
+
+        function capturePageFromVideo() {
+            const video = document.getElementById('scannerVideo');
+            if (!video || !activeStream) return;
+
+            const canvas = document.createElement('canvas');
+            canvas.width = video.videoWidth || 1280;
+            canvas.height = video.videoHeight || 720;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            canvas.toBlob((blob) => {
+                const capturedFile = new File([blob], `USB_Scan_Page_${uploadedFiles.length + 1}.jpg`, { type: "image/jpeg" });
+                uploadedFiles.push({
+                    id: crypto.randomUUID(),
+                    file: capturedFile,
+                    status: 'pending'
+                });
+                renderThumbnails();
+                updateStats();
+                document.getElementById('btnStartScan').disabled = false;
+                showToast(`Captured Page ${uploadedFiles.length}! Ready in queue.`);
+                
+                // Play audio beep
+                try {
+                    const actx = new (window.AudioContext || window.webkitAudioContext)();
+                    const osc = actx.createOscillator();
+                    osc.connect(actx.destination);
+                    osc.frequency.setValueAtTime(800, actx.currentTime);
+                    osc.start();
+                    osc.stop(actx.currentTime + 0.15);
+                } catch(e) {}
+            }, 'image/jpeg', 0.85);
+        }
+
+        // --- FILE SELECTION & THUMBNAILS ---
+        function handleFilesSelect(event) {
+            const files = Array.from(event.target.files);
+            if (files.length === 0) return;
+
+            files.forEach(file => {
+                uploadedFiles.push({
+                    id: crypto.randomUUID(),
+                    file: file,
+                    status: 'pending'
+                });
+            });
+
+            renderThumbnails();
+            updateStats();
+            document.getElementById('btnStartScan').disabled = uploadedFiles.length === 0;
+            showToast(`Added ${files.length} photo(s).`);
+        }
+
+        function renderThumbnails() {
+            const container = document.getElementById('thumbContainer');
+            container.innerHTML = '';
+            uploadedFiles.forEach((item, index) => {
+                const url = URL.createObjectURL(item.file);
+                const div = document.createElement('div');
+                div.className = "relative group w-16 h-16 rounded-xl overflow-hidden border border-slate-700 bg-slate-950 flex-shrink-0";
+                div.innerHTML = `
+                    <img src="${url}" class="w-full h-full object-cover">
+                    <span class="absolute bottom-0 inset-x-0 bg-slate-900/80 text-[10px] text-center text-slate-300 font-mono py-0.5">P${index + 1}</span>
+                    <button onclick="removeFile('${item.id}')" class="absolute top-0.5 right-0.5 bg-red-600/80 hover:bg-red-500 text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px]">
+                        ✕
+                    </button>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function removeFile(id) {
+            uploadedFiles = uploadedFiles.filter(f => f.id !== id);
+            renderThumbnails();
+            updateStats();
+            document.getElementById('btnStartScan').disabled = uploadedFiles.length === 0;
+        }
+
+        function clearAll() {
+            uploadedFiles = [];
+            masterRows = [];
+            renderThumbnails();
+            renderTable(masterRows);
+            updateStats();
+            document.getElementById('btnStartScan').disabled = true;
+            document.getElementById('imageInput').value = '';
+            document.getElementById('badgeStatus').innerText = 'Idle';
+            document.getElementById('badgeStatus').className = 'font-bold text-slate-400';
+            document.getElementById('progressText').innerHTML = '';
+            showToast("Cleared all data.");
+        }
+
+        function updateStats() {
+            document.getElementById('statFilesCount').innerText = `${uploadedFiles.length} Pages`;
+            document.getElementById('badgeFileCount').innerText = uploadedFiles.length;
+            document.getElementById('statRowsCount').innerText = `${masterRows.length} Rows`;
+            const total = masterRows.reduce((acc, r) => acc + (parseInt(r.qty, 10) || 0), 0);
+            document.getElementById('statTotalQty').innerText = `${total.toLocaleString()} Pairs`;
+            document.getElementById('footGrandTotal').innerText = total.toLocaleString();
+            document.getElementById('visibleBadge').innerText = `${masterRows.length} rows`;
+        }
+
+        // --- AGGRESSIVE COMPRESSION ---
+        async function fileToNormalizedBase64(file) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                const url = URL.createObjectURL(file);
+                img.onload = () => {
+                    const canvas = document.getElementById('conversionCanvas');
+                    const ctx = canvas.getContext('2d');
+                    
+                    const maxDim = 800; 
+                    let width = img.width;
+                    let height = img.height;
+                    
+                    if (width > maxDim || height > maxDim) {
+                        if (width > height) {
+                            height = Math.round((height * maxDim) / width);
+                            width = maxDim;
+                        } else {
+                            width = Math.round((width * maxDim) / height);
+                            height = maxDim;
+                        }
+                    }
+                    
+                    canvas.width = width;
+                    canvas.height = height;
+                    ctx.drawImage(img, 0, 0, width, height);
+                    URL.revokeObjectURL(url);
+                    
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.6);
+                    resolve(dataUrl.split(',')[1]);
+                };
+                img.onerror = (err) => {
+                    URL.revokeObjectURL(url);
+                    reject(new Error("Failed to read image."));
+                };
+                img.src = url;
+            });
+        }
+
+        async function callGeminiApiWithFallback(payload, key) {
+            let lastError = null;
+
+            for (const modelName of MODEL_SEQUENCE) {
+                const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${key}`;
+                
+                try {
+                    const response = await fetch(endpoint, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.ok) {
+                        return await response.json();
+                    }
+
+                    const errJson = await response.json().catch(() => ({}));
+                    const errMsg = errJson.error?.message || `HTTP ${response.status} ${response.statusText}`;
+
+                    if (response.status === 404 || errMsg.toLowerCase().includes('not found') || errMsg.toLowerCase().includes('not supported')) {
+                        console.warn(`Model ${modelName} not available, trying next...`);
+                        lastError = new Error(`Model ${modelName} unavailable.`);
+                        continue; 
+                    }
+
+                    if (response.status === 403 || response.status === 400) {
+                        throw new Error(`API Error (${response.status}): ${errMsg}`);
+                    }
+
+                    throw new Error(`HTTP Error ${response.status}: ${errMsg}`);
+
+                } catch (err) {
+                    lastError = err;
+                    if (err.message.includes('API Error')) {
+                        throw err;
+                    }
+                }
+            }
+
+            throw new Error(`All models failed: ${lastError ? lastError.message : 'Network issue'}`);
+        }
+
+        // --- TOKENIZERS & SPLIT ENGINE ---
+        function colourTokens(valRaw) {
+            if (!valRaw) return [];
+            const majorParts = String(valRaw).split(/[+,]+/).map(p => p.trim()).filter(Boolean);
+            const result = [];
+            majorParts.forEach(part => {
+                const rawTokens = part.split(/\s+/).filter(Boolean);
+                let i = 0;
+                while (i < rawTokens.length) {
+                    const tok = rawTokens[i];
+                    if (tok === "/") {
+                        const prev = result[result.length - 1];
+                        const next = rawTokens[i + 1];
+                        if (prev && next && !prev.includes("/") && !next.includes("/")) {
+                            result[result.length - 1] = prev + "/" + next;
+                            i += 2;
+                            continue;
+                        } else {
+                            i += 1;
+                            continue;
+                        }
+                    } else {
+                        const cleaned = tok.replace(/^-+|-+$/g, "").trim();
+                        if (cleaned) result.push(cleaned);
+                        i += 1;
+                    }
+                }
+            });
+            return result.filter(c => c && c !== "/" && c !== "-" && !/^\d+$/.test(c));
+        }
+
+        function colourTokensStrict(valRaw) {
+            if (!valRaw) return [];
+            return String(valRaw).split(/[\s+,\/]+/)
+                .map(c => c.replace(/^-+|-+$/g, "").trim())
+                .filter(Boolean);
+        }
+
+        function resolveColourTokens(valRaw, expectedCount) {
+            const glued = colourTokens(valRaw);
+            if (glued.length === expectedCount) return glued;
+            const strict = colourTokensStrict(valRaw);
+            if (strict.length === expectedCount) return strict;
+            return glued;
+        }
+
+        function sizeTokens(val) {
+            if (!val) return [];
+            return String(val).split(/[\s,]+/).map(s => s.trim()).filter(Boolean);
+        }
+
+        function qtyAddends(val) {
+            if (!val) return [];
+            let withoutTotal = String(val).split("=")[0];
+            withoutTotal = withoutTotal.replace(/\s*-\s*\d+\s*$/, "");
+            const rawTokens = withoutTotal.split(/[\s+,]+/).map(s => s.trim()).filter(Boolean);
+            return rawTokens
+                .map(t => t.replace(/[^\d]/g, ""))
+                .filter(t => t.length > 0);
+        }
+
+        function splitItem(item, pageLabel, dealer, station, mode, monthLabels, detectedMonthLabels) {
+            const sizes = sizeTokens(item.size);
+            const qtys = qtyAddends(item.qty);
+            const out = [];
+            const groupId = crypto.randomUUID();
+
+            const push = (colour, size, qty, month, note) => out.push({
+                id: crypto.randomUUID(),
+                groupId,
+                page: pageLabel,
+                dealer, station,
+                article: item.article || "-",
+                colour: colour || item.colour || "-",
+                size: size || item.size || "-",
+                qty: parseInt(qty, 10) || 0,
+                month: month || "",
+                splitFlagReasons: note ? [note] : [],
+                masterFlagReasons: []
+            });
+
+            const effectiveMode = mode === 'auto'
+                ? (detectedMonthLabels && detectedMonthLabels.length > 0 ? 'month' : 'colour')
+                : mode;
+
+            if (effectiveMode === 'month' && qtys.length > 1) {
+                const labels = (mode === 'auto' && detectedMonthLabels && detectedMonthLabels.length > 0)
+                    ? detectedMonthLabels
+                    : monthLabels;
+                qtys.forEach((q, idx) => {
+                    const monthLabel = labels[idx] || `Month ${idx + 1}`;
+                    push(item.colour, item.size, q, monthLabel);
+                });
+                return out;
+            }
+
+            const colours = resolveColourTokens(item.colour, qtys.length);
+
+            if (colours.length > 1 && colours.length === qtys.length && sizes.length === qtys.length) {
+                colours.forEach((c, idx) => push(c, sizes[idx], qtys[idx]));
+            } else if (colours.length > 1 && colours.length === qtys.length) {
+                colours.forEach((c, idx) => push(c, item.size, qtys[idx]));
+            } else if (colours.length === 1 && sizes.length > 1 && sizes.length === qtys.length) {
+                sizes.forEach((s, idx) => push(item.colour, s, qtys[idx]));
+            } else if (qtys.length > 1 && colours.length > 1) {
+                const note = `${colours.length} colours vs ${qtys.length} qty numbers — kept combined, check "${item.colour}" / "${item.qty}".`;
+                push(item.colour, item.size, qtys.reduce((s, q) => s + (parseInt(q, 10) || 0), 0), null, note);
+            } else if (qtys.length > 1) {
+                qtys.forEach(q => push(item.colour, item.size, q));
+            } else {
+                push(item.colour, item.size, item.qty);
+            }
+
+            return out;
+        }
+
+        // --- COLOR DICTIONARY ---
+        const COLOR_ABBREV = {
+            "BK": "BLACK", "DK": "BLACK", "BLK": "BLACK",
+            "BR": "BROWN", "BRN": "BROWN", "DRN": "BROWN", "BRW": "BROWN",
+            "TAN": "TAN", "BG": "BEIGE", "DG": "BEIGE", "BEG": "BEIGE",
+            "WT": "WHITE", "WHT": "WHITE", "WHI": "WHITE",
+            "RD": "RED", "RED": "RED",
+            "GRY": "GREY", "GREY": "GREY", "GRE": "GREY", "GRAY": "GREY",
+            "D.GRY": "DARK GREY", "L.GRY": "LIGHT GREY", "S.GRY": "STEEL GREY",
+            "BL": "BLUE", "BLU": "BLUE", "BLUE": "BLUE",
+            "N.BL": "NAVY BLUE", "N.B": "NAVY BLUE", "NVY": "NAVY BLUE", "NAVY": "NAVY BLUE",
+            "SKY": "SKY BLUE", "S.BL": "SKY BLUE", "TRQ": "TURQUOISE",
+            "PCH": "PEACH", "PNK": "PINK", "PINK": "PINK",
+            "PUR": "PURPLE", "PRPL": "PURPLE", "MGN": "MAGENTA", "LAV": "LAVENDER",
+            "CHR": "CHERRY", "CHRY": "CHERRY", "MRN": "MAROON", "WNE": "WINE",
+            "RST": "RUST", "CRL": "CORAL",
+            "GRN": "GREEN", "P.GRN": "PISTA GREEN", "PISTA": "PISTA GREEN",
+            "OLV": "OLIVE", "MNT": "MINT",
+            "YLW": "YELLOW", "YEL": "YELLOW", "OR": "ORANGE", "ORG": "ORANGE",
+            "GLD": "GOLD", "R.GOLD": "ROSE GOLD", "MST": "MUSTARD",
+            "SLV": "SILVER", "BRZ": "BRONZE", "CPR": "COPPER",
+            "CRM": "CREAM", "KHK": "KHAKI", "IND": "INDIGO", "MHD": "MEHANDI",
+            "ONION": "ONION", "MIX": "MIX", "ASSORTED": "MIX"
+        };
+
+        function expandOneColourWord(token) {
+            const key = token.trim().toUpperCase();
+            return COLOR_ABBREV[key] || token.trim();
+        }
+
+        function expandColourValue(value) {
+            return String(value || "")
+                .split("/")
+                .map(part => expandOneColourWord(part))
+                .join("/");
+        }
+
+        function titleCase(value) {
+            return String(value || "").split(/([\s/])/).map(part =>
+                /[\s/]/.test(part) ? part : (part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+            ).join("");
+        }
+
+        function globalExpandColours(rows) {
+            rows.forEach(r => {
+                const expanded = expandColourValue(r.colour);
+                r.colour = titleCase(expanded);
+            });
+        }
+
+        function checkQtyValidity(rows) {
+            rows.forEach(r => {
+                r.qtyFlagReasons = [];
+                const qtyNum = parseInt(r.qty, 10);
+                if (!qtyNum || qtyNum <= 0) {
+                    r.qtyFlagReasons.push(`Quantity is "${r.qty}" — likely misread, please verify.`);
+                }
+            });
+        }
+
+        // --- BATCH SCAN EXECUTION ---
+        async function startBatchScan() {
+            const activeKey = getActiveApiKey();
+            if (!activeKey) {
+                alert("Please enter your Gemini API Key in the top bar.");
+                return;
+            }
+
+            const btn = document.getElementById('btnStartScan');
+            const statusEl = document.getElementById('badgeStatus');
+            const progress = document.getElementById('progressText');
+
+            btn.disabled = true;
+            statusEl.innerText = "Extracting...";
+            statusEl.className = "font-bold text-amber-400";
+
+            let totalNewRows = [];
+            const splitMode = getSplitMode();
+            const monthLabels = getMonthLabels();
+
+            for (let i = 0; i < uploadedFiles.length; i++) {
+                const fileObj = uploadedFiles[i];
+                progress.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Processing Page ${i + 1} of ${uploadedFiles.length}...`;
+
+                try {
+                    const result = await processSinglePage(fileObj, i);
+                    if (result && result.items && result.items.length > 0) {
+                        const topDealer = document.getElementById('topDealerInput').value.trim();
+                        const pageDealer = result.dealerName || topDealer;
+                        const pageStation = result.station || "";
+
+                        result.items.forEach(item => {
+                            const splitRows = splitItem(
+                                item, 
+                                `Page ${i + 1}`, 
+                                pageDealer, 
+                                pageStation, 
+                                splitMode, 
+                                monthLabels, 
+                                result.monthLabels
+                            );
+                            totalNewRows.push(...splitRows);
+                        });
+                    }
+                } catch (err) {
+                    console.error(`Page ${i + 1} extraction failed:`, err);
+                    showToast(`Error on Page ${i + 1}: ${err.message}`);
+                }
+            }
+
+            globalExpandColours(totalNewRows);
+            checkQtyValidity(totalNewRows);
+
+            masterRows = [...masterRows, ...totalNewRows];
+            renderTable(masterRows);
+            updateStats();
+
+            btn.disabled = false;
+            statusEl.innerText = "Complete";
+            statusEl.className = "font-bold text-emerald-400";
+            progress.innerHTML = `<span class="text-emerald-400 font-semibold"><i class="fa-solid fa-check"></i> Completed extraction! Added ${totalNewRows.length} rows.</span>`;
+            showToast(`Extracted ${totalNewRows.length} rows into Excel table!`);
+        }
+
+        async function processSinglePage(fileObj, pageIndex) {
+            const activeKey = getActiveApiKey();
+            const base64Data = await fileToNormalizedBase64(fileObj.file);
+            const topDealer = document.getElementById('topDealerInput').value.trim();
+
+            const prompt = `You are an expert handwriting OCR engine for footwear order pads.
+Analyze this order form page line-by-line and return a JSON object.
+
+CRITICAL INSTRUCTIONS:
+1. "pageNo": "Page ${pageIndex + 1}"
+2. "dealerName": extracted dealer name written at header (if blank use "${topDealer || 'VENUS ENTERPRISES'}")
+3. "station": extracted station or town name (or "")
+4. "monthLabels": check if month column headers (JULY, AUG...) exist above QTY column. Return array e.g. ["July","August"] or [].
+5. "items": array of item rows written on the sheet:
+   - "article": article / model number. Be EXTREMELY careful with numbers (e.g. 6999-04, not 6939-04).
+   - "colour": list of colors exactly as written (e.g. "BK+BR+TAN" or "BK/Red").
+   - "size": size string (e.g. "6x10", "6x9")
+   - "qty": FULL quantity string INCLUDING every "+" and "=" if present (e.g. "5+5+5=15"). NEVER collapse to total.
+
+DITTO MARKS (",", ",,", "-do-"): Copy exact value from row above. Ignore checkmarks.`;
+
+            const payload = {
+                contents: [{
+                    role: "user",
+                    parts: [
+                        { text: prompt },
+                        { inlineData: { mimeType: "image/jpeg", data: base64Data } }
+                    ]
+                }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    temperature: 0.1
+                }
+            };
+
+            const responseJson = await callGeminiApiWithFallback(payload, activeKey);
+            const rawText = responseJson.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!rawText) throw new Error("Empty AI response.");
+            return JSON.parse(rawText);
+        }
+
+        // --- TABLE RENDERING & FILTERING ---
+        function renderTable(rows) {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+
+            if (!rows || rows.length === 0) {
+                tbody.innerHTML = `
+                    <tr id="emptyRow">
+                        <td colspan="8" class="text-center py-12 text-slate-500">
+                            <i class="fa-solid fa-folder-open text-3xl mb-2 block text-slate-600"></i>
+                            No rows yet. Upload photos or use USB smartphone scanner.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            rows.forEach(r => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-700/30 transition border-b border-slate-800";
+
+                tr.innerHTML = `
+                    <td class="py-2.5 px-4 font-mono text-slate-400 text-xs">${r.page}</td>
+                    <td class="py-2.5 px-4 text-slate-300 text-xs">${r.month || "-"}</td>
+                    <td class="py-2.5 px-4 text-slate-300 text-xs">${r.station || "-"}</td>
+                    <td class="py-2.5 px-4 font-bold text-white text-xs">${r.article}</td>
+                    <td class="py-2.5 px-4 text-slate-200 text-xs">${r.colour}</td>
+                    <td class="py-2.5 px-4 text-slate-300 text-xs">${r.size}</td>
+                    <td class="py-2.5 px-4 text-right font-bold text-emerald-400 text-xs">${r.qty}</td>
+                    <td class="py-2.5 px-4 text-center">
+                        <button onclick="deleteRow('${r.id}')" class="text-slate-500 hover:text-red-400 p-1">
+                            <i class="fa-solid fa-trash text-xs"></i>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            document.getElementById('visibleBadge').innerText = `${rows.length} rows`;
+        }
+
+        function deleteRow(id) {
+            masterRows = masterRows.filter(r => r.id !== id);
+            renderTable(masterRows);
+            updateStats();
+        }
+
+        function filterTable() {
+            const query = document.getElementById('searchInput').value.toLowerCase();
+            const filtered = masterRows.filter(r => 
+                r.article.toLowerCase().includes(query) ||
+                r.colour.toLowerCase().includes(query) ||
+                r.page.toLowerCase().includes(query)
+            );
+            renderTable(filtered);
+        }
+
+        // --- FIND & REPLACE ---
+        function findReplaceAll() {
+            const field = document.getElementById('frField').value;
+            const findVal = document.getElementById('frFind').value;
+            const replaceVal = document.getElementById('frReplace').value;
+            const exactOnly = document.getElementById('frExact').checked;
+
+            if (!findVal) return showToast("Type something to find.");
+            if (masterRows.length === 0) return showToast("No data to search.");
+
+            const fieldsToCheck = field === 'all' ? ['article', 'colour', 'size', 'station'] : [field];
+            const findLower = findVal.toLowerCase();
+            let matchCount = 0;
+
+            masterRows.forEach(row => {
+                fieldsToCheck.forEach(f => {
+                    const current = String(row[f] ?? "");
+                    if (exactOnly) {
+                        if (current.trim().toLowerCase() === findLower) {
+                            row[f] = replaceVal;
+                            matchCount++;
+                        }
+                    } else {
+                        if (current.toLowerCase().includes(findLower)) {
+                            const re = new RegExp(findVal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+                            row[f] = current.replace(re, replaceVal);
+                            matchCount++;
+                        }
+                    }
+                });
+            });
+
+            renderTable(masterRows);
+            showToast(`Replaced in ${matchCount} field(s).`);
+        }
+
+        // --- EXCEL EXPORT (Directly with Dealer Name) ---
+        function downloadExcel() {
+            if (masterRows.length === 0) {
+                showToast("No extracted data available to export.");
+                return;
+            }
+
+            const dealerName = document.getElementById('topDealerInput').value.trim() || "DEALER";
+            const total = masterRows.reduce((acc, r) => acc + (parseInt(r.qty, 10) || 0), 0);
+
+            const aoa = [];
+            aoa.push(["DEALER / PARTY NAME:", dealerName.toUpperCase()]);
+            aoa.push(["EXPORT DATE:", new Date().toLocaleDateString(), "EXPORT TIME:", new Date().toLocaleTimeString()]);
+            aoa.push([]);
+            aoa.push(["PAGE NO.", "MONTH", "STATION", "ARTICLE NO.", "COLOUR", "SIZE", "QTY"]);
+            
+            masterRows.forEach(r => {
+                aoa.push([r.page, r.month || "", r.station, r.article, r.colour, r.size, parseInt(r.qty, 10) || 0]);
+            });
+            
+            aoa.push([]);
+            aoa.push(["", "", "", "", "", "GRAND TOTAL", total]);
+
+            const worksheet = XLSX.utils.aoa_to_sheet(aoa);
+            worksheet['!cols'] = [
+                { wch: 12 },
+                { wch: 12 },
+                { wch: 18 },
+                { wch: 20 },
+                { wch: 22 },
+                { wch: 16 },
+                { wch: 12 }
+            ];
+
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "Master Orders");
+
+            const safeDealer = dealerName.replace(/[^a-zA-Z0-9_-]/g, '_') || 'Dealer';
+            const filename = `${safeDealer}_Extracted_Orders_${new Date().toISOString().slice(0,10)}.xlsx`;
+
+            XLSX.writeFile(workbook, filename);
+            showToast("Excel spreadsheet downloaded successfully!");
+        }
+    </script>
+</body>
+</html>
