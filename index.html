@@ -67,8 +67,25 @@
         .scan-actions #btnSnap {
           flex: 1 1 100%;
         }
+        /* Landscape: the big Capture button lives in the right-hand controls
+           column (thumb-reachable) instead of a bottom bar that would steal
+           height from the preview */
+        #mobileCaptureBar {
+          display: none;
+        }
+        #btnSnap {
+          display: flex;
+        }
         .scan-hint {
           display: none;
+        }
+      }
+      /* Portrait: cap the viewfinder so Rotate / Export / Done stay on screen
+         without scrolling (matters on tablets and tall phones) */
+      @media (orientation: portrait) {
+        #videoFrame {
+          width: min(100%, calc(58vh * 3 / 4));
+          margin: 0 auto;
         }
       }
       /* Short screens (small phones): keep Capture and Rotate on screen */
@@ -76,6 +93,13 @@
         #videoFrame {
           width: min(100%, 38vh);
           margin: 0 auto;
+        }
+      }
+      /* Portrait phone: the bottom bar carries Capture + Flashlight,
+         so don't show a second flashlight up in the toolbar */
+      @media (orientation: portrait) and (max-width: 1023px) {
+        #btnTorch {
+          display: none !important;
         }
       }
     </style>
@@ -472,7 +496,7 @@
 
                 <!-- Video Viewfinder Frame with Guide Overlays -->
                 <div id="videoFrame" class="relative bg-black rounded-2xl overflow-hidden flex items-center justify-center border-2 border-indigo-500/50 shadow-inner shrink-0">
-                    <video id="scannerVideo" autoplay playsinline muted class="w-full h-full object-contain"></video>
+                    <video id="scannerVideo" autoplay playsinline muted onclick="capturePageFromVideo()" class="w-full h-full object-contain cursor-pointer"></video>
                     
                     <!-- Document Alignment Reticle -->
                     <div class="absolute inset-8 border-2 border-dashed border-teal-400/40 rounded-xl pointer-events-none flex items-center justify-center">
@@ -494,7 +518,7 @@
                     <button 
                         onclick="capturePageFromVideo()" 
                         id="btnSnap"
-                        class="flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-black py-4 sm:py-3.5 rounded-xl shadow-lg transition flex items-center justify-center gap-2 text-sm sm:text-sm"
+                        class="hidden lg:flex flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-black py-4 sm:py-3.5 rounded-xl shadow-lg transition items-center justify-center gap-2 text-sm sm:text-sm"
                     >
                         <i class="fa-solid fa-camera text-lg"></i>
                         <span>Capture &amp; Auto-Read Page / पेज स्कैन करें</span>
@@ -510,10 +534,10 @@
                     <button 
                         onclick="rotatePreview()" 
                         id="btnRotate"
-                        class="bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold px-4 rounded-xl text-sm border border-slate-700"
-                        title="Rotate the picture 90° (if it looks sideways)"
+                        class="bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold px-3 sm:px-4 rounded-xl text-sm border border-slate-700 flex items-center gap-1.5"
+                        title="Turn the picture 90° — tap until it looks upright"
                     >
-                        <i class="fa-solid fa-rotate"></i>
+                        <i class="fa-solid fa-rotate"></i><span class="hidden sm:inline">Rotate</span>
                     </button>
                     <button 
                         onclick="downloadExcel()" 
@@ -533,6 +557,26 @@
                 <p class="text-[11px] text-slate-500 text-center shrink-0 pb-1 scan-hint">
                     Every capture is read by AI instantly and added to the table below. Tap <b class="text-emerald-400">Done</b> to review, then <b class="text-emerald-400">Export Excel (.xlsx)</b>.
                 </p>
+            </div>
+
+            <!-- Big thumb-friendly Capture button for phones -->
+            <div id="mobileCaptureBar" class="lg:hidden shrink-0 px-4 pb-4 pt-2 bg-slate-900 border-t border-slate-800 flex items-center gap-3">
+                <button 
+                    onclick="capturePageFromVideo()" 
+                    id="btnSnapMobile"
+                    class="flex-1 bg-emerald-600 active:bg-emerald-500 active:scale-95 text-white font-black py-4 rounded-2xl shadow-lg transition flex items-center justify-center gap-2 text-base select-none"
+                >
+                    <i class="fa-solid fa-camera text-lg"></i>
+                    <span>Capture &amp; Auto-Read Page</span>
+                </button>
+                <button 
+                    onclick="toggleTorch()" 
+                    id="btnTorchMobile"
+                    class="hidden bg-slate-800 text-amber-300 font-bold w-14 py-4 rounded-2xl border border-slate-700"
+                    title="Toggle flashlight"
+                >
+                    <i class="fa-solid fa-lightbulb"></i>
+                </button>
             </div>
         </div>
     </div>
@@ -558,6 +602,7 @@
         let pageSeq = 0;          // Stable page numbers that survive thumbnail deletion
         let torchOn = false;
         let isScanning = false;
+        let orientationHintShown = false;
 
         // Universal Gemini model sequence with automatic fallback
         const MODEL_SEQUENCE = [
@@ -766,7 +811,15 @@
                 };
 
                 activeStream = await navigator.mediaDevices.getUserMedia(constraints);
-                video.onloadedmetadata = () => applyVideoOrientation();
+                video.onloadedmetadata = () => {
+                    applyVideoOrientation();
+                    // One-time nudge: the sensor direction differs per phone,
+                    // so tell the user the Rotate button exists if the guess is wrong.
+                    if (!orientationHintShown && getTotalRotation() !== 0) {
+                        orientationHintShown = true;
+                        showToast('Picture auto-turned to fit your phone — if it still looks sideways, tap Rotate.');
+                    }
+                };
                 video.srcObject = activeStream;
                 applyVideoOrientation();
 
@@ -775,9 +828,9 @@
                 try {
                     const track = activeStream.getVideoTracks()[0];
                     const hasTorch = !!(track && track.getCapabilities && track.getCapabilities().torch);
-                    document.getElementById('btnTorch').classList.toggle('hidden', !hasTorch);
+                    setTorchAvailable(hasTorch);
                 } catch (e) {
-                    document.getElementById('btnTorch').classList.add('hidden');
+                    setTorchAvailable(false);
                 }
 
                 // Re-enumerate to get updated labels with permissions granted
@@ -830,14 +883,27 @@
             }
         }
 
+        // Torch controls exist twice (toolbar + phone bottom bar) — keep them in sync
+        function setTorchAvailable(hasTorch) {
+            ['btnTorch', 'btnTorchMobile'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.classList.toggle('hidden', !hasTorch);
+            });
+        }
+
         async function toggleTorch() {
             const track = activeStream && activeStream.getVideoTracks()[0];
             if (!track) return;
             torchOn = !torchOn;
             try {
                 await track.applyConstraints({ advanced: [{ torch: torchOn }] });
-                document.getElementById('btnTorch').classList.toggle('bg-amber-600', torchOn);
-                document.getElementById('btnTorch').classList.toggle('text-white', torchOn);
+                ['btnTorch', 'btnTorchMobile'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (!el) return;
+                    el.classList.toggle('bg-amber-600', torchOn);
+                    el.classList.toggle('text-white', torchOn);
+                    el.classList.toggle('text-amber-300', !torchOn);
+                });
             } catch (e) {
                 torchOn = false;
                 showToast("Flashlight not available on this camera.");
@@ -924,12 +990,14 @@
             }
         }
 
-        // Manual 90° correction if a phone's camera reports an odd rotation
+        // Manual 90° correction: sensors are mounted differently per phone,
+        // so the automatic guess can be wrong — tap until the picture looks upright.
         function rotatePreview() {
             const next = (getRotationOffset() + 90) % 360;
             localStorage.setItem('order_scanner_rotation_offset', String(next));
             applyVideoOrientation();
-            showToast(`Picture turned to ${next}° — remembered for next time.`);
+            const total = getTotalRotation();
+            showToast(`Picture turned — tap Rotate again until it looks upright (now ${total}°).`);
         }
 
         function capturePageFromVideo() {
@@ -938,7 +1006,7 @@
 
             // Never grab a frame while the camera is still (re)starting after a rotation
             if (video.readyState < 2 || video.videoWidth < 16 || video.videoHeight < 16) {
-                showToast('Camera is starting — one moment, then press SPACE again.');
+                showToast('Camera is starting — one moment, then tap Capture again.');
                 return;
             }
 
