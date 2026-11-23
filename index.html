@@ -929,6 +929,11 @@
         }
 
         function isDevicePortrait() {
+            // The viewport's shape reflects how the device is actually held.
+            // screen.orientation.angle is ALWAYS 0 on a PC, which mislabelled a
+            // landscape webcam/iVCam frame as "portrait" and rotated it 90°.
+            const w = window.innerWidth, h = window.innerHeight;
+            if (w && h) return h > w;
             const a = getDeviceAngle();
             return a === 0 || a === 180;
         }
