@@ -419,7 +419,6 @@
                     <option value="article">Article No.</option>
                     <option value="colour">Colour</option>
                     <option value="size">Size</option>
-                    <option value="station">Station</option>
                 </select>
                 <input type="text" id="frFind" placeholder="Find (e.g. wrong spelling)" class="flex-1 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-400">
                 <i class="fa-solid fa-arrow-right text-slate-500 hidden md:block self-center"></i>
@@ -438,8 +437,6 @@
                     <thead class="bg-slate-950 text-slate-300 sticky top-0 z-10 uppercase tracking-wider font-semibold border-b border-slate-700">
                         <tr>
                             <th class="py-3 px-4">Page No.</th>
-                            <th class="py-3 px-4">Month</th>
-                            <th class="py-3 px-4">Station</th>
                             <th class="py-3 px-4">Article No.</th>
                             <th class="py-3 px-4">Colour</th>
                             <th class="py-3 px-4">Size</th>
@@ -449,7 +446,7 @@
                     </thead>
                     <tbody id="tableBody" class="divide-y divide-slate-700/60 text-slate-300 font-medium">
                         <tr id="emptyRow">
-                            <td colspan="8" class="text-center py-12 text-slate-500">
+                            <td colspan="6" class="text-center py-12 text-slate-500">
                                 <i class="fa-solid fa-folder-open text-3xl mb-2 block text-slate-600"></i>
                                 Upload photos or tap Phone Camera Scan Mode to populate data.
                             </td>
@@ -457,7 +454,7 @@
                     </tbody>
                     <tfoot class="bg-slate-950/90 font-bold text-slate-100 border-t border-slate-700 sticky bottom-0">
                         <tr>
-                            <td colspan="6" class="py-3 px-4 text-right uppercase text-xs tracking-wider">Grand Total Quantity:</td>
+                            <td colspan="4" class="py-3 px-4 text-right uppercase text-xs tracking-wider">Grand Total Quantity:</td>
                             <td class="py-3 px-4 text-right text-sm text-emerald-400 font-black" id="footGrandTotal">0</td>
                             <td></td>
                         </tr>
@@ -1649,7 +1646,51 @@ DITTO MARKS (",", ",,", "-do-"): Copy exact value from row above. Ignore checkma
             return JSON.parse(cleanedText);
         }
 
-        // --- TABLE RENDERING & FILTERING ---
+        // --- HTML ESCAPE HELPER ---
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+        }
+
+        // --- DIRECT INLINE ROW EDITING ---
+        function updateCell(id, field, val) {
+            const row = masterRows.find(r => r.id === id);
+            if (row) {
+                row[field] = val.trim();
+                saveState();
+            }
+        }
+
+        function updateCellQty(id, val) {
+            const num = parseInt(val, 10);
+            const row = masterRows.find(r => r.id === id);
+            if (row) {
+                row.qty = isNaN(num) || num < 0 ? 0 : num;
+                saveState();
+
+                // Recalculate Page Subtotal live without losing input focus
+                const pageKey = row.page || "Page 1";
+                const pageSafeId = pageKey.replace(/[^a-zA-Z0-9_-]/g, '_');
+                const pageRows = masterRows.filter(r => (r.page || "Page 1") === pageKey);
+                const pageTotal = pageRows.reduce((sum, r) => sum + (parseInt(r.qty, 10) || 0), 0);
+                const pageBadge = document.getElementById(`pageTotalBadge-${pageSafeId}`);
+                if (pageBadge) {
+                    pageBadge.innerText = `${pageTotal.toLocaleString()} Pairs`;
+                }
+
+                // Recalculate Grand Total live
+                const grandTotal = masterRows.reduce((sum, r) => sum + (parseInt(r.qty, 10) || 0), 0);
+                document.getElementById('footGrandTotal').innerText = `${grandTotal.toLocaleString()} Pairs`;
+                document.getElementById('statTotalQty').innerText = `${grandTotal.toLocaleString()} Pairs`;
+            }
+        }
+
+        // --- TABLE RENDERING & FILTERING WITH PAGE-WISE SUBTOTALS ---
         function renderTable(rows) {
             const tbody = document.getElementById('tableBody');
             tbody.innerHTML = '';
@@ -1657,51 +1698,154 @@ DITTO MARKS (",", ",,", "-do-"): Copy exact value from row above. Ignore checkma
             if (!rows || rows.length === 0) {
                 tbody.innerHTML = `
                     <tr id="emptyRow">
-                        <td colspan="8" class="text-center py-12 text-slate-500">
+                        <td colspan="6" class="text-center py-12 text-slate-500">
                             <i class="fa-solid fa-folder-open text-3xl mb-2 block text-slate-600"></i>
-                            No rows yet. Upload photos or use USB smartphone scanner.
+                            No rows yet. Upload photos or use Phone Camera Scan Mode.
                         </td>
                     </tr>
                 `;
+                document.getElementById('visibleBadge').innerText = '0 rows';
+                document.getElementById('footGrandTotal').innerText = '0 Pairs';
+                document.getElementById('statTotalQty').innerText = '0 Pairs';
+                document.getElementById('statRowsCount').innerText = '0 Rows';
                 return;
             }
 
-            rows.forEach(r => {
-                const tr = document.createElement('tr');
-                tr.className = "hover:bg-slate-700/30 transition border-b border-slate-800";
+            // Group rows by Page to show separate Page Subtotals
+            const pageGroups = [];
+            const pageMap = new Map();
 
-                tr.innerHTML = `
-                    <td class="py-2.5 px-4 font-mono text-slate-400 text-xs">${r.page}</td>
-                    <td class="py-2.5 px-4 text-slate-300 text-xs">${r.month || "-"}</td>
-                    <td class="py-2.5 px-4 text-slate-300 text-xs">${r.station || "-"}</td>
-                    <td class="py-2.5 px-4 font-bold text-white text-xs">${r.article}</td>
-                    <td class="py-2.5 px-4 text-slate-200 text-xs">${r.colour}</td>
-                    <td class="py-2.5 px-4 text-slate-300 text-xs">${r.size}</td>
-                    <td class="py-2.5 px-4 text-right font-bold text-emerald-400 text-xs">${r.qty}</td>
-                    <td class="py-2.5 px-4 text-center">
-                        <button onclick="deleteRow('${r.id}')" class="text-slate-500 hover:text-red-400 p-1">
-                            <i class="fa-solid fa-trash text-xs"></i>
-                        </button>
+            rows.forEach(r => {
+                const pageKey = r.page || "Page 1";
+                if (!pageMap.has(pageKey)) {
+                    const g = { page: pageKey, items: [], totalQty: 0 };
+                    pageMap.set(pageKey, g);
+                    pageGroups.push(g);
+                }
+                const g = pageMap.get(pageKey);
+                g.items.push(r);
+                g.totalQty += (parseInt(r.qty, 10) || 0);
+            });
+
+            let grandTotal = 0;
+
+            pageGroups.forEach((group, gIdx) => {
+                // Page Header Banner
+                const pageHeaderTr = document.createElement('tr');
+                pageHeaderTr.className = "bg-slate-950 text-indigo-300 font-bold border-t-2 border-b border-slate-700/80 text-[11px] uppercase tracking-wider sticky top-[37px] z-10 shadow-sm";
+                pageHeaderTr.innerHTML = `
+                    <td colspan="6" class="py-2 px-4 flex items-center justify-between">
+                        <span class="flex items-center gap-2">
+                            <i class="fa-solid fa-file-lines text-indigo-400"></i>
+                            <span class="text-white">${escapeHtml(group.page)}</span>
+                            <span class="text-slate-400 font-normal">(${group.items.length} line items)</span>
+                        </span>
+                        <span class="text-[10px] text-slate-400 font-normal">Directly edit any cell below</span>
                     </td>
                 `;
-                tbody.appendChild(tr);
+                tbody.appendChild(pageHeaderTr);
+
+                // Render editable rows for this page
+                group.items.forEach((r, rIdx) => {
+                    const tr = document.createElement('tr');
+                    tr.className = "hover:bg-slate-800/50 transition border-b border-slate-800/80 group";
+
+                    tr.innerHTML = `
+                        <td class="py-1.5 px-4 font-mono text-slate-400 text-xs whitespace-nowrap">
+                            <span class="bg-slate-800 border border-slate-700/80 text-slate-300 px-2 py-0.5 rounded text-[10px] font-semibold">
+                                ${escapeHtml(r.page)}
+                            </span>
+                        </td>
+                        <td class="py-1 px-2">
+                            <input 
+                                type="text" 
+                                value="${escapeHtml(r.article)}" 
+                                onchange="updateCell('${r.id}', 'article', this.value)"
+                                placeholder="Article No."
+                                class="w-full bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-400 rounded-lg px-2.5 py-1.5 text-xs text-white font-bold focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-indigo-500"
+                            />
+                        </td>
+                        <td class="py-1 px-2">
+                            <input 
+                                type="text" 
+                                value="${escapeHtml(r.colour)}" 
+                                onchange="updateCell('${r.id}', 'colour', this.value)"
+                                placeholder="Colour"
+                                class="w-full bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-400 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-indigo-500"
+                            />
+                        </td>
+                        <td class="py-1 px-2">
+                            <input 
+                                type="text" 
+                                value="${escapeHtml(r.size)}" 
+                                onchange="updateCell('${r.id}', 'size', this.value)"
+                                placeholder="Size"
+                                class="w-full bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-400 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-indigo-500"
+                            />
+                        </td>
+                        <td class="py-1 px-2 text-right">
+                            <input 
+                                type="number" 
+                                min="0"
+                                value="${parseInt(r.qty, 10) || 0}" 
+                                oninput="updateCellQty('${r.id}', this.value)"
+                                class="w-24 text-right bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-emerald-400 rounded-lg px-2.5 py-1.5 text-xs font-black text-emerald-400 focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-emerald-500 ml-auto"
+                            />
+                        </td>
+                        <td class="py-1 px-2 text-center">
+                            <button onclick="deleteRow('${r.id}')" class="text-slate-500 hover:text-red-400 p-1.5 rounded-lg hover:bg-red-500/10 transition" title="Delete Row">
+                                <i class="fa-solid fa-trash text-xs"></i>
+                            </button>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+
+                // Distinct Page Subtotal Row for 1-Page Verification against Paper Order Pad
+                const pageSafeId = group.page.replace(/[^a-zA-Z0-9_-]/g, '_');
+                const subtotalTr = document.createElement('tr');
+                subtotalTr.className = "bg-gradient-to-r from-indigo-950/80 via-slate-900 to-indigo-950/80 border-y-2 border-indigo-500/40 text-indigo-200 font-bold shadow-inner";
+                subtotalTr.innerHTML = `
+                    <td colspan="4" class="py-2.5 px-4 text-right text-xs uppercase tracking-wider text-indigo-300">
+                        <i class="fa-solid fa-calculator text-indigo-400 mr-1.5"></i>
+                        <span>${escapeHtml(group.page)} Total / पेज का कुल जोड़:</span>
+                    </td>
+                    <td class="py-2.5 px-4 text-right text-xs font-black text-emerald-400 whitespace-nowrap">
+                        <span id="pageTotalBadge-${pageSafeId}" class="bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 px-3 py-1 rounded-lg text-sm font-black">
+                            ${group.totalQty.toLocaleString()} Pairs
+                        </span>
+                    </td>
+                    <td></td>
+                `;
+                tbody.appendChild(subtotalTr);
+
+                grandTotal += group.totalQty;
             });
 
             document.getElementById('visibleBadge').innerText = `${rows.length} rows`;
+            document.getElementById('footGrandTotal').innerText = `${grandTotal.toLocaleString()} Pairs`;
+            document.getElementById('statTotalQty').innerText = `${grandTotal.toLocaleString()} Pairs`;
+            document.getElementById('statRowsCount').innerText = `${rows.length} Rows`;
         }
 
         function deleteRow(id) {
             masterRows = masterRows.filter(r => r.id !== id);
+            saveState();
             renderTable(masterRows);
             updateStats();
         }
 
         function filterTable() {
-            const query = document.getElementById('searchInput').value.toLowerCase();
+            const query = document.getElementById('searchInput').value.toLowerCase().trim();
+            if (!query) {
+                renderTable(masterRows);
+                return;
+            }
             const filtered = masterRows.filter(r => 
-                r.article.toLowerCase().includes(query) ||
-                r.colour.toLowerCase().includes(query) ||
-                r.page.toLowerCase().includes(query)
+                (r.article && r.article.toLowerCase().includes(query)) ||
+                (r.colour && r.colour.toLowerCase().includes(query)) ||
+                (r.size && r.size.toLowerCase().includes(query)) ||
+                (r.page && r.page.toLowerCase().includes(query))
             );
             renderTable(filtered);
         }
@@ -1716,7 +1860,7 @@ DITTO MARKS (",", ",,", "-do-"): Copy exact value from row above. Ignore checkma
             if (!findVal) return showToast("Type something to find.");
             if (masterRows.length === 0) return showToast("No data to search.");
 
-            const fieldsToCheck = field === 'all' ? ['article', 'colour', 'size', 'station'] : [field];
+            const fieldsToCheck = field === 'all' ? ['article', 'colour', 'size'] : [field];
             const findLower = findVal.toLowerCase();
             let matchCount = 0;
 
@@ -1738,11 +1882,12 @@ DITTO MARKS (",", ",,", "-do-"): Copy exact value from row above. Ignore checkma
                 });
             });
 
+            saveState();
             renderTable(masterRows);
             showToast(`Replaced in ${matchCount} field(s).`);
         }
 
-        // --- EXCEL EXPORT (Directly with Dealer Name) ---
+        // --- EXCEL EXPORT (Directly with Dealer Name & Page Subtotals) ---
         function downloadExcel() {
             if (masterRows.length === 0) {
                 showToast("No extracted data available to export.");
@@ -1750,30 +1895,72 @@ DITTO MARKS (",", ",,", "-do-"): Copy exact value from row above. Ignore checkma
             }
 
             const dealerName = document.getElementById('topDealerInput').value.trim() || "DEALER";
-            const total = masterRows.reduce((acc, r) => acc + (parseInt(r.qty, 10) || 0), 0);
-
             const aoa = [];
             aoa.push(["DEALER / PARTY NAME:", dealerName.toUpperCase()]);
             aoa.push(["EXPORT DATE:", new Date().toLocaleDateString(), "EXPORT TIME:", new Date().toLocaleTimeString()]);
             aoa.push([]);
-            aoa.push(["PAGE NO.", "MONTH", "STATION", "ARTICLE NO.", "COLOUR", "SIZE", "QTY"]);
+            // Clean 5-column structure: Page, Article, Colour, Size, Qty (No Month, No Station)
+            aoa.push(["PAGE NO.", "ARTICLE NO.", "COLOUR", "SIZE", "QTY"]);
             
+            // Group by page for Excel page totals
+            const pageGroups = [];
+            const pageMap = new Map();
+
             masterRows.forEach(r => {
-                aoa.push([r.page, r.month || "", r.station, r.article, r.colour, r.size, parseInt(r.qty, 10) || 0]);
+                const pageKey = r.page || "Page 1";
+                if (!pageMap.has(pageKey)) {
+                    const g = { page: pageKey, items: [], totalQty: 0 };
+                    pageMap.set(pageKey, g);
+                    pageGroups.push(g);
+                }
+                const g = pageMap.get(pageKey);
+                const q = parseInt(r.qty, 10) || 0;
+                g.items.push(r);
+                g.totalQty += q;
             });
-            
-            aoa.push([]);
-            aoa.push(["", "", "", "", "", "GRAND TOTAL", total]);
+
+            let grandTotal = 0;
+
+            pageGroups.forEach(group => {
+                group.items.forEach(r => {
+                    aoa.push([
+                        r.page,
+                        r.article,
+                        r.colour,
+                        r.size,
+                        parseInt(r.qty, 10) || 0
+                    ]);
+                });
+
+                // Distinct Page Subtotal Row in Excel
+                aoa.push([
+                    "",
+                    "",
+                    "",
+                    `${group.page.toUpperCase()} TOTAL`,
+                    group.totalQty
+                ]);
+                aoa.push([]); // blank separator row
+
+                grandTotal += group.totalQty;
+            });
+
+            // Grand Total Row
+            aoa.push([
+                "GRAND TOTAL",
+                "",
+                "",
+                "",
+                grandTotal
+            ]);
 
             const worksheet = XLSX.utils.aoa_to_sheet(aoa);
             worksheet['!cols'] = [
-                { wch: 12 },
-                { wch: 12 },
-                { wch: 18 },
-                { wch: 20 },
-                { wch: 22 },
-                { wch: 16 },
-                { wch: 12 }
+                { wch: 14 }, // PAGE NO.
+                { wch: 22 }, // ARTICLE NO.
+                { wch: 26 }, // COLOUR
+                { wch: 16 }, // SIZE
+                { wch: 14 }  // QTY
             ];
 
             const workbook = XLSX.utils.book_new();
