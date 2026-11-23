@@ -28,6 +28,56 @@
       .custom-scrollbar::-webkit-scrollbar-thumb:hover {
         background: #475569;
       }
+      /* Scanner viewfinder follows how the phone is being held */
+      #videoFrame {
+        aspect-ratio: 3 / 4;
+      }
+      @media (orientation: landscape) {
+        #videoFrame {
+          aspect-ratio: 4 / 3;
+        }
+      }
+      /* Phone in landscape: preview on the left, controls on the right,
+         so the whole scanner fits on screen without scrolling */
+      @media (orientation: landscape) and (max-width: 1023px) {
+        .scan-body {
+          display: grid;
+          grid-template-columns: auto minmax(0, 1fr);
+          grid-template-rows: auto minmax(0, 1fr);
+          gap: 10px 12px;
+          align-content: stretch;
+          overflow: hidden;
+        }
+        .scan-body > .scan-row {
+          grid-column: 1 / -1;
+        }
+        #videoFrame {
+          grid-row: 2;
+          height: auto;
+          align-self: stretch;
+          width: auto;
+          max-width: 100%;
+        }
+        .scan-actions {
+          grid-row: 2;
+          flex-wrap: wrap;
+          align-content: flex-start;
+          overflow-y: auto;
+        }
+        .scan-actions #btnSnap {
+          flex: 1 1 100%;
+        }
+        .scan-hint {
+          display: none;
+        }
+      }
+      /* Short screens (small phones): keep Capture and Rotate on screen */
+      @media (orientation: portrait) and (max-height: 700px) {
+        #videoFrame {
+          width: min(100%, 38vh);
+          margin: 0 auto;
+        }
+      }
     </style>
 </head>
 <body class="bg-slate-900 text-slate-100 font-sans min-h-screen pb-16 antialiased selection:bg-indigo-500 selection:text-white">
@@ -408,9 +458,9 @@
                 <button onclick="toggleUsbCamModal()" class="text-slate-400 hover:text-white p-1 text-lg">✕</button>
             </div>
 
-            <div class="p-4 space-y-3 flex-1 overflow-y-auto">
+            <div class="p-4 space-y-3 flex-1 overflow-y-auto scan-body">
                 <!-- Video source selector -->
-                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-xs">
+                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-xs scan-row">
                     <div class="flex items-center gap-2">
                         <span class="text-slate-400">Camera Source:</span>
                         <select id="cameraSourceSelect" onchange="switchCameraSource()" class="bg-slate-900 border border-slate-700 text-white px-2 py-1 rounded-lg">
@@ -421,7 +471,7 @@
                 </div>
 
                 <!-- Video Viewfinder Frame with Guide Overlays -->
-                <div class="relative bg-black rounded-2xl overflow-hidden aspect-[3/4] sm:aspect-[4/3] flex items-center justify-center border-2 border-indigo-500/50 shadow-inner shrink-0">
+                <div id="videoFrame" class="relative bg-black rounded-2xl overflow-hidden flex items-center justify-center border-2 border-indigo-500/50 shadow-inner shrink-0">
                     <video id="scannerVideo" autoplay playsinline muted class="w-full h-full object-contain"></video>
                     
                     <!-- Document Alignment Reticle -->
@@ -440,7 +490,7 @@
                 </div>
 
                 <!-- Action Bar -->
-                <div class="flex gap-2 shrink-0">
+                <div class="flex gap-2 shrink-0 scan-actions">
                     <button 
                         onclick="capturePageFromVideo()" 
                         id="btnSnap"
@@ -458,6 +508,14 @@
                         <i class="fa-solid fa-lightbulb"></i>
                     </button>
                     <button 
+                        onclick="rotatePreview()" 
+                        id="btnRotate"
+                        class="bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold px-4 rounded-xl text-sm border border-slate-700"
+                        title="Rotate the picture 90° (if it looks sideways)"
+                    >
+                        <i class="fa-solid fa-rotate"></i>
+                    </button>
+                    <button 
                         onclick="downloadExcel()" 
                         class="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-4 rounded-xl text-sm border border-emerald-500/40"
                         title="Export Excel now"
@@ -472,7 +530,7 @@
                     </button>
                 </div>
 
-                <p class="text-[11px] text-slate-500 text-center shrink-0 pb-1">
+                <p class="text-[11px] text-slate-500 text-center shrink-0 pb-1 scan-hint">
                     Every capture is read by AI instantly and added to the table below. Tap <b class="text-emerald-400">Done</b> to review, then <b class="text-emerald-400">Export Excel (.xlsx)</b>.
                 </p>
             </div>
@@ -530,6 +588,23 @@
                     capturePageFromVideo();
                 }
             });
+
+            // Keep the preview upright when the phone is turned portrait <-> landscape
+            window.addEventListener('resize', applyVideoOrientation);
+            const onRotate = () => {
+                applyVideoOrientation();
+                const modal = document.getElementById('usbCamModal');
+                if (activeStream && modal && !modal.classList.contains('hidden')) {
+                    // Re-open the stream so the frame matches the new holding position
+                    const sel = document.getElementById('cameraSourceSelect');
+                    startCameraStream(sel && sel.value ? sel.value : null, false);
+                }
+            };
+            if (screen.orientation && screen.orientation.addEventListener) {
+                screen.orientation.addEventListener('change', onRotate);
+            } else {
+                window.addEventListener('orientationchange', onRotate);
+            }
         };
 
         function getActiveApiKey() {
@@ -679,14 +754,21 @@
                     }
                 }
 
+                // Ask for a frame shaped like the way the phone is being held
+                const portraitHold = isDevicePortrait();
+                const idealW = portraitHold ? 1080 : 1920;
+                const idealH = portraitHold ? 1920 : 1080;
+
                 const constraints = {
                     video: targetDeviceId 
-                        ? { deviceId: { exact: targetDeviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
-                        : { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
+                        ? { deviceId: { exact: targetDeviceId }, width: { ideal: idealW }, height: { ideal: idealH } }
+                        : { facingMode: 'environment', width: { ideal: idealW }, height: { ideal: idealH } }
                 };
 
                 activeStream = await navigator.mediaDevices.getUserMedia(constraints);
+                video.onloadedmetadata = () => applyVideoOrientation();
                 video.srcObject = activeStream;
+                applyVideoOrientation();
 
                 // Flashlight button only when the camera supports torch (most phones)
                 torchOn = false;
@@ -769,15 +851,112 @@
             badge.innerText = `${uploadedFiles.length} scanned / ${done} read`;
         }
 
+        // --- ORIENTATION-AWARE PREVIEW & CAPTURE (portrait / landscape phones) ---
+        function getDeviceAngle() {
+            if (screen.orientation && typeof screen.orientation.angle === 'number') {
+                return ((screen.orientation.angle % 360) + 360) % 360;
+            }
+            if (typeof window.orientation === 'number') {
+                return ((window.orientation % 360) + 360) % 360;
+            }
+            return 0;
+        }
+
+        function isDevicePortrait() {
+            const a = getDeviceAngle();
+            return a === 0 || a === 180;
+        }
+
+        function getRotationOffset() {
+            const n = parseInt(localStorage.getItem('order_scanner_rotation_offset') || '0', 10);
+            return isNaN(n) ? 0 : (((n % 360) + 360) % 360);
+        }
+
+        // Cameras deliver frames either already upright, or in the sensor's own
+        // sideways orientation. Detect which, so the preview is never on its side.
+        function autoBaseRotation() {
+            const video = document.getElementById('scannerVideo');
+            const vw = video.videoWidth, vh = video.videoHeight;
+            if (!vw || !vh) return 0;
+            const contentPortrait = vh > vw;
+            if (contentPortrait !== isDevicePortrait()) return 270;
+            return 0;
+        }
+
+        function getTotalRotation() {
+            return (autoBaseRotation() + getRotationOffset()) % 360;
+        }
+
+        function applyVideoOrientation() {
+            const video = document.getElementById('scannerVideo');
+            const frame = document.getElementById('videoFrame');
+            if (!video || !frame) return;
+
+            const rot = getTotalRotation();
+            video.style.transform = '';
+            video.style.width = '';
+            video.style.height = '';
+            video.style.position = '';
+            video.style.left = '';
+            video.style.top = '';
+            video.style.objectFit = '';
+            if (rot === 0) return;
+
+            const vw = video.videoWidth || 16;
+            const vh = video.videoHeight || 9;
+            const fw = frame.clientWidth;
+            const fh = frame.clientHeight;
+            if (!fw || !fh) return;
+
+            if (rot === 90 || rot === 270) {
+                // Keep the video's true proportions, then turn it to fill the frame
+                const elW = fh;
+                const elH = fh * (vh / vw);
+                video.style.width = elW + 'px';
+                video.style.height = elH + 'px';
+                video.style.position = 'absolute';
+                video.style.left = '50%';
+                video.style.top = '50%';
+                video.style.objectFit = 'contain';
+                video.style.transform = `translate(-50%, -50%) rotate(${rot}deg)`;
+            } else {
+                video.style.transform = `rotate(${rot}deg)`;
+            }
+        }
+
+        // Manual 90° correction if a phone's camera reports an odd rotation
+        function rotatePreview() {
+            const next = (getRotationOffset() + 90) % 360;
+            localStorage.setItem('order_scanner_rotation_offset', String(next));
+            applyVideoOrientation();
+            showToast(`Picture turned to ${next}° — remembered for next time.`);
+        }
+
         function capturePageFromVideo() {
             const video = document.getElementById('scannerVideo');
             if (!video || !activeStream) return;
 
+            // Never grab a frame while the camera is still (re)starting after a rotation
+            if (video.readyState < 2 || video.videoWidth < 16 || video.videoHeight < 16) {
+                showToast('Camera is starting — one moment, then press SPACE again.');
+                return;
+            }
+
+            const vw = video.videoWidth;
+            const vh = video.videoHeight;
+            const rot = getTotalRotation();
+            const swap = (rot === 90 || rot === 270);
+
+            // Save the picture exactly the way it looked in the preview
             const canvas = document.createElement('canvas');
-            canvas.width = video.videoWidth || 1280;
-            canvas.height = video.videoHeight || 720;
+            canvas.width = swap ? vh : vw;
+            canvas.height = swap ? vw : vh;
             const ctx = canvas.getContext('2d');
-            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            ctx.save();
+            ctx.translate(canvas.width / 2, canvas.height / 2);
+            ctx.rotate(rot * Math.PI / 180);
+            ctx.drawImage(video, -vw / 2, -vh / 2, vw, vh);
+            ctx.restore();
 
             canvas.toBlob((blob) => {
                 pageSeq += 1;

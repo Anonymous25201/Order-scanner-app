@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Camera Orientation Diagnostic</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; background:#0f172a; color:#e2e8f0; margin:0; padding:16px; }
+  h3 { margin:0 0 12px; font-size:16px; }
+  video { width:100%; max-height:50vh; background:#000; border:3px solid #6366f1; border-radius:12px; display:block; }
+  .card { background:#1e293b; border:1px solid #334155; border-radius:12px; padding:12px; margin-top:12px; font-size:14px; line-height:1.8; }
+  b { color:#34d399; }
+  .big { font-size:22px; font-weight:800; color:#fbbf24; }
+  .hint { color:#94a3b8; font-size:13px; margin-top:10px; }
+  .err { color:#f87171; font-weight:700; }
+</style>
+</head>
+<body>
+<h3>Camera orientation diagnostic — hold phone in each position for ~3 seconds</h3>
+<video id="v" autoplay playsinline muted></video>
+<div class="card" id="out">Requesting camera…</div>
+<div class="hint">Reported live to the PC server log. Results are shown here too.</div>
+
+<script>
+const v = document.getElementById('v');
+const out = document.getElementById('out');
+let lastKey = '';
+
+function angle() {
+  if (screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
+  if (typeof window.orientation === 'number') return window.orientation;
+  return 'n/a';
+}
+function screenOrient() {
+  return (window.innerHeight > window.innerWidth) ? 'portrait' : 'landscape';
+}
+
+function report(reason) {
+  const key = [v.videoWidth, v.videoHeight, angle(), screenOrient(), window.innerWidth, window.innerHeight].join('|');
+  if (key === lastKey && reason !== 'force') return;
+  lastKey = key;
+
+  const info = {
+    reason: reason,
+    vw: v.videoWidth,
+    vh: v.videoHeight,
+    deviceAngle: angle(),
+    screen: screenOrient(),
+    vp: window.innerWidth + 'x' + window.innerHeight,
+    dpr: window.devicePixelRatio,
+    ua: navigator.userAgent
+  };
+
+  out.innerHTML =
+    '<span class="big">FRAME: ' + info.vw + ' x ' + info.vh + '</span><br>' +
+    'frame shape: <b>' + (info.vh > info.vw ? 'PORTRAIT' : (info.vw > info.vh ? 'LANDSCAPE' : 'SQUARE')) + '</b><br>' +
+    'device angle: <b>' + info.deviceAngle + '</b> &nbsp; screen: <b>' + info.screen + '</b><br>' +
+    'viewport: <b>' + info.vp + '</b> &nbsp; dpr: <b>' + info.dpr + '</b><br>' +
+    'reason: ' + reason;
+
+  fetch('/__diag?' + new URLSearchParams(info)).catch(function(){});
+}
+
+async function start() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
+      audio: false
+    });
+    v.srcObject = stream;
+    v.onloadedmetadata = function(){ report('loadedmetadata'); };
+    setInterval(function(){ report('tick'); }, 1000);
+    if (screen.orientation) screen.orientation.addEventListener('change', function(){ report('orientationchange'); });
+    window.addEventListener('resize', function(){ report('resize'); });
+  } catch (e) {
+    out.innerHTML = '<span class="err">ERROR: ' + e.name + ' ' + e.message + '</span><br>' +
+      'Open this page at <b>http://localhost:8123/orientation-test.html</b> on the phone (adb reverse is set) and tap <b>Allow</b>.';
+    fetch('/__diag?error=' + encodeURIComponent(e.name + ' ' + e.message)).catch(function(){});
+  }
+}
+start();
+</script>
+</body>
+</html>
