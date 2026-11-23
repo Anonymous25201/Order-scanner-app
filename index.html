@@ -1061,8 +1061,11 @@
         }
 
         // --- AUTO-EXTRACT: page photo -> AI -> row in table (no batch tap needed) ---
-        // Processes every pending/failed page one-by-one, and keeps picking up
-        // pages captured while it is already running (continuous scanning).
+        // Runs several pages THROUGH THE AI AT ONCE (a 10-page pad takes ~1/3 the
+        // time of one-by-one), and keeps picking up pages captured while it is
+        // already running (continuous scanning).
+        const EXTRACT_PARALLEL = 3;
+
         async function autoExtractQueue() {
             if (isScanning) return;
             if (!getActiveApiKey()) {
@@ -1079,35 +1082,46 @@
             btn.disabled = true;
             setStatus("Extracting...", 'text-amber-400');
 
-            try {
-                let next;
-                while ((next = uploadedFiles.find(f =>
-                    !processedThisRun.has(f.id) && (f.status === 'pending' || f.status === 'error')
-                ))) {
-                    processedThisRun.add(next.id);
-                    next.status = 'processing';
-                    renderThumbnails();
-                    updateStats();
+            // One page's full journey: claim -> AI -> rows into the table.
+            // The claim (marking processed) happens synchronously BEFORE the first
+            // await, so parallel workers can never grab the same page twice.
+            const processOne = async (next) => {
+                processedThisRun.add(next.id);
+                next.status = 'processing';
+                renderThumbnails();
+                updateStats();
 
-                    const doneCount = uploadedFiles.filter(f => f.status === 'done').length;
-                    progress.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Auto-reading <b>Page ${next.seq}</b> (${doneCount + 1} of ${uploadedFiles.length})...`;
+                const doneCount = uploadedFiles.filter(f => f.status === 'done').length;
+                progress.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Auto-reading <b>${uploadedFiles.filter(f => f.status === 'processing').length + doneCount} of ${uploadedFiles.length}</b> pages...`;
 
-                    try {
-                        const rows = await extractRowsForFile(next);
-                        next.status = 'done';
-                        added += rows.length;
-                        showToast(rows.length > 0
-                            ? `Page ${next.seq}: ${rows.length} order line(s) added ✓`
-                            : `Page ${next.seq}: no order rows found.`);
-                    } catch (err) {
-                        console.error(`Page ${next.seq} extraction failed:`, err);
-                        next.status = 'error';
-                        showToast(`Page ${next.seq} failed: ${err.message}`);
-                    }
-
-                    renderThumbnails();
-                    updateStats();
+                try {
+                    const rows = await extractRowsForFile(next);
+                    next.status = 'done';
+                    added += rows.length;
+                    showToast(rows.length > 0
+                        ? `Page ${next.seq}: ${rows.length} order line(s) added ✓`
+                        : `Page ${next.seq}: no order rows found.`);
+                } catch (err) {
+                    console.error(`Page ${next.seq} extraction failed:`, err);
+                    next.status = 'error';
+                    showToast(`Page ${next.seq} failed: ${err.message}`);
                 }
+
+                renderThumbnails();
+                updateStats();
+            };
+
+            try {
+                // Worker pool: N workers each pull the next unclaimed page until none left
+                await Promise.all(Array.from({ length: EXTRACT_PARALLEL }, async () => {
+                    for (;;) {
+                        const next = uploadedFiles.find(f =>
+                            !processedThisRun.has(f.id) && (f.status === 'pending' || f.status === 'error')
+                        );
+                        if (!next) return;
+                        await processOne(next);
+                    }
+                }));
             } finally {
                 isScanning = false;
                 btn.disabled = !uploadedFiles.some(f => f.status === 'pending' || f.status === 'error');
@@ -1360,18 +1374,36 @@
 
                     const errJson = await response.json().catch(() => ({}));
                     const errMsg = errJson.error?.message || `HTTP ${response.status} ${response.statusText}`;
+                    const low = errMsg.toLowerCase();
 
-                    if (response.status === 404 || errMsg.toLowerCase().includes('not found') || errMsg.toLowerCase().includes('not supported')) {
-                        console.warn(`Model ${modelName} not available, trying next...`);
-                        lastError = new Error(`Model ${modelName} unavailable.`);
-                        continue; 
+                    // A model that can't take images (or isn't published) is NOT fatal:
+                    // fall through to the next one instead of aborting the whole scan.
+                    const tryNext =
+                        response.status === 404 ||
+                        low.includes('not found') ||
+                        low.includes('not supported') ||
+                        low.includes('not support') ||
+                        low.includes('unsupported') ||
+                        low.includes('image') ||
+                        low.includes('media') ||
+                        low.includes('inline') ||
+                        low.includes('vision');
+
+                    if (tryNext) {
+                        console.warn(`Model ${modelName} can't take this request (${errMsg}), trying next...`);
+                        lastError = new Error(`${modelName}: ${errMsg}`);
+                        continue;
                     }
 
-                    if (response.status === 403 || response.status === 400) {
+                    // Bad key / no permission: every model will fail the same way, stop now
+                    if (response.status === 401 || response.status === 403 ||
+                        low.includes('api key') || low.includes('unauthorized') || low.includes('permission')) {
                         throw new Error(`API Error (${response.status}): ${errMsg}`);
                     }
 
-                    throw new Error(`HTTP Error ${response.status}: ${errMsg}`);
+                    // Anything else: worth one more model, but don't mask a broken request forever
+                    lastError = new Error(`API Error (${response.status}): ${errMsg}`);
+                    console.warn(`Model ${modelName} returned ${response.status}: ${errMsg}`);
 
                 } catch (err) {
                     lastError = err;
