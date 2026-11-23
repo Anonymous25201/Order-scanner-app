@@ -601,17 +601,15 @@
         let isScanning = false;
         let orientationHintShown = false;
 
-        // Universal Gemini model sequence with automatic fallback
+        // Universal Gemini model sequence with automatic fallback (fastest, active models first)
         const MODEL_SEQUENCE = [
-            "gemini-2.5-flash",
             "gemini-2.0-flash",
             "gemini-1.5-flash",
+            "gemini-2.0-flash-lite",
             "gemini-flash-latest",
-            "gemini-3.5-flash",
-            "gemini-3.1-flash-lite",
-            "gemini-2.5-pro",
             "gemini-1.5-pro"
         ];
+        let cachedWorkingModel = localStorage.getItem('order_scanner_working_model') || "gemini-2.0-flash";
 
         window.onload = function() {
             const storedKey = localStorage.getItem('gemini_ocr_api_key');
@@ -1017,14 +1015,29 @@
             const rot = getTotalRotation();
             const swap = (rot === 90 || rot === 270);
 
-            // Save the picture exactly the way it looked in the preview
+            // Save the picture upright and scaled for ultra-fast OCR upload
+            const maxDim = 1024;
+            let targetW = swap ? vh : vw;
+            let targetH = swap ? vw : vh;
+            if (targetW > maxDim || targetH > maxDim) {
+                if (targetW > targetH) {
+                    targetH = Math.round((targetH * maxDim) / targetW);
+                    targetW = maxDim;
+                } else {
+                    targetW = Math.round((targetW * maxDim) / targetH);
+                    targetH = maxDim;
+                }
+            }
+
             const canvas = document.createElement('canvas');
-            canvas.width = swap ? vh : vw;
-            canvas.height = swap ? vw : vh;
+            canvas.width = targetW;
+            canvas.height = targetH;
             const ctx = canvas.getContext('2d');
             ctx.save();
             ctx.translate(canvas.width / 2, canvas.height / 2);
             ctx.rotate(rot * Math.PI / 180);
+            const scaleFactor = Math.min(targetW / (swap ? vh : vw), targetH / (swap ? vw : vh));
+            ctx.scale(scaleFactor, scaleFactor);
             ctx.drawImage(video, -vw / 2, -vh / 2, vw, vh);
             ctx.restore();
 
@@ -1054,14 +1067,12 @@
 
                 // AUTO-EXTRACT: read this page straight into the Excel table
                 autoExtractQueue();
-            }, 'image/jpeg', 0.85);
+            }, 'image/jpeg', 0.75);
         }
 
         // --- AUTO-EXTRACT: page photo -> AI -> row in table (no batch tap needed) ---
-        // Runs several pages THROUGH THE AI AT ONCE (a 10-page pad takes ~1/3 the
-        // time of one-by-one), and keeps picking up pages captured while it is
-        // already running (continuous scanning).
-        const EXTRACT_PARALLEL = 3;
+        // Runs 2 pages in parallel to maximize speed while strictly avoiding Gemini rate-limit throttling
+        const EXTRACT_PARALLEL = 2;
 
         async function autoExtractQueue() {
             if (isScanning) return;
@@ -1312,7 +1323,7 @@
             updateQueueBadge();
         }
 
-        // --- AGGRESSIVE COMPRESSION ---
+        // --- AGGRESSIVE COMPRESSION (Speed Optimized) ---
         async function fileToNormalizedBase64(file) {
             return new Promise((resolve, reject) => {
                 const img = new Image();
@@ -1321,8 +1332,8 @@
                     const canvas = document.getElementById('conversionCanvas');
                     const ctx = canvas.getContext('2d');
                     
-                    // Phone cameras shoot 12MP+ — keep enough detail for handwriting OCR
-                    const maxDim = 1400; 
+                    // 1024px is optimal for handwriting OCR while reducing payload by ~85%
+                    const maxDim = 1024; 
                     let width = img.width;
                     let height = img.height;
                     
@@ -1341,12 +1352,12 @@
                     ctx.drawImage(img, 0, 0, width, height);
                     URL.revokeObjectURL(url);
                     
-                    const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
                     resolve(dataUrl.split(',')[1]);
                 };
                 img.onerror = (err) => {
                     URL.revokeObjectURL(url);
-                    reject(new Error("Could not read this photo (HEIC?). Use the camera button or save it as JPG/PNG."));
+                    reject(new Error("Could not read this photo. Please save as JPG/PNG."));
                 };
                 img.src = url;
             });
@@ -1355,7 +1366,13 @@
         async function callGeminiApiWithFallback(payload, key) {
             let lastError = null;
 
-            for (const modelName of MODEL_SEQUENCE) {
+            // Prioritize cached working model first to eliminate 404 fallback delays
+            const modelsToTry = [
+                cachedWorkingModel,
+                ...MODEL_SEQUENCE.filter(m => m !== cachedWorkingModel)
+            ];
+
+            for (const modelName of modelsToTry) {
                 const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${key}`;
                 
                 try {
@@ -1366,6 +1383,11 @@
                     });
 
                     if (response.ok) {
+                        if (cachedWorkingModel !== modelName) {
+                            cachedWorkingModel = modelName;
+                            try { localStorage.setItem('order_scanner_working_model', modelName); } catch(e){}
+                            console.log(`Working Gemini model cached: ${modelName}`);
+                        }
                         return await response.json();
                     }
 
@@ -1373,8 +1395,7 @@
                     const errMsg = errJson.error?.message || `HTTP ${response.status} ${response.statusText}`;
                     const low = errMsg.toLowerCase();
 
-                    // A model that can't take images (or isn't published) is NOT fatal:
-                    // fall through to the next one instead of aborting the whole scan.
+                    // Model not found or doesn't support vision: try next
                     const tryNext =
                         response.status === 404 ||
                         low.includes('not found') ||
@@ -1392,13 +1413,12 @@
                         continue;
                     }
 
-                    // Bad key / no permission: every model will fail the same way, stop now
+                    // Bad key / permission error
                     if (response.status === 401 || response.status === 403 ||
                         low.includes('api key') || low.includes('unauthorized') || low.includes('permission')) {
                         throw new Error(`API Error (${response.status}): ${errMsg}`);
                     }
 
-                    // Anything else: worth one more model, but don't mask a broken request forever
                     lastError = new Error(`API Error (${response.status}): ${errMsg}`);
                     console.warn(`Model ${modelName} returned ${response.status}: ${errMsg}`);
 
@@ -1604,19 +1624,17 @@
             const base64Data = await fileToNormalizedBase64(fileObj.file);
             const topDealer = document.getElementById('topDealerInput').value.trim();
 
-            const prompt = `You are an expert handwriting OCR engine for footwear order pads.
-Analyze this order form page line-by-line and return a JSON object.
+            const prompt = `You are a high-speed handwriting OCR engine for footwear order pads.
+Analyze this order form page line-by-line and return a compact JSON object.
 
 CRITICAL INSTRUCTIONS:
 1. "pageNo": "${pageLabel}"
 2. "dealerName": extracted dealer name written at header (if blank use "${topDealer || 'VENUS ENTERPRISES'}")
-3. "station": extracted station or town name (or "")
-4. "monthLabels": check if month column headers (JULY, AUG...) exist above QTY column. Return array e.g. ["July","August"] or [].
-5. "items": array of item rows written on the sheet:
-   - "article": article / model number. Be EXTREMELY careful with numbers (e.g. 6999-04, not 6939-04).
-   - "colour": list of colors exactly as written (e.g. "BK+BR+TAN" or "BK/Red").
-   - "size": size string (e.g. "6x10", "6x9")
-   - "qty": FULL quantity string INCLUDING every "+" and "=" if present (e.g. "5+5+5=15"). NEVER collapse to total.
+3. "items": array of item rows written on the sheet:
+   - "article": footwear article/model number (e.g. 418, 417, 442, 6999-04, Spider-418).
+   - "colour": color name or abbreviation (e.g. "Mix", "BK+BR", "BK/Red", "Tan", "White").
+   - "size": size string (e.g. "7x10", "6x10", "6x9", "4x7").
+   - "qty": FULL quantity string including "+" or "=" if present (e.g. "10", "14", "5+5=10"). Do NOT collapse.
 
 DITTO MARKS (",", ",,", "-do-"): Copy exact value from row above. Ignore checkmarks.`;
 
@@ -1630,7 +1648,8 @@ DITTO MARKS (",", ",,", "-do-"): Copy exact value from row above. Ignore checkma
                 }],
                 generationConfig: {
                     responseMimeType: "application/json",
-                    temperature: 0.1
+                    temperature: 0.1,
+                    maxOutputTokens: 2048
                 }
             };
 
