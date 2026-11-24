@@ -455,7 +455,7 @@
                     <tfoot class="bg-slate-950/90 font-bold text-slate-100 border-t border-slate-700 sticky bottom-0">
                         <tr>
                             <td colspan="4" class="py-3 px-4 text-right uppercase text-xs tracking-wider">Grand Total Quantity:</td>
-                            <td class="py-3 px-4 text-right text-sm text-emerald-400 font-black" id="footGrandTotal">0</td>
+                            <td class="py-3 px-4 text-right text-sm text-emerald-400 font-black" id="footGrandTotal">0 Pairs</td>
                             <td></td>
                         </tr>
                     </tfoot>
@@ -1318,7 +1318,7 @@
             document.getElementById('statRowsCount').innerText = `${masterRows.length} Rows`;
             const total = masterRows.reduce((acc, r) => acc + (parseInt(r.qty, 10) || 0), 0);
             document.getElementById('statTotalQty').innerText = `${total.toLocaleString()} Pairs`;
-            document.getElementById('footGrandTotal').innerText = total.toLocaleString();
+            document.getElementById('footGrandTotal').innerText = `${total.toLocaleString()} Pairs`;
             document.getElementById('visibleBadge').innerText = `${masterRows.length} rows`;
             updateQueueBadge();
         }
@@ -1708,6 +1708,22 @@ If you see ANY ditto mark or quotation mark signifying "same as above" in ANY co
                 .replace(/>/g, '&gt;');
         }
 
+        // Page labels ("Page 2") sort numerically so Page 10 follows Page 9 —
+        // parallel scanning finishes pages out of order, but the table and the
+        // Excel export must always read top-to-bottom like the paper pad.
+        function sortPageGroups(groups) {
+            const key = (label) => {
+                const n = parseInt(String(label).replace(/\D+/g, ''), 10);
+                return isNaN(n) ? Number.MAX_SAFE_INTEGER : n;
+            };
+            groups.sort((a, b) => {
+                const ka = key(a.page), kb = key(b.page);
+                if (ka !== kb) return ka - kb;
+                return String(a.page).localeCompare(String(b.page));
+            });
+            return groups;
+        }
+
         // --- DIRECT INLINE ROW EDITING ---
         function updateCell(id, field, val) {
             const row = masterRows.find(r => r.id === id);
@@ -1777,6 +1793,8 @@ If you see ANY ditto mark or quotation mark signifying "same as above" in ANY co
                 g.items.push(r);
                 g.totalQty += (parseInt(r.qty, 10) || 0);
             });
+
+            sortPageGroups(pageGroups);
 
             let grandTotal = 0;
 
@@ -1969,6 +1987,8 @@ If you see ANY ditto mark or quotation mark signifying "same as above" in ANY co
                 g.items.push(r);
                 g.totalQty += q;
             });
+
+            sortPageGroups(pageGroups);
 
             let grandTotal = 0;
 
