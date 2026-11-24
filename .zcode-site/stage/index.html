@@ -1,0 +1,2172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AI Order Pad Scanner - Master Converter (USB Phone Scanner Ready)</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SheetJS for Full Excel .xlsx Import and Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- FontAwesome 6 Icons -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap');
+      * {
+        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      .custom-scrollbar::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      .custom-scrollbar::-webkit-scrollbar-thumb {
+        background: #334155;
+        border-radius: 4px;
+      }
+      .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+        background: #475569;
+      }
+      /* Scanner viewfinder follows how the phone is being held */
+      #videoFrame {
+        aspect-ratio: 3 / 4;
+      }
+      
+      /* Mobile Floating Action Button for Camera Capture */
+      #mobileCaptureFab {
+        box-shadow: 0 8px 32px rgba(16, 185, 129, 0.4), 0 0 0 2px rgba(16, 185, 129, 0.2);
+      }
+      #mobileCaptureFab:hover {
+        box-shadow: 0 12px 40px rgba(16, 185, 129, 0.5), 0 0 0 3px rgba(16, 185, 129, 0.3);
+      }
+      #mobileCaptureFab:active {
+        box-shadow: 0 4px 16px rgba(16, 185, 129, 0.4), 0 0 0 1px rgba(16, 185, 129, 0.2);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #mobileCaptureFab {
+          animation: none;
+        }
+      }
+      @media (orientation: landscape) {
+        #videoFrame {
+          aspect-ratio: 4 / 3;
+        }
+      }
+      /* Phone in landscape: preview on the left, controls on the right,
+         so the whole scanner fits on screen without scrolling */
+      @media (orientation: landscape) and (max-width: 1023px) {
+        .scan-body {
+          display: grid;
+          grid-template-columns: auto minmax(0, 1fr);
+          grid-template-rows: auto minmax(0, 1fr);
+          gap: 10px 12px;
+          align-content: stretch;
+          overflow: hidden;
+        }
+        .scan-body > .scan-row {
+          grid-column: 1 / -1;
+        }
+        #videoFrame {
+          grid-row: 2;
+          height: auto;
+          align-self: stretch;
+          width: auto;
+          max-width: 100%;
+        }
+        .scan-actions {
+          grid-row: 2;
+          flex-wrap: wrap;
+          align-content: flex-start;
+          overflow-y: auto;
+        }
+        .scan-actions #btnSnap {
+          flex: 1 1 100%;
+        }
+        /* Landscape: the big Capture button lives in the right-hand controls
+           column (thumb-reachable) instead of a bottom bar that would steal
+           height from the preview */
+        #mobileCaptureBar {
+          display: none;
+        }
+        #btnSnap {
+          display: flex;
+        }
+        .scan-hint {
+          display: none;
+        }
+      }
+      /* Portrait: cap the viewfinder so Rotate / Export / Done stay on screen
+         without scrolling (matters on tablets and tall phones) */
+      @media (orientation: portrait) {
+        #videoFrame {
+          width: min(100%, calc(58vh * 3 / 4));
+          margin: 0 auto;
+        }
+      }
+      /* Short screens (small phones): keep Capture and Rotate on screen */
+      @media (orientation: portrait) and (max-height: 700px) {
+        #videoFrame {
+          width: min(100%, 38vh);
+          margin: 0 auto;
+        }
+      }
+      /* Portrait phone: the bottom bar carries Capture + Flashlight,
+         so don't show a second flashlight up in the toolbar */
+      @media (orientation: portrait) and (max-width: 1023px) {
+        #btnTorch {
+          display: none !important;
+        }
+      }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 font-sans min-h-screen pb-16 antialiased selection:bg-indigo-500 selection:text-white">
+    <div class="max-w-7xl mx-auto p-4 md:p-8 space-y-6">
+
+        <!-- ==========================================
+             MOBILE FLOATING CAPTURE BUTTON (Always visible on phone)
+             ========================================== -->
+        <button 
+            onclick="openPhoneScanner()" 
+            id="mobileCaptureFab"
+            class="lg:hidden fixed bottom-24 right-4 z-40 bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 text-white shadow-2xl rounded-full p-4 flex items-center justify-center gap-2 border-2 border-emerald-400/50 transition-all duration-300 hover:scale-105 active:scale-95 animate-pulse"
+            aria-label="Open Camera to Scan Order Page"
+            title="Tap to scan order page with camera"
+        >
+            <i class="fa-solid fa-camera text-2xl"></i>
+            <span class="hidden sm:inline font-black text-sm">Scan Page</span>
+        </button>
+
+        <!-- ==========================================
+             1. HEADER BANNER & DEALER CONFIG
+             ========================================== -->
+        <div class="bg-gradient-to-r from-indigo-950 via-slate-800 to-indigo-900 border border-slate-700 p-6 rounded-3xl shadow-2xl space-y-4">
+            
+            <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 border-b border-slate-700/60 pb-4">
+                <div class="space-y-1 w-full lg:w-2/3">
+                    <div class="inline-flex items-center gap-2 bg-indigo-500/20 text-indigo-300 text-xs px-3 py-1 rounded-full font-semibold border border-indigo-500/30">
+                        <i class="fa-solid fa-store text-indigo-400"></i> Primary Dealer Focus
+                    </div>
+                    
+                    <!-- TOP DEALER NAME DISPLAY / OVERRIDE INPUT -->
+                    <div class="pt-2">
+                        <label class="block text-[11px] uppercase tracking-wider font-bold text-slate-400 mb-1">
+                            Dealer Name / डीलर का नाम
+                        </label>
+                        <div class="relative">
+                            <i class="fa-solid fa-building absolute left-3.5 top-3.5 text-indigo-400 text-sm"></i>
+                            <input 
+                                type="text" 
+                                id="topDealerInput" 
+                                placeholder="e.g. VENUS ENTERPRISES / MAHALAXMI FOOTWEAR" 
+                                value="VENUS ENTERPRISES" 
+                                class="w-full pl-10 pr-4 py-2.5 bg-slate-950/90 border border-indigo-500/50 rounded-xl text-lg font-black text-white focus:outline-none focus:ring-2 focus:ring-indigo-400 tracking-wide shadow-inner"
+                            >
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap gap-2.5 w-full lg:w-auto justify-start lg:justify-end">
+                    <button 
+                        onclick="downloadExcel()" 
+                        id="btnExcel" 
+                        class="flex-1 lg:flex-none bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-3 px-5 rounded-xl shadow-lg transition active:scale-95 flex items-center justify-center gap-2 text-sm"
+                    >
+                        <i class="fa-solid fa-file-excel text-lg"></i>
+                        <span>Export Excel (.xlsx) / एक्सेल फाइल बनाएं</span>
+                    </button>
+                    <button 
+                        onclick="clearAll()" 
+                        class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium py-3 px-4 rounded-xl shadow transition text-sm"
+                        title="Reset & Clear All"
+                    >
+                        <i class="fa-solid fa-rotate-left"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Gemini API Key Bar -->
+            <div class="bg-slate-950/80 border border-indigo-500/30 rounded-2xl p-3.5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 text-xs">
+                <div class="flex items-center gap-2 text-slate-300">
+                    <i class="fa-solid fa-key text-amber-400 text-sm"></i>
+                    <span class="font-bold">Gemini API Key:</span>
+                </div>
+                
+                <div class="flex flex-col sm:flex-row gap-2 flex-1 max-w-xl">
+                    <input 
+                        type="password" 
+                        id="apiKeyInput" 
+                        placeholder="Paste AIzaSy... API Key here" 
+                        class="flex-1 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-white font-mono focus:outline-none focus:ring-1 focus:ring-indigo-400 text-xs"
+                    >
+                    <button 
+                        onclick="saveApiKey()" 
+                        class="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-4 py-1.5 rounded-lg transition active:scale-95 flex items-center justify-center gap-1.5"
+                    >
+                        <i class="fa-solid fa-floppy-disk"></i> Save Key
+                    </button>
+                </div>
+            </div>
+
+            <p class="text-slate-400 text-xs flex items-center gap-1.5">
+                <i class="fa-solid fa-circle-info text-indigo-400"></i>
+                Open this page on your <b class="text-slate-200">phone</b> and tap <b class="text-emerald-400">Phone Camera Scan</b> — snap each order pad page and Gemini AI extracts article numbers, colors, sizes and quantities into the table instantly. No file transfer to PC needed. When finished, tap <b class="text-emerald-400">Export Excel (.xlsx)</b>.
+            </p>
+        </div>
+
+        <!-- ==========================================
+             2. SMARTPHONE USB SCANNER GUIDE (How-To)
+             ========================================== -->
+        <div class="bg-gradient-to-r from-teal-950/90 via-slate-800 to-indigo-950 border border-teal-500/40 rounded-3xl p-5 shadow-xl hidden md:flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div class="flex items-center gap-3.5">
+                <div class="w-12 h-12 rounded-2xl bg-teal-500/20 text-teal-300 border border-teal-500/50 flex items-center justify-center text-xl shrink-0 shadow-inner">
+                    <i class="fa-solid fa-video"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h3 class="text-base font-extrabold text-white">
+                            iVCam Smartphone Scanner
+                        </h3>
+                        <span id="ivcamStatusBadge" class="text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                            iVCam Detected
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-300 mt-0.5">
+                        Your phone running <b>iVCam</b> acts as a high-resolution desk document scanner. Position phone over order pad and press <b>SPACEBAR</b> to scan!
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2.5 w-full md:w-auto">
+                <button 
+                    onclick="connectIvCam()" 
+                    class="flex-1 md:flex-none bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-black py-3 px-5 rounded-xl text-xs transition shadow-lg flex items-center justify-center gap-2 border border-emerald-400/40"
+                >
+                    <i class="fa-solid fa-camera text-emerald-200 text-sm"></i>
+                    <span>Connect iVCam Scanner (Spacebar)</span>
+                </button>
+                <button 
+                    onclick="toggleHowTo()" 
+                    class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold py-3 px-3.5 rounded-xl text-xs transition border border-slate-700"
+                >
+                    <i class="fa-solid fa-question-circle"></i> Guide
+                </button>
+            </div>
+        </div>
+
+        <!-- Bilingual How-To-Use Guide -->
+        <div id="howToContent" class="hidden bg-slate-800 border border-slate-700 rounded-2xl p-5 space-y-4">
+            <div class="flex justify-between items-center border-b border-slate-700 pb-2">
+                <span class="text-sm font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-circle-question text-emerald-400"></i>
+                    इस्तेमाल कैसे करें (How to Connect &amp; Use Smartphone as Scanner)
+                </span>
+                <button onclick="toggleHowTo()" class="text-slate-400 hover:text-white">✕</button>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs text-slate-300">
+                <div class="space-y-2">
+                    <div class="text-emerald-400 font-bold uppercase tracking-wide text-[10px]">Method 1: USB Cable to PC (Overhead Scanner)</div>
+                    <ol class="list-decimal list-inside space-y-1.5 text-slate-300">
+                        <li>Connect phone to PC with a USB cable.</li>
+                        <li><b>Android 14+</b>: Tap USB notification and select <b>"Webcam"</b>.</li>
+                        <li><b>Other Android / iPhone</b>: Open <b>DroidCam</b> or <b>Iriun Webcam</b> app (free) via USB.</li>
+                        <li>Mount phone on a stand pointing straight down at your order pad.</li>
+                        <li>Click <b>"Connect iVCam Scanner"</b> above, select your phone camera, and press <b>Spacebar</b> to scan each page into Excel!</li>
+                    </ol>
+                </div>
+                <div class="space-y-2">
+                    <div class="text-emerald-400 font-bold uppercase tracking-wide text-[10px]">Method 2: Directly on Smartphone Browser (fastest — no PC transfer)</div>
+                    <ol class="list-decimal list-inside space-y-1.5 text-slate-300">
+                        <li>Open this web page in Chrome/Safari on your phone and enter your Gemini API Key once.</li>
+                        <li>Tap <b>"Phone Camera Scan Mode"</b> — the rear camera opens full-screen.</li>
+                        <li>Place the order pad page in view and tap <b>"Capture &amp; Auto-Read Page"</b>. Gemini AI reads it instantly and the rows appear in the table — repeat for every page.</li>
+                        <li>Or use <b>"Take Photo"</b> / <b>"Drag &amp; Drop Photos"</b> to add 10–20 pages, they are auto-read one by one.</li>
+                        <li>Fix anything in the table, then tap <b>"Export Excel (.xlsx)"</b> — download the ready spreadsheet!</li>
+                    </ol>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==========================================
+             3. SLIM STATS STRIP
+             ========================================== -->
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl px-5 py-3 flex flex-wrap gap-x-8 gap-y-2 items-center text-xs">
+            <div class="flex items-center gap-2">
+                <span class="text-slate-500 uppercase tracking-wide">Dealer / डीलर:</span>
+                <span class="font-bold text-indigo-300" id="kpiDealerName">VENUS ENTERPRISES</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="text-slate-500 uppercase tracking-wide">Pages / पेज:</span>
+                <span class="font-bold text-sky-400" id="statFilesCount">0</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="text-slate-500 uppercase tracking-wide">Rows / लाइनें:</span>
+                <span class="font-bold text-slate-200" id="statRowsCount">0</span>
+            </div>
+            <div class="flex items-center gap-2 ml-auto">
+                <span class="text-slate-500 uppercase tracking-wide">Grand Total / कुल:</span>
+                <span class="font-black text-emerald-400 text-base" id="statTotalQty">0</span>
+            </div>
+        </div>
+
+        <!-- ==========================================
+             4. PHOTO UPLOAD & SCAN TRIGGER
+             ========================================== -->
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 space-y-4">
+
+            <!-- ==========================================
+                 PHONE CAMERA SCAN MODE (DIRECT: CAMERA -> AI -> TABLE)
+                 ========================================== -->
+            <button 
+                type="button" 
+                onclick="openPhoneScanner()" 
+                class="w-full bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:brightness-110 active:scale-[0.99] text-white font-black py-4 px-5 rounded-2xl shadow-xl transition flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-3 text-center"
+            >
+                <i class="fa-solid fa-camera text-xl"></i>
+                <span class="text-sm sm:text-base leading-tight">Phone Camera Scan Mode / फोन कैमरा से सीधे स्कैन करें</span>
+                <span class="text-[10px] font-black bg-white/25 border border-white/30 px-2.5 py-1 rounded-full uppercase tracking-wider whitespace-nowrap">Auto-reads every page</span>
+            </button>
+
+            <label for="imageInput" class="border-2 border-dashed border-indigo-500/40 hover:border-indigo-400 bg-slate-900/50 hover:bg-slate-900 transition rounded-xl p-6 flex flex-col items-center justify-center cursor-pointer text-center group">
+                <i class="fa-solid fa-cloud-arrow-up text-3xl text-indigo-400 group-hover:scale-110 transition mb-2"></i>
+                <span class="text-sm font-semibold text-slate-200">Click or Drag &amp; Drop Order Pad Photos Here / फोटो यहाँ डालें</span>
+                <span class="text-[11px] text-slate-500 mt-0.5">Select multiple photos at once (JPG, PNG, HEIC) from your gallery</span>
+                <input type="file" id="imageInput" multiple accept="image/*" class="hidden" onchange="handleFilesSelect(event)">
+            </label>
+
+            <!-- DIRECT PHONE CAMERA BUTTON (opens rear camera instantly on phones) -->
+            <label for="cameraInput" class="border-2 border-emerald-500/40 hover:border-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/15 transition rounded-xl p-4 flex flex-col items-center justify-center cursor-pointer text-center group">
+                <i class="fa-solid fa-camera text-2xl text-emerald-400 group-hover:scale-110 transition mb-1.5"></i>
+                <span class="text-sm font-bold text-emerald-200">Take Photo / फोटो खींचें <span class="text-[11px] font-semibold text-emerald-400/80">(opens phone camera directly)</span></span>
+                <span class="text-[11px] text-emerald-500/70 mt-0.5">Best for 1 page at a time — reads it into the table automatically</span>
+                <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden" onchange="handleFilesSelect(event)">
+            </label>
+
+            <!-- Thumbnail Reel -->
+            <div id="thumbContainer" class="flex flex-wrap gap-2 max-h-28 overflow-y-auto p-1 custom-scrollbar"></div>
+
+            <div class="flex flex-col sm:flex-row gap-3 items-stretch pt-2">
+                <button 
+                    onclick="startBatchScan()" 
+                    id="btnStartScan" 
+                    disabled 
+                    class="flex-1 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-3.5 px-4 rounded-xl shadow-lg transition active:scale-95 flex items-center justify-center gap-2 text-sm"
+                >
+                    <i class="fa-solid fa-bolt"></i>
+                    <span>Scan Pending Pages / बाकी पेज स्कैन करें (<span id="badgeFileCount">0</span>)</span>
+                </button>
+                <span id="badgeStatus" class="self-center text-xs font-bold text-slate-400 whitespace-nowrap px-2">Idle</span>
+            </div>
+            
+            <div id="progressText" class="text-[11px] text-center text-slate-400 font-mono min-h-[1.5rem] break-words px-2"></div>
+        </div>
+
+        <!-- ==========================================
+             5. ADVANCED SETTINGS (Article Master & Split)
+             ========================================== -->
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+            <button onclick="toggleSettings()" class="w-full flex items-center justify-between px-5 py-3 text-left hover:bg-slate-700/40 transition">
+                <span class="text-sm font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-gear text-amber-400"></i>
+                    Settings / सेटिंग्स <span class="text-slate-500 font-normal text-xs">(Article Master List, Split Mode)</span>
+                </span>
+                <i id="settingsChevron" class="fa-solid fa-chevron-down text-slate-400 transition-transform"></i>
+            </button>
+            <div id="settingsContent" class="hidden px-5 pb-5 space-y-5 border-t border-slate-700 pt-4">
+
+                <!-- Article List Upload -->
+                <div>
+                    <h3 class="text-sm font-bold text-white flex items-center gap-2 mb-1">
+                        <i class="fa-solid fa-list-check text-emerald-400"></i> Article Master List / आर्टिकल लिस्ट
+                    </h3>
+                    <p class="text-xs text-slate-400 mb-3">
+                        Upload your stock list (CSV/Excel — Article No., Colour, Size columns). The AI checks scanned handwriting against real catalog codes and auto-corrects spelling misreads.
+                    </p>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <label for="masterListInput" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl shadow transition active:scale-95 text-xs flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap">
+                            <i class="fa-solid fa-file-arrow-up"></i>
+                            <span>Upload Today's List / आज की लिस्ट</span>
+                        </label>
+                        <input type="file" id="masterListInput" accept=".csv,.xlsx,.xls" class="hidden" onchange="handleMasterListUpload(event)">
+                        <button onclick="rematchAllRows()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium px-4 py-2 rounded-xl shadow transition text-xs flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-rotate"></i> Re-check All Rows / फिर से जांचें
+                        </button>
+                    </div>
+                    <div id="masterListStatus" class="text-xs text-slate-400 bg-slate-900/60 rounded-lg px-3 py-2 border border-slate-700 mt-2">
+                        No article list loaded yet.
+                    </div>
+                </div>
+
+                <!-- Split Mode -->
+                <div>
+                    <h3 class="text-sm font-bold text-white flex items-center gap-2 mb-1">
+                        <i class="fa-solid fa-shuffle text-amber-400"></i> Quantity Split Mode
+                    </h3>
+                    <p class="text-xs text-slate-400 mb-2">
+                        Multiple numbers on one line (e.g. 2+5+5=12) can mean "one per color/size" or "one per dispatch month".
+                    </p>
+                    <div class="flex flex-col md:flex-row gap-3 items-start md:items-center">
+                        <select id="splitModeSelect" onchange="onSplitModeChange()" class="px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400">
+                            <option value="auto">Auto-detect from image (default)</option>
+                            <option value="colour">Colour/Size-wise</option>
+                            <option value="month">Month-wise (dispatch schedule)</option>
+                        </select>
+                        <div id="monthLabelsRow" class="hidden flex-1 flex flex-col sm:flex-row gap-2 items-start sm:items-center">
+                            <label class="text-xs text-slate-400 whitespace-nowrap">Month labels:</label>
+                            <input type="text" id="monthLabelsInput" value="July,August,September" placeholder="e.g. July,August,September" class="flex-1 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs focus:outline-none focus:ring-1 focus:ring-indigo-400">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==========================================
+             6. EXTRACTION RESULTS TABLE
+             ========================================== -->
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden shadow-xl">
+            <div class="p-4 bg-slate-800/90 border-b border-slate-700 flex flex-col sm:flex-row justify-between items-center gap-3">
+                <div class="flex items-center gap-3 w-full sm:w-auto">
+                    <h2 class="text-base font-bold text-white flex items-center gap-2">
+                        <i class="fa-solid fa-table-list text-emerald-400"></i> Extracted Orders Table
+                    </h2>
+                    <span id="visibleBadge" class="bg-slate-700 text-slate-300 text-xs px-2.5 py-0.5 rounded-full font-mono">0 rows</span>
+                </div>
+                <div class="w-full sm:w-64 relative">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                    <input type="text" id="searchInput" onkeyup="filterTable()" placeholder="Search article, color, page..." class="w-full pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+            </div>
+
+            <!-- Find & Replace Bar -->
+            <div class="p-3 bg-slate-900/60 border-b border-slate-700 flex flex-col md:flex-row gap-2 items-stretch md:items-center text-xs">
+                <div class="flex items-center gap-1.5 text-slate-400 font-semibold whitespace-nowrap">
+                    <i class="fa-solid fa-arrow-right-arrow-left text-amber-400"></i> Find &amp; Replace:
+                </div>
+                <select id="frField" class="px-2 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-400">
+                    <option value="all">All fields</option>
+                    <option value="article">Article No.</option>
+                    <option value="colour">Colour</option>
+                    <option value="size">Size</option>
+                </select>
+                <input type="text" id="frFind" placeholder="Find (e.g. wrong spelling)" class="flex-1 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-400">
+                <i class="fa-solid fa-arrow-right text-slate-500 hidden md:block self-center"></i>
+                <input type="text" id="frReplace" placeholder="Replace with" class="flex-1 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-400">
+                <label class="flex items-center gap-1.5 text-slate-400 whitespace-nowrap px-1">
+                    <input type="checkbox" id="frExact" class="accent-indigo-500"> Exact match only
+                </label>
+                <button onclick="findReplaceAll()" class="bg-amber-600 hover:bg-amber-500 text-white font-bold px-4 py-1.5 rounded-lg transition active:scale-95 whitespace-nowrap">
+                    <i class="fa-solid fa-check-double"></i> Replace All
+                </button>
+            </div>
+
+            <!-- Main Table View -->
+            <div class="overflow-x-auto max-h-[550px] custom-scrollbar">
+                <table class="w-full text-left text-xs border-collapse" id="masterTable">
+                    <thead class="bg-slate-950 text-slate-300 sticky top-0 z-10 uppercase tracking-wider font-semibold border-b border-slate-700">
+                        <tr>
+                            <th class="py-3 px-4">Page No.</th>
+                            <th class="py-3 px-4">Article No.</th>
+                            <th class="py-3 px-4">Colour</th>
+                            <th class="py-3 px-4">Size</th>
+                            <th class="py-3 px-4 text-right">Qty</th>
+                            <th class="py-3 px-4 text-center">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody" class="divide-y divide-slate-700/60 text-slate-300 font-medium">
+                        <tr id="emptyRow">
+                            <td colspan="6" class="text-center py-12 text-slate-500">
+                                <i class="fa-solid fa-folder-open text-3xl mb-2 block text-slate-600"></i>
+                                Upload photos or tap Phone Camera Scan Mode to populate data.
+                            </td>
+                        </tr>
+                    </tbody>
+                    <tfoot class="bg-slate-950/90 font-bold text-slate-100 border-t border-slate-700 sticky bottom-0">
+                        <tr>
+                            <td colspan="4" class="py-3 px-4 text-right uppercase text-xs tracking-wider">Grand Total Quantity:</td>
+                            <td class="py-3 px-4 text-right text-sm text-emerald-400 font-black" id="footGrandTotal">0 Pairs</td>
+                            <td></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ==========================================
+         7. USB / SMARTPHONE CAMERA SCANNER MODAL
+         ========================================== -->
+    <div id="usbCamModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 sm:bg-slate-950/80 backdrop-blur-md flex items-center justify-center sm:p-4 p-0">
+        <div class="bg-slate-900 border-slate-700 sm:border rounded-none sm:rounded-3xl max-w-3xl w-full shadow-2xl overflow-hidden flex flex-col h-full sm:h-auto sm:max-h-[90vh]">
+            
+            <div class="p-4 bg-slate-800 border-b border-slate-700 flex justify-between items-center shrink-0">
+                <div class="flex items-center gap-2">
+                    <span class="w-3 h-3 rounded-full bg-emerald-400 animate-ping"></span>
+                    <h3 class="text-sm sm:text-base font-bold text-white">Phone Page Scanner / पेज स्कैनर</h3>
+                </div>
+                <button onclick="toggleUsbCamModal()" class="text-slate-400 hover:text-white p-1 text-lg">✕</button>
+            </div>
+
+            <div class="p-4 space-y-3 flex-1 overflow-y-auto scan-body">
+                <!-- Video source selector -->
+                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-xs scan-row">
+                    <div class="flex items-center gap-2">
+                        <span class="text-slate-400">Camera Source:</span>
+                        <select id="cameraSourceSelect" onchange="switchCameraSource()" class="bg-slate-900 border border-slate-700 text-white px-2 py-1 rounded-lg">
+                            <option value="">Detecting phone webcam...</option>
+                        </select>
+                    </div>
+                    <span class="text-[11px] text-teal-400 font-mono">Tap Capture per page · SPACEBAR on PC</span>
+                </div>
+
+                <!-- Video Viewfinder Frame with Guide Overlays -->
+                <div id="videoFrame" class="relative bg-black rounded-2xl overflow-hidden flex items-center justify-center border-2 border-indigo-500/50 shadow-inner shrink-0">
+                    <video id="scannerVideo" autoplay playsinline muted onclick="capturePageFromVideo()" class="w-full h-full object-contain cursor-pointer"></video>
+                    
+                    <!-- Document Alignment Reticle -->
+                    <div class="absolute inset-8 border-2 border-dashed border-teal-400/40 rounded-xl pointer-events-none flex items-center justify-center">
+                        <span class="bg-slate-950/70 text-teal-300 text-[10px] px-3 py-1 rounded-full uppercase tracking-wider font-bold">
+                            Align Order Pad Here
+                        </span>
+                    </div>
+
+                    <div id="camStatusOverlay" class="absolute bottom-3 left-3 bg-slate-950/80 text-white text-xs px-3 py-1 rounded-full border border-slate-700">
+                        Ready to scan
+                    </div>
+                    <div id="camQueueBadge" class="absolute top-3 right-3 bg-slate-950/85 text-emerald-300 text-[11px] font-bold px-3 py-1 rounded-full border border-emerald-500/40">
+                        0 pages scanned
+                    </div>
+                </div>
+
+                <!-- Action Bar -->
+                <div class="flex gap-2 shrink-0 scan-actions">
+                    <button 
+                        onclick="capturePageFromVideo()" 
+                        id="btnSnap"
+                        class="hidden lg:flex flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-black py-4 sm:py-3.5 rounded-xl shadow-lg transition items-center justify-center gap-2 text-sm sm:text-sm"
+                    >
+                        <i class="fa-solid fa-camera text-lg"></i>
+                        <span>Capture &amp; Auto-Read Page / पेज स्कैन करें</span>
+                    </button>
+                    <button 
+                        onclick="toggleTorch()" 
+                        id="btnTorch"
+                        class="hidden bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold px-4 rounded-xl text-sm border border-slate-700"
+                        title="Toggle flashlight for better reading"
+                    >
+                        <i class="fa-solid fa-lightbulb"></i>
+                    </button>
+                    <button 
+                        onclick="rotatePreview()" 
+                        id="btnRotate"
+                        class="bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold px-3 sm:px-4 rounded-xl text-sm border border-slate-700 flex items-center gap-1.5"
+                        title="Flip the picture 180° — tap if the page reads upside down"
+                    >
+                        <i class="fa-solid fa-rotate"></i><span class="hidden sm:inline">Rotate</span>
+                    </button>
+                    <button 
+                        onclick="downloadExcel()" 
+                        class="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-4 rounded-xl text-sm border border-emerald-500/40"
+                        title="Export Excel now"
+                    >
+                        <i class="fa-solid fa-file-excel"></i>
+                    </button>
+                    <button 
+                        onclick="toggleUsbCamModal()" 
+                        class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold px-5 py-4 sm:py-3.5 rounded-xl text-sm"
+                    >
+                        Done
+                    </button>
+                </div>
+
+                <p class="text-[11px] text-slate-500 text-center shrink-0 pb-1 scan-hint">
+                    Every capture is read by AI instantly and added to the table below. Tap <b class="text-emerald-400">Done</b> to review, then <b class="text-emerald-400">Export Excel (.xlsx)</b>.
+                </p>
+            </div>
+
+            <!-- Big thumb-friendly Capture button for phones -->
+            <div id="mobileCaptureBar" class="lg:hidden shrink-0 px-4 pb-4 pt-2 bg-slate-900 border-t border-slate-800 flex items-center gap-3">
+                <button 
+                    onclick="capturePageFromVideo()" 
+                    id="btnSnapMobile"
+                    class="flex-1 bg-emerald-600 active:bg-emerald-500 active:scale-95 text-white font-black py-4 rounded-2xl shadow-lg transition flex items-center justify-center gap-2 text-base select-none"
+                >
+                    <i class="fa-solid fa-camera text-lg"></i>
+                    <span>Capture &amp; Auto-Read Page</span>
+                </button>
+                <button 
+                    onclick="toggleTorch()" 
+                    id="btnTorchMobile"
+                    class="hidden bg-slate-800 text-amber-300 font-bold w-14 py-4 rounded-2xl border border-slate-700"
+                    title="Toggle flashlight"
+                >
+                    <i class="fa-solid fa-lightbulb"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hidden Canvas for Image Resizing & Compression -->
+    <canvas id="conversionCanvas" class="hidden"></canvas>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-5 right-5 bg-indigo-600 text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-2xl transition-all duration-300 transform translate-y-20 opacity-0 z-50 flex items-center gap-2">
+        <i class="fa-solid fa-circle-info"></i> <span id="toastMsg">Notification</span>
+    </div>
+
+    <!-- ==========================================
+         8. FULL OCR ENGINE JAVASCRIPT
+         ========================================== -->
+    <script>
+        const apiKey = "";
+        let userApiKey = "";
+        let uploadedFiles = [];
+        let masterRows = [];
+        let masterIndex = null;
+        let activeStream = null;
+        let pageSeq = 0;          // Stable page numbers that survive thumbnail deletion
+        let torchOn = false;
+        let isScanning = false;
+        let orientationHintShown = false;
+
+        // Correct Gemini v1beta API model names (as of 2025) - verified from official docs
+        // Using stable models with vision support for OCR
+        // Flash models are preferred for OCR: faster, cheaper, full vision support
+        const MODEL_SEQUENCE = [
+            "gemini-1.5-flash",            // Stable, fast, cost-effective, vision support (primary)
+            "gemini-1.5-flash-8b",         // Smaller, faster variant (stable)
+            "gemini-2.0-flash",            // Stable 2.0 Flash (stable)
+            "gemini-2.0-flash-lite",       // Stable 2.0 Flash Lite (stable)
+            "gemini-3.1-flash-lite",       // Stable 3.1 Flash Lite (stable, vision support)
+            "gemini-2.5-flash-preview-04-17", // Preview 2.5 Flash (if available)
+        ];
+        let cachedWorkingModel = localStorage.getItem('order_scanner_working_model') || "gemini-1.5-flash";
+
+        window.onload = function() {
+            const storedKey = localStorage.getItem('gemini_ocr_api_key');
+            if (storedKey) {
+                userApiKey = storedKey;
+                document.getElementById('apiKeyInput').value = storedKey;
+            }
+
+            loadState();
+            
+            // Update mobile FAB badge on load
+            updateMobileCaptureFab();
+
+            // Keyboard shortcut for spacebar capture when live camera modal is open
+            window.addEventListener('keydown', (e) => {
+                const modal = document.getElementById('usbCamModal');
+                if (modal && !modal.classList.contains('hidden') && e.code === 'Space') {
+                    e.preventDefault();
+                    capturePageFromVideo();
+                }
+            });
+
+            // Keep the preview upright when the phone is turned portrait <-> landscape
+            window.addEventListener('resize', applyVideoOrientation);
+            const onRotate = () => {
+                applyVideoOrientation();
+                const modal = document.getElementById('usbCamModal');
+                if (activeStream && modal && !modal.classList.contains('hidden')) {
+                    // Re-open the stream so the frame matches the new holding position
+                    const sel = document.getElementById('cameraSourceSelect');
+                    startCameraStream(sel && sel.value ? sel.value : null, false);
+                }
+            };
+            if (screen.orientation && screen.orientation.addEventListener) {
+                screen.orientation.addEventListener('change', onRotate);
+            } else {
+                window.addEventListener('orientationchange', onRotate);
+            }
+        };
+
+        function getActiveApiKey() {
+            return apiKey || userApiKey || document.getElementById('apiKeyInput').value.trim();
+        }
+
+        function saveApiKey() {
+            const keyVal = document.getElementById('apiKeyInput').value.trim();
+            if (!keyVal) {
+                showToast("Please enter a valid API key.");
+                return;
+            }
+            userApiKey = keyVal;
+            localStorage.setItem('gemini_ocr_api_key', keyVal);
+            showToast("Gemini API key saved successfully!");
+        }
+
+        document.getElementById('topDealerInput').addEventListener('input', function(e) {
+            const val = e.target.value.trim() || 'UNKNOWN DEALER';
+            document.getElementById('kpiDealerName').innerText = val;
+            saveState();
+        });
+
+        function toggleHowTo() {
+            const content = document.getElementById('howToContent');
+            content.classList.toggle('hidden');
+        }
+
+        function toggleSettings() {
+            const content = document.getElementById('settingsContent');
+            const chevron = document.getElementById('settingsChevron');
+            content.classList.toggle('hidden');
+            chevron.classList.toggle('rotate-180');
+        }
+
+        function onSplitModeChange() {
+            const mode = document.getElementById('splitModeSelect').value;
+            document.getElementById('monthLabelsRow').classList.toggle('hidden', mode !== 'month');
+        }
+
+        function getSplitMode() {
+            return document.getElementById('splitModeSelect').value;
+        }
+
+        function getMonthLabels() {
+            return document.getElementById('monthLabelsInput').value
+                .split(',').map(s => s.trim()).filter(Boolean);
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMsg').innerText = msg;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3500);
+        }
+
+        function updateMobileCaptureFab() {
+            const fab = document.getElementById('mobileCaptureFab');
+            if (!fab) return;
+            
+            const pendingCount = uploadedFiles.filter(f => f.status === 'pending' || f.status === 'error').length;
+            const doneCount = uploadedFiles.filter(f => f.status === 'done').length;
+            
+            if (pendingCount > 0 || doneCount > 0) {
+                fab.innerHTML = `
+                    <i class="fa-solid fa-camera text-2xl"></i>
+                    <span class="hidden sm:inline font-black text-sm">Scan Page</span>
+                    <span class="absolute -top-1 -right-1 bg-emerald-500 text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center border-2 border-slate-900">
+                        ${pendingCount + doneCount}
+                    </span>
+                `;
+                fab.classList.remove('animate-pulse');
+                fab.classList.add('ring-2', 'ring-emerald-400/50');
+            } else {
+                fab.innerHTML = `
+                    <i class="fa-solid fa-camera text-2xl"></i>
+                    <span class="hidden sm:inline font-black text-sm">Scan Page</span>
+                `;
+                fab.classList.add('animate-pulse');
+                fab.classList.remove('ring-2', 'ring-emerald-400/50');
+            }
+        }
+
+        function setStatus(text, colorClass) {
+            const el = document.getElementById('badgeStatus');
+            el.innerText = text;
+            el.className = `font-bold ${colorClass || 'text-slate-400'}`;
+        }
+
+        // --- AUTO-SAVE (rows survive refresh / browser tab kill on phones) ---
+        const STORAGE_ROWS = 'order_scanner_rows_v1';
+        const STORAGE_DEALER = 'order_scanner_dealer_v1';
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_ROWS, JSON.stringify(masterRows));
+                localStorage.setItem(STORAGE_DEALER, document.getElementById('topDealerInput').value);
+            } catch (e) {
+                console.warn("Could not autosave:", e);
+            }
+        }
+
+        function loadState() {
+            try {
+                const dealer = localStorage.getItem(STORAGE_DEALER);
+                if (dealer) {
+                    document.getElementById('topDealerInput').value = dealer;
+                    document.getElementById('kpiDealerName').innerText = dealer;
+                }
+
+                const saved = JSON.parse(localStorage.getItem(STORAGE_ROWS) || '[]');
+                if (Array.isArray(saved) && saved.length > 0) {
+                    masterRows = saved;
+                    renderTable(masterRows);
+                    updateStats();
+                    showToast(`Restored ${saved.length} rows from your last session.`);
+                }
+            } catch (e) {
+                console.warn("Could not restore state:", e);
+            }
+        }
+
+        // --- USB / LIVE CAMERA FUNCTIONS (WITH IVCAM AUTO-DETECTION) ---
+        async function openPhoneScanner() {
+            const modal = document.getElementById('usbCamModal');
+            modal.classList.remove('hidden');
+            // On phones this opens the rear camera full-screen; on PC it opens the webcam.
+            await startCameraStream(null, false);
+        }
+
+        async function connectIvCam() {
+            const modal = document.getElementById('usbCamModal');
+            modal.classList.remove('hidden');
+            await startCameraStream(null, true);
+        }
+
+        async function toggleUsbCamModal() {
+            const modal = document.getElementById('usbCamModal');
+            const isOpening = modal.classList.contains('hidden');
+            modal.classList.toggle('hidden');
+
+            if (isOpening) {
+                await startCameraStream();
+            } else {
+                stopCameraStream();
+            }
+        }
+
+        async function startCameraStream(deviceId = null, preferIvCam = true) {
+            const video = document.getElementById('scannerVideo');
+            const select = document.getElementById('cameraSourceSelect');
+            const statusOverlay = document.getElementById('camStatusOverlay');
+
+            try {
+                if (activeStream) {
+                    activeStream.getTracks().forEach(t => t.stop());
+                }
+
+                // If deviceId wasn't passed, check if iVCam is connected
+                let targetDeviceId = deviceId;
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                const videoDevices = devices.filter(d => d.kind === 'videoinput');
+
+                if (!targetDeviceId && preferIvCam) {
+                    const ivcamDevice = videoDevices.find(d => 
+                        d.label.toLowerCase().includes('ivcam') || 
+                        d.label.toLowerCase().includes('e2esoft')
+                    );
+                    if (ivcamDevice) {
+                        targetDeviceId = ivcamDevice.deviceId;
+                        console.log("Auto-locked to iVCam device:", ivcamDevice.label);
+                    }
+                }
+
+                // Ask for a frame shaped like the way the phone is being held
+                const portraitHold = isDevicePortrait();
+                const idealW = portraitHold ? 1080 : 1920;
+                const idealH = portraitHold ? 1920 : 1080;
+
+                const constraints = {
+                    video: targetDeviceId 
+                        ? { deviceId: { exact: targetDeviceId }, width: { ideal: idealW }, height: { ideal: idealH } }
+                        : { facingMode: 'environment', width: { ideal: idealW }, height: { ideal: idealH } }
+                };
+
+                activeStream = await navigator.mediaDevices.getUserMedia(constraints);
+                video.onloadedmetadata = () => {
+                    applyVideoOrientation();
+                    // One-time nudge: the sensor direction differs per phone,
+                    // so tell the user the Rotate button exists if the guess is wrong.
+                    if (!orientationHintShown && getTotalRotation() !== 0) {
+                        orientationHintShown = true;
+                        showToast('Picture auto-turned to fit your phone — if the page reads upside down, tap Rotate.');
+                    }
+                };
+                video.srcObject = activeStream;
+                applyVideoOrientation();
+
+                // Flashlight button only when the camera supports torch (most phones)
+                torchOn = false;
+                try {
+                    const track = activeStream.getVideoTracks()[0];
+                    const hasTorch = !!(track && track.getCapabilities && track.getCapabilities().torch);
+                    setTorchAvailable(hasTorch);
+                } catch (e) {
+                    setTorchAvailable(false);
+                }
+
+                // Re-enumerate to get updated labels with permissions granted
+                const updatedDevices = await navigator.mediaDevices.enumerateDevices();
+                const updatedVideoDevices = updatedDevices.filter(d => d.kind === 'videoinput');
+
+                select.innerHTML = '';
+                let isIvCamActive = false;
+
+                updatedVideoDevices.forEach((dev, idx) => {
+                    const opt = document.createElement('option');
+                    opt.value = dev.deviceId;
+                    const isIv = dev.label.toLowerCase().includes('ivcam') || dev.label.toLowerCase().includes('e2esoft');
+                    opt.text = isIv ? `⭐ ${dev.label} (Smartphone)` : (dev.label || `Camera ${idx + 1}`);
+                    
+                    // Match selected track
+                    const currentTrack = activeStream.getVideoTracks()[0];
+                    if (currentTrack && currentTrack.label === dev.label) {
+                        opt.selected = true;
+                        if (isIv) isIvCamActive = true;
+                    }
+                    select.appendChild(opt);
+                });
+
+                if (isIvCamActive) {
+                    statusOverlay.innerHTML = `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-circle-check"></i> Connected to iVCam Smartphone</span> - Press <b>SPACEBAR</b> to scan`;
+                    showToast("Connected to iVCam Smartphone Scanner!");
+                } else {
+                    statusOverlay.innerHTML = `Camera ready — tap <b>Capture &amp; Auto-Read</b> for each page`;
+                }
+                updateQueueBadge();
+            } catch (err) {
+                console.error("Camera access error:", err);
+                statusOverlay.innerText = "Camera access error: " + err.message;
+                alert("Could not start the camera. On your phone: allow camera permission when the browser asks, and make sure you are on https://. On PC: check that no other app is using the camera.");
+            }
+        }
+
+        function stopCameraStream() {
+            if (activeStream) {
+                activeStream.getTracks().forEach(t => t.stop());
+                activeStream = null;
+            }
+        }
+
+        function switchCameraSource() {
+            const select = document.getElementById('cameraSourceSelect');
+            if (select.value) {
+                startCameraStream(select.value);
+            }
+        }
+
+        // Torch controls exist twice (toolbar + phone bottom bar) — keep them in sync
+        function setTorchAvailable(hasTorch) {
+            ['btnTorch', 'btnTorchMobile'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.classList.toggle('hidden', !hasTorch);
+            });
+        }
+
+        async function toggleTorch() {
+            const track = activeStream && activeStream.getVideoTracks()[0];
+            if (!track) return;
+            torchOn = !torchOn;
+            try {
+                await track.applyConstraints({ advanced: [{ torch: torchOn }] });
+                ['btnTorch', 'btnTorchMobile'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (!el) return;
+                    el.classList.toggle('bg-amber-600', torchOn);
+                    el.classList.toggle('text-white', torchOn);
+                    el.classList.toggle('text-amber-300', !torchOn);
+                });
+            } catch (e) {
+                torchOn = false;
+                showToast("Flashlight not available on this camera.");
+            }
+        }
+
+        function updateQueueBadge() {
+            const badge = document.getElementById('camQueueBadge');
+            if (!badge) return;
+            const done = uploadedFiles.filter(f => f.status === 'done').length;
+            badge.innerText = `${uploadedFiles.length} scanned / ${done} read`;
+        }
+
+        // --- ORIENTATION-AWARE PREVIEW & CAPTURE (portrait / landscape phones) ---
+        function getDeviceAngle() {
+            if (screen.orientation && typeof screen.orientation.angle === 'number') {
+                return ((screen.orientation.angle % 360) + 360) % 360;
+            }
+            if (typeof window.orientation === 'number') {
+                return ((window.orientation % 360) + 360) % 360;
+            }
+            return 0;
+        }
+
+        function isDevicePortrait() {
+            // The viewport's shape reflects how the device is actually held.
+            // screen.orientation.angle is ALWAYS 0 on a PC, which mislabelled a
+            // landscape webcam/iVCam frame as "portrait" and rotated it 90°.
+            const w = window.innerWidth, h = window.innerHeight;
+            if (w && h) return h > w;
+            const a = getDeviceAngle();
+            return a === 0 || a === 180;
+        }
+
+        function getRotationOffset() {
+            const n = parseInt(localStorage.getItem('order_scanner_rotation_offset') || '0', 10);
+            let off = isNaN(n) ? 0 : (((n % 360) + 360) % 360);
+            // Rotate now steps 180° (after shape-based auto-fix the only possible
+            // error is upside-down, i.e. 180°). Legacy 90°/270° values came from the
+            // old 90° stepping and could push the picture OUT of the frame's shape
+            // class — e.g. landscape frames shown flat in a portrait viewfinder,
+            // which looked like a "landscape preview" on a portrait phone.
+            // Discard those; keep deliberate 0°/180° choices.
+            if (off % 180 !== 0) off = 0;
+            return off;
+        }
+
+        // Cameras deliver frames either already upright, or in the sensor's own
+        // sideways orientation. Detect which, so the preview is never on its side.
+        // For most phone back cameras: sensor is landscape-mounted.
+        // Phone portrait → sensor outputs landscape (w>h) → need 90° CW to show upright in portrait frame
+        // Phone landscape → sensor outputs portrait (h>w) → need 0° or 180° depending on sensor mount
+        // The frame aspect ratio follows phone orientation (portrait=3/4 tall, landscape=4/3 wide)
+        function autoBaseRotation() {
+            const video = document.getElementById('scannerVideo');
+            const vw = video.videoWidth, vh = video.videoHeight;
+            if (!vw || !vh) return 0;
+            const contentPortrait = vh > vw;
+            const devicePortrait = isDevicePortrait();
+            
+            // Video frame shape follows phone orientation (CSS aspect-ratio)
+            // We need to rotate video content to match frame shape
+            if (contentPortrait !== devicePortrait) {
+                // Video content shape differs from frame → rotate 90° to align shapes
+                // Try 90° first (not 270°), user can tap Rotate to add 180° if upside down
+                return 90;
+            } else {
+                // Video content shape matches frame → 0° base, user can tap Rotate for 180°
+                return 0;
+            }
+        }
+
+        function getTotalRotation() {
+            let total = (autoBaseRotation() + getRotationOffset()) % 360;
+            // Parity guard: when the picture's shape already matches how the phone
+            // is held, only 0°/180° keep it filling the viewfinder; when the shapes
+            // differ, only 90°/270° do. If a stale value lands on the wrong pair,
+            // snap it back so the preview can never go sideways/flat.
+            const video = document.getElementById('scannerVideo');
+            const vw = video && video.videoWidth, vh = video && video.videoHeight;
+            if (vw && vh) {
+                const needsSwap = (vh > vw) !== isDevicePortrait();
+                const isSwapped = (total === 90 || total === 270);
+                if (needsSwap !== isSwapped) total = (total + 90) % 360;
+            }
+            return total;
+        }
+
+        function applyVideoOrientation() {
+            const video = document.getElementById('scannerVideo');
+            const frame = document.getElementById('videoFrame');
+            if (!video || !frame) return;
+
+            const rot = getTotalRotation();
+            video.style.transform = '';
+            video.style.width = '';
+            video.style.height = '';
+            video.style.maxWidth = '';
+            video.style.position = '';
+            video.style.left = '';
+            video.style.top = '';
+            video.style.objectFit = '';
+            if (rot === 0) return;
+
+            const vw = video.videoWidth || 16;
+            const vh = video.videoHeight || 9;
+            const fw = frame.clientWidth;
+            const fh = frame.clientHeight;
+            if (!fw || !fh) return;
+
+            if (rot === 90 || rot === 270) {
+                // Keep the video's true proportions, then turn it to fill the frame
+                const elW = fh;
+                const elH = fh * (vh / vw);
+                video.style.width = elW + 'px';
+                video.style.height = elH + 'px';
+                // Tailwind preflight puts max-width:100% on <video>, which would
+                // clamp the rotated width back to the frame width and shrink the
+                // preview to a floating strip — disable it while rotated.
+                video.style.maxWidth = 'none';
+                video.style.position = 'absolute';
+                video.style.left = '50%';
+                video.style.top = '50%';
+                video.style.objectFit = 'contain';
+                video.style.transform = `translate(-50%, -50%) rotate(${rot}deg)`;
+            } else {
+                video.style.transform = `rotate(${rot}deg)`;
+            }
+        }
+
+        // Manual correction: the auto guess fixes the SHAPE (upright vs sideways),
+        // but can't know the sensor is mounted 180° off — tap Rotate to flip the
+        // picture upside-down↔upright (steps of 180°, never leaves the frame).
+        function rotatePreview() {
+            const next = (getRotationOffset() + 180) % 360;
+            localStorage.setItem('order_scanner_rotation_offset', String(next));
+            applyVideoOrientation();
+            const total = getTotalRotation();
+            showToast(`Picture flipped ${total}° — tap Rotate again if the page still reads upside down.`);
+        }
+
+        function capturePageFromVideo() {
+            const video = document.getElementById('scannerVideo');
+            if (!video || !activeStream) return;
+
+            // Never grab a frame while the camera is still (re)starting after a rotation
+            if (video.readyState < 2 || video.videoWidth < 16 || video.videoHeight < 16) {
+                showToast('Camera is starting — one moment, then tap Capture again.');
+                return;
+            }
+
+            const vw = video.videoWidth;
+            const vh = video.videoHeight;
+            const rot = getTotalRotation();
+            const swap = (rot === 90 || rot === 270);
+            
+            // Debug logging
+            console.log('Capture:', { vw, vh, rot, swap, devicePortrait: isDevicePortrait(), contentPortrait: vh > vw, baseRot: autoBaseRotation(), offset: getRotationOffset() });
+
+            // Exact Vercel App image scaling (800px max dimension, 0.6 JPEG quality)
+            const maxDim = 800;
+            let targetW = swap ? vh : vw;
+            let targetH = swap ? vw : vh;
+            if (targetW > maxDim || targetH > maxDim) {
+                if (targetW > targetH) {
+                    targetH = Math.round((targetH * maxDim) / targetW);
+                    targetW = maxDim;
+                } else {
+                    targetW = Math.round((targetW * maxDim) / targetH);
+                    targetH = maxDim;
+                }
+            }
+
+            const canvas = document.createElement('canvas');
+            canvas.width = targetW;
+            canvas.height = targetH;
+            const ctx = canvas.getContext('2d');
+            ctx.save();
+            ctx.translate(canvas.width / 2, canvas.height / 2);
+            ctx.rotate(rot * Math.PI / 180);
+            const scaleFactor = Math.min(targetW / (swap ? vh : vw), targetH / (swap ? vw : vh));
+            ctx.scale(scaleFactor, scaleFactor);
+            ctx.drawImage(video, -vw / 2, -vh / 2, vw, vh);
+            ctx.restore();
+
+            canvas.toBlob((blob) => {
+                pageSeq += 1;
+                const fileObj = {
+                    id: crypto.randomUUID(),
+                    seq: pageSeq,
+                    file: new File([blob], `Phone_Scan_Page_${pageSeq}.jpg`, { type: "image/jpeg" }),
+                    status: 'pending'
+                };
+                uploadedFiles.push(fileObj);
+                renderThumbnails();
+                updateStats();
+                updateMobileCaptureFab();
+                document.getElementById('btnStartScan').disabled = false;
+                showToast(`Captured Page ${fileObj.seq} — reading with AI...`);
+
+                // Play audio beep
+                try {
+                    const actx = new (window.AudioContext || window.webkitAudioContext)();
+                    const osc = actx.createOscillator();
+                    osc.connect(actx.destination);
+                    osc.frequency.setValueAtTime(800, actx.currentTime);
+                    osc.start();
+                    osc.stop(actx.currentTime + 0.15);
+                } catch(e) {}
+
+                // AUTO-EXTRACT: read this page straight into the Excel table
+                autoExtractQueue();
+            }, 'image/jpeg', 0.6);
+        }
+
+        // --- AUTO-EXTRACT: page photo -> AI -> row in table (no batch tap needed) ---
+        // Runs 2 pages in parallel to maximize speed while strictly avoiding Gemini rate-limit throttling
+        const EXTRACT_PARALLEL = 2;
+
+        async function autoExtractQueue() {
+            if (isScanning) return;
+            if (!getActiveApiKey()) {
+                showToast("Add your Gemini API Key first — pages are saved, tap 'Scan Pending Pages' later.");
+                return;
+            }
+
+            isScanning = true;
+            const btn = document.getElementById('btnStartScan');
+            const progress = document.getElementById('progressText');
+            const processedThisRun = new Set();
+            let added = 0;
+
+            btn.disabled = true;
+            setStatus("Extracting...", 'text-amber-400');
+
+            // One page's full journey: claim -> AI -> rows into the table.
+            // The claim (marking processed) happens synchronously BEFORE the first
+            // await, so parallel workers can never grab the same page twice.
+            const processOne = async (next) => {
+                processedThisRun.add(next.id);
+                next.status = 'processing';
+                renderThumbnails();
+                updateStats();
+
+                const doneCount = uploadedFiles.filter(f => f.status === 'done').length;
+                progress.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Auto-reading <b>${uploadedFiles.filter(f => f.status === 'processing').length + doneCount} of ${uploadedFiles.length}</b> pages...`;
+
+                try {
+                    const rows = await extractRowsForFile(next);
+                    next.status = 'done';
+                    added += rows.length;
+                    showToast(rows.length > 0
+                        ? `Page ${next.seq}: ${rows.length} order line(s) added ✓`
+                        : `Page ${next.seq}: no order rows found.`);
+                } catch (err) {
+                    console.error(`Page ${next.seq} extraction failed:`, err);
+                    next.status = 'error';
+                    showToast(`Page ${next.seq} failed: ${err.message}`);
+                }
+
+                renderThumbnails();
+                updateStats();
+            };
+
+            try {
+                // Worker pool: N workers each pull the next unclaimed page until none left
+                await Promise.all(Array.from({ length: EXTRACT_PARALLEL }, async () => {
+                    for (;;) {
+                        const next = uploadedFiles.find(f =>
+                            !processedThisRun.has(f.id) && (f.status === 'pending' || f.status === 'error')
+                        );
+                        if (!next) return;
+                        await processOne(next);
+                    }
+                }));
+            } finally {
+                isScanning = false;
+                btn.disabled = !uploadedFiles.some(f => f.status === 'pending' || f.status === 'error');
+                setStatus('Ready', 'text-emerald-400');
+                progress.innerHTML = `<span class="text-emerald-400 font-semibold"><i class="fa-solid fa-check"></i> Auto-read complete — ${added} row(s) added to the Excel table.</span>`;
+                if (added > 0) showToast(`Done! ${added} row(s) in table — tap Export Excel when ready.`);
+            }
+        }
+
+        // Runs the Gemini OCR for one queued file and appends the split rows to the table
+        async function extractRowsForFile(fileObj) {
+            const pageLabel = `Page ${fileObj.seq}`;
+            const result = await processSinglePage(fileObj, pageLabel);
+            const newRows = [];
+
+            if (result && result.items && result.items.length > 0) {
+                const topDealer = document.getElementById('topDealerInput').value.trim();
+                const pageDealer = result.dealerName || topDealer;
+                const pageStation = result.station || "";
+
+                result.items.forEach(item => {
+                    const splitRows = splitItem(
+                        item,
+                        pageLabel,
+                        pageDealer,
+                        pageStation,
+                        getSplitMode(),
+                        getMonthLabels(),
+                        result.monthLabels
+                    );
+                    newRows.push(...splitRows);
+                });
+            }
+
+            globalExpandColours(newRows);
+            checkQtyValidity(newRows);
+
+            masterRows = [...masterRows, ...newRows];
+            renderTable(masterRows);
+            updateStats();
+            updateMobileCaptureFab();
+            saveState();
+            return newRows;
+        }
+
+        // --- FILE SELECTION & THUMBNAILS ---
+        function handleFilesSelect(event) {
+            const files = Array.from(event.target.files || []);
+            // Reset so the same photo / camera can be used again immediately
+            event.target.value = '';
+            addFiles(files);
+        }
+
+        function addFiles(files) {
+            if (!files || files.length === 0) return;
+
+            files.forEach(file => {
+                pageSeq += 1;
+                uploadedFiles.push({
+                    id: crypto.randomUUID(),
+                    seq: pageSeq,
+                    file: file,
+                    status: 'pending'
+                });
+            });
+
+            renderThumbnails();
+            updateStats();
+            document.getElementById('btnStartScan').disabled = uploadedFiles.length === 0;
+            updateMobileCaptureFab();
+            showToast(`Added ${files.length} photo(s).`);
+
+            // Auto-read them straight into the table (skipped if no API key yet)
+            autoExtractQueue();
+        }
+
+        // --- DRAG & DROP (drop photos straight onto the upload box) ---
+        (function setupDropZone() {
+            const zone = document.querySelector('label[for="imageInput"]');
+            if (!zone) return;
+
+            const highlight = on => {
+                zone.classList.toggle('border-indigo-400', on);
+                zone.classList.toggle('bg-slate-900', on);
+            };
+
+            ['dragenter', 'dragover'].forEach(ev =>
+                zone.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); highlight(true); }));
+            ['dragleave', 'dragend'].forEach(ev =>
+                zone.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); highlight(false); }));
+
+            zone.addEventListener('drop', e => {
+                e.preventDefault();
+                e.stopPropagation();
+                highlight(false);
+                if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+                    addFiles(Array.from(e.dataTransfer.files));
+                }
+            });
+
+            // Stopping the browser from opening files dropped outside the box
+            window.addEventListener('dragover', e => e.preventDefault());
+            window.addEventListener('drop', e => e.preventDefault());
+        })();
+
+        let thumbUrlById = {};
+        function releaseRemovedThumbUrls() {
+            const liveIds = new Set(uploadedFiles.map(f => f.id));
+            Object.keys(thumbUrlById).forEach(id => {
+                if (!liveIds.has(id)) {
+                    URL.revokeObjectURL(thumbUrlById[id]);
+                    delete thumbUrlById[id];
+                }
+            });
+        }
+
+        function renderThumbnails() {
+            const container = document.getElementById('thumbContainer');
+            container.innerHTML = '';
+            releaseRemovedThumbUrls();
+            
+            updateMobileCaptureFab();
+
+            uploadedFiles.forEach((item) => {
+                // One stable URL per page — re-renders must not revoke a URL an <img> is still loading
+                if (!thumbUrlById[item.id]) {
+                    thumbUrlById[item.id] = URL.createObjectURL(item.file);
+                }
+                const url = thumbUrlById[item.id];
+
+                let statusOverlay = '';
+                if (item.status === 'processing') {
+                    statusOverlay = `<span class="absolute inset-0 bg-slate-950/75 flex items-center justify-center"><i class="fa-solid fa-spinner fa-spin text-emerald-400 text-sm"></i></span>`;
+                } else if (item.status === 'done') {
+                    statusOverlay = `<span class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-emerald-500 text-white text-[9px] flex items-center justify-center shadow"><i class="fa-solid fa-check"></i></span>`;
+                } else if (item.status === 'error') {
+                    statusOverlay = `<span onclick="event.stopPropagation(); autoExtractQueue()" title="Tap to retry" class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-red-500 text-white text-[9px] flex items-center justify-center shadow cursor-pointer"><i class="fa-solid fa-rotate-right"></i></span>`;
+                }
+
+                const div = document.createElement('div');
+                div.className = "relative group w-16 h-16 rounded-xl overflow-hidden border border-slate-700 bg-slate-950 flex-shrink-0";
+                div.innerHTML = `
+                    <img src="${url}" class="w-full h-full object-cover">
+                    ${statusOverlay}
+                    <span class="absolute bottom-0 inset-x-0 bg-slate-900/80 text-[10px] text-center text-slate-300 font-mono py-0.5">P${item.seq}</span>
+                    <button onclick="removeFile('${item.id}')" class="absolute top-0.5 right-0.5 bg-red-600/80 hover:bg-red-500 text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px]">
+                        ✕
+                    </button>
+                `;
+                container.appendChild(div);
+            });
+
+            updateQueueBadge();
+        }
+
+        function removeFile(id) {
+            uploadedFiles = uploadedFiles.filter(f => f.id !== id);
+            renderThumbnails();
+            updateStats();
+            updateMobileCaptureFab();
+            document.getElementById('btnStartScan').disabled = uploadedFiles.length === 0;
+        }
+
+        function clearAll() {
+            if (isScanning) {
+                showToast("Please wait — scanning is still running.");
+                return;
+            }
+            uploadedFiles = [];
+            masterRows = [];
+            pageSeq = 0;
+            try {
+                localStorage.removeItem(STORAGE_ROWS);
+                localStorage.removeItem(STORAGE_DEALER);
+            } catch (e) {}
+            renderThumbnails();
+            renderTable(masterRows);
+            updateStats();
+            updateMobileCaptureFab();
+            document.getElementById('btnStartScan').disabled = true;
+            document.getElementById('imageInput').value = '';
+            document.getElementById('cameraInput').value = '';
+            setStatus('Idle', 'text-slate-400');
+            document.getElementById('progressText').innerHTML = '';
+            showToast("Cleared all data.");
+        }
+
+        function updateStats() {
+            document.getElementById('statFilesCount').innerText = `${uploadedFiles.length} Pages`;
+            const pendingCount = uploadedFiles.filter(f => f.status === 'pending' || f.status === 'error').length;
+            document.getElementById('badgeFileCount').innerText = pendingCount;
+            document.getElementById('statRowsCount').innerText = `${masterRows.length} Rows`;
+            const total = masterRows.reduce((acc, r) => acc + (parseInt(r.qty, 10) || 0), 0);
+            document.getElementById('statTotalQty').innerText = `${total.toLocaleString()} Pairs`;
+            document.getElementById('footGrandTotal').innerText = `${total.toLocaleString()} Pairs`;
+            document.getElementById('visibleBadge').innerText = `${masterRows.length} rows`;
+            updateQueueBadge();
+        }
+
+        // --- EXACT VERCEL AGGRESSIVE COMPRESSION (Payload < 70KB) ---
+        async function fileToNormalizedBase64(file) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                const url = URL.createObjectURL(file);
+                img.onload = () => {
+                    const canvas = document.getElementById('conversionCanvas');
+                    const ctx = canvas.getContext('2d');
+                    
+                    // Force max dimension to 800px to keep payload size extremely small (< 100kb usually)
+                    const maxDim = 800; 
+                    let width = img.width;
+                    let height = img.height;
+                    
+                    if (width > maxDim || height > maxDim) {
+                        if (width > height) {
+                            height = Math.round((height * maxDim) / width);
+                            width = maxDim;
+                        } else {
+                            width = Math.round((width * maxDim) / height);
+                            height = maxDim;
+                        }
+                    }
+                    
+                    canvas.width = width;
+                    canvas.height = height;
+                    ctx.drawImage(img, 0, 0, width, height);
+                    URL.revokeObjectURL(url);
+                    
+                    // Compress JPEG heavily to 0.6 quality
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.6);
+                    resolve(dataUrl.split(',')[1]);
+                };
+                img.onerror = (err) => {
+                    URL.revokeObjectURL(url);
+                    reject(new Error("Failed to read or decode image file."));
+                };
+                img.src = url;
+            });
+        }
+
+        async function callGeminiApiWithFallback(payload, key) {
+            let lastError = null;
+
+            // Prioritize cached working model first to eliminate 404 fallback delays
+            const modelsToTry = [
+                cachedWorkingModel,
+                ...MODEL_SEQUENCE.filter(m => m !== cachedWorkingModel)
+            ];
+
+            for (const modelName of modelsToTry) {
+                const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${key}`;
+                
+                try {
+                    const response = await fetch(endpoint, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.ok) {
+                        if (cachedWorkingModel !== modelName) {
+                            cachedWorkingModel = modelName;
+                            try { localStorage.setItem('order_scanner_working_model', modelName); } catch(e){}
+                            console.log(`Working Gemini model cached: ${modelName}`);
+                        }
+                        return await response.json();
+                    }
+
+                    const errJson = await response.json().catch(() => ({}));
+                    const errMsg = errJson.error?.message || `HTTP ${response.status} ${response.statusText}`;
+                    const low = errMsg.toLowerCase();
+
+                    // Show detailed error in console for debugging
+                    console.error(`Model ${modelName} failed:`, { status: response.status, error: errJson.error, errMsg });
+
+                    // Model not found or doesn't support vision: try next
+                    const tryNext =
+                        response.status === 404 ||
+                        low.includes('not found') ||
+                        low.includes('not supported') ||
+                        low.includes('not support') ||
+                        low.includes('unsupported') ||
+                        low.includes('image') ||
+                        low.includes('media') ||
+                        low.includes('inline') ||
+                        low.includes('vision');
+
+                    if (tryNext) {
+                        console.warn(`Model ${modelName} can't take this request (${errMsg}), trying next...`);
+                        lastError = new Error(`${modelName}: ${errMsg}`);
+                        continue;
+                    }
+
+                    // Bad key / permission error (catches 400, 401, 403 with key-related messages)
+                    if ((response.status === 400 || response.status === 401 || response.status === 403) &&
+                        (low.includes('api key') || low.includes('unauthorized') || low.includes('permission') || low.includes('invalid'))) {
+                        throw new Error(`API Error (${response.status}): ${errMsg}`);
+                    }
+
+                    // Rate limit / quota exceeded - try next model
+                    if (response.status === 429 || low.includes('quota') || low.includes('rate limit') || low.includes('resource exhausted')) {
+                        console.warn(`Model ${modelName} rate limited (${errMsg}), trying next...`);
+                        lastError = new Error(`${modelName}: ${errMsg}`);
+                        continue;
+                    }
+
+                    lastError = new Error(`API Error (${response.status}): ${errMsg}`);
+                    console.warn(`Model ${modelName} returned ${response.status}: ${errMsg}`);
+
+                } catch (err) {
+                    lastError = err;
+                    console.error(`Model ${modelName} threw error:`, err);
+                    if (err.message.includes('API Error')) {
+                        throw err;
+                    }
+                }
+            }
+
+            throw new Error(`All models failed: ${lastError ? lastError.message : 'Network issue'}`);
+        }
+
+        // --- TOKENIZERS & SPLIT ENGINE ---
+        function colourTokens(valRaw) {
+            if (!valRaw) return [];
+            const majorParts = String(valRaw).split(/[+,]+/).map(p => p.trim()).filter(Boolean);
+            const result = [];
+            majorParts.forEach(part => {
+                const rawTokens = part.split(/\s+/).filter(Boolean);
+                let i = 0;
+                while (i < rawTokens.length) {
+                    const tok = rawTokens[i];
+                    if (tok === "/") {
+                        const prev = result[result.length - 1];
+                        const next = rawTokens[i + 1];
+                        if (prev && next && !prev.includes("/") && !next.includes("/")) {
+                            result[result.length - 1] = prev + "/" + next;
+                            i += 2;
+                            continue;
+                        } else {
+                            i += 1;
+                            continue;
+                        }
+                    } else {
+                        const cleaned = tok.replace(/^-+|-+$/g, "").trim();
+                        if (cleaned) result.push(cleaned);
+                        i += 1;
+                    }
+                }
+            });
+            return result.filter(c => c && c !== "/" && c !== "-" && !/^\d+$/.test(c));
+        }
+
+        function colourTokensStrict(valRaw) {
+            if (!valRaw) return [];
+            return String(valRaw).split(/[\s+,\/]+/)
+                .map(c => c.replace(/^-+|-+$/g, "").trim())
+                .filter(Boolean);
+        }
+
+        function resolveColourTokens(valRaw, expectedCount) {
+            const glued = colourTokens(valRaw);
+            if (glued.length === expectedCount) return glued;
+            const strict = colourTokensStrict(valRaw);
+            if (strict.length === expectedCount) return strict;
+            return glued;
+        }
+
+        function sizeTokens(val) {
+            if (!val) return [];
+            return String(val).split(/[\s,]+/).map(s => s.trim()).filter(Boolean);
+        }
+
+        function qtyAddends(val) {
+            if (!val) return [];
+            let withoutTotal = String(val).split("=")[0];
+            withoutTotal = withoutTotal.replace(/\s*-\s*\d+\s*$/, "");
+            const rawTokens = withoutTotal.split(/[\s+,]+/).map(s => s.trim()).filter(Boolean);
+            return rawTokens
+                .map(t => t.replace(/[^\d]/g, ""))
+                .filter(t => t.length > 0);
+        }
+
+        function splitItem(item, pageLabel, dealer, station, mode, monthLabels, detectedMonthLabels) {
+            const sizes = sizeTokens(item.size);
+            const qtys = qtyAddends(item.qty);
+            const out = [];
+            const groupId = crypto.randomUUID();
+
+            const push = (colour, size, qty, month, note) => out.push({
+                id: crypto.randomUUID(),
+                groupId,
+                page: pageLabel,
+                dealer, station,
+                article: item.article || "-",
+                colour: colour || item.colour || "-",
+                size: size || item.size || "-",
+                qty: parseInt(qty, 10) || 0,
+                month: month || "",
+                splitFlagReasons: note ? [note] : [],
+                masterFlagReasons: []
+            });
+
+            const effectiveMode = mode === 'auto'
+                ? (detectedMonthLabels && detectedMonthLabels.length > 0 ? 'month' : 'colour')
+                : mode;
+
+            if (effectiveMode === 'month' && qtys.length > 1) {
+                const labels = (mode === 'auto' && detectedMonthLabels && detectedMonthLabels.length > 0)
+                    ? detectedMonthLabels
+                    : monthLabels;
+                qtys.forEach((q, idx) => {
+                    const monthLabel = labels[idx] || `Month ${idx + 1}`;
+                    push(item.colour, item.size, q, monthLabel);
+                });
+                return out;
+            }
+
+            const colours = resolveColourTokens(item.colour, qtys.length);
+
+            if (colours.length > 1 && colours.length === qtys.length && sizes.length === qtys.length) {
+                colours.forEach((c, idx) => push(c, sizes[idx], qtys[idx]));
+            } else if (colours.length > 1 && colours.length === qtys.length) {
+                colours.forEach((c, idx) => push(c, item.size, qtys[idx]));
+            } else if (colours.length === 1 && sizes.length > 1 && sizes.length === qtys.length) {
+                sizes.forEach((s, idx) => push(item.colour, s, qtys[idx]));
+            } else if (qtys.length > 1 && colours.length > 1) {
+                const note = `${colours.length} colours vs ${qtys.length} qty numbers — kept combined, check "${item.colour}" / "${item.qty}".`;
+                push(item.colour, item.size, qtys.reduce((s, q) => s + (parseInt(q, 10) || 0), 0), null, note);
+            } else if (qtys.length > 1) {
+                qtys.forEach(q => push(item.colour, item.size, q));
+            } else {
+                push(item.colour, item.size, item.qty);
+            }
+
+            return out;
+        }
+
+        // --- COLOR DICTIONARY ---
+        const COLOR_ABBREV = {
+            "BK": "BLACK", "DK": "BLACK", "BLK": "BLACK",
+            "BR": "BROWN", "BRN": "BROWN", "DRN": "BROWN", "BRW": "BROWN",
+            "TAN": "TAN", "BG": "BEIGE", "DG": "BEIGE", "BEG": "BEIGE",
+            "WT": "WHITE", "WHT": "WHITE", "WHI": "WHITE",
+            "RD": "RED", "RED": "RED",
+            "GRY": "GREY", "GREY": "GREY", "GRE": "GREY", "GRAY": "GREY",
+            "D.GRY": "DARK GREY", "L.GRY": "LIGHT GREY", "S.GRY": "STEEL GREY",
+            "BL": "BLUE", "BLU": "BLUE", "BLUE": "BLUE",
+            "N.BL": "NAVY BLUE", "N.B": "NAVY BLUE", "NVY": "NAVY BLUE", "NAVY": "NAVY BLUE",
+            "SKY": "SKY BLUE", "S.BL": "SKY BLUE", "TRQ": "TURQUOISE",
+            "PCH": "PEACH", "PNK": "PINK", "PINK": "PINK",
+            "PUR": "PURPLE", "PRPL": "PURPLE", "MGN": "MAGENTA", "LAV": "LAVENDER",
+            "CHR": "CHERRY", "CHRY": "CHERRY", "MRN": "MAROON", "WNE": "WINE",
+            "RST": "RUST", "CRL": "CORAL",
+            "GRN": "GREEN", "P.GRN": "PISTA GREEN", "PISTA": "PISTA GREEN",
+            "OLV": "OLIVE", "MNT": "MINT",
+            "YLW": "YELLOW", "YEL": "YELLOW", "OR": "ORANGE", "ORG": "ORANGE",
+            "GLD": "GOLD", "R.GOLD": "ROSE GOLD", "MST": "MUSTARD",
+            "SLV": "SILVER", "BRZ": "BRONZE", "CPR": "COPPER",
+            "CRM": "CREAM", "KHK": "KHAKI", "IND": "INDIGO", "MHD": "MEHANDI",
+            "ONION": "ONION", "MIX": "MIX", "ASSORTED": "MIX"
+        };
+
+        function expandOneColourWord(token) {
+            const key = token.trim().toUpperCase();
+            return COLOR_ABBREV[key] || token.trim();
+        }
+
+        function expandColourValue(value) {
+            return String(value || "")
+                .split("/")
+                .map(part => expandOneColourWord(part))
+                .join("/");
+        }
+
+        function titleCase(value) {
+            return String(value || "").split(/([\s/])/).map(part =>
+                /[\s/]/.test(part) ? part : (part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+            ).join("");
+        }
+
+        function globalExpandColours(rows) {
+            rows.forEach(r => {
+                const expanded = expandColourValue(r.colour);
+                r.colour = titleCase(expanded);
+            });
+        }
+
+        function checkQtyValidity(rows) {
+            rows.forEach(r => {
+                r.qtyFlagReasons = [];
+                const qtyNum = parseInt(r.qty, 10);
+                if (!qtyNum || qtyNum <= 0) {
+                    r.qtyFlagReasons.push(`Quantity is "${r.qty}" — likely misread, please verify.`);
+                }
+            });
+        }
+
+        // --- BATCH SCAN EXECUTION (manual button -> same auto-read engine) ---
+        async function startBatchScan() {
+            const activeKey = getActiveApiKey();
+            if (!activeKey) {
+                alert("Please enter your Gemini API Key in the top bar.");
+                return;
+            }
+            await autoExtractQueue();
+        }
+
+        async function processSinglePage(fileObj, pageLabel) {
+            const activeKey = getActiveApiKey();
+            const base64Data = await fileToNormalizedBase64(fileObj.file);
+            const topDealer = document.getElementById('topDealerInput').value.trim();
+
+            const prompt = `You are an expert handwriting OCR engine for footwear order pads.
+Analyze this order form page line-by-line and return a JSON object.
+
+CRITICAL INSTRUCTIONS:
+1. "pageNo": "${pageLabel}"
+2. "dealerName": extracted dealer name written at the top header of the pad. (If blank/unclear, use "${topDealer || 'VENUS ENTERPRISES'}")
+3. "station": extracted station or town name (or "")
+4. "monthLabels": SOME order pads write month names (e.g. "JULY", "AUG", "SEP" or similar) as small column headers directly above the QTY column, meaning the numbers in that row are a dispatch schedule (one quantity per month), NOT one quantity per colour/size. Look carefully near the top of the QTY column for any such handwritten labels. If you find them, return them as an array in the order they appear left-to-right (e.g. ["July","August","September"]). If there are no such month labels visible anywhere, return an empty array [].
+5. COLUMN ORDER VARIES between pads — some list Colours before Size, others list Size before Colours. Always read the actual printed column headers on THIS page to know which is which; never assume a fixed order from memory.
+6. "items": array of item rows written on the sheet. Each item must contain:
+   - "article": article / model number. Be EXTREMELY careful with numbers. Double check 9s and 3s (e.g. 6999-04, not 6939-04).
+   - "colour": list of colors exactly as written, keep "+" or spaces between multiple colours on one line (e.g., "BK+BR+TAN" or "BK BRN TAN" or "BK/Red"). Some dealers write a generic label like "Mix" or "All" in this column and then write the ACTUAL colour breakdown as small handwritten notes directly above the quantity numbers (often in a different ink colour) — if you see this pattern, use those colour notes above the QTY column instead of the generic "Mix"/"All" label. If "monthLabels" is non-empty for this page, still write the colour(s) exactly as shown on that line — do not try to split them yourself.
+   - "size": size string exactly as written, keep multiple sizes space-separated if the line lists more than one (e.g. "6x10" or "6x9 7x10 8x10")
+   - "qty": the FULL quantity exactly as written INCLUDING every "+" sign and the "=" total if present (e.g. "5", "5+5+5=15", "3+3"). NEVER collapse this down to just the final total — the individual numbers are needed to split the row by colour, size, or month. This is the single most important field to get exactly right.
+
+STRICT FIELD SEPARATION — "colour" and "qty" must never mix content: the "colour" field must contain ONLY colour codes/names — no digits, no "+" signs. The "qty" field must contain ONLY numbers, "+" signs, and "=" — no letters. On messy handwritten lines (colour notes squeezed in above the quantity numbers, corrections, cross-outs, different pen colours overlapping), it can be tempting to accidentally pull a stray digit into the colour field or a stray letter into the qty field — do not do this. Read the colour labels and the quantity digits as two completely separate pieces of information, even when they are physically close together or overlapping on the page, and place each into its correct field only.
+
+TICK MARKS / CHECKMARKS (✓) ARE NOT DIGITS: Some dealers mark a quantity number with a small tick or checkmark (often in red ink) to show it's been verified/counted. This tick is NOT part of the number and must NEVER be read as a "1", "2", part of the number's shape, or an extra addend — it is purely a verification mark and should be ignored completely when reading the quantity.
+
+CROSS-OUTS / CORRECTIONS: If a number is struck through and a different number is written next to or above it, use ONLY the corrected (final) number — the struck-through one was replaced and should not appear in your output at all.
+
+DITTO MARKS (",", ",,", "-do-", "-||-", """, "11", "/ /", "Do"): 
+If you see ANY ditto mark or quotation mark signifying "same as above" in ANY column (Article, Colour, or Size), you MUST copy the exact value from the row immediately above it. Do NOT output the ditto mark itself.`;
+
+            const payload = {
+                contents: [{
+                    role: "user",
+                    parts: [
+                        { text: prompt },
+                        { inlineData: { mimeType: "image/jpeg", data: base64Data } }
+                    ]
+                }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            pageNo: { type: "STRING" },
+                            dealerName: { type: "STRING" },
+                            station: { type: "STRING" },
+                            monthLabels: { type: "ARRAY", items: { type: "STRING" } },
+                            items: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        article: { type: "STRING" },
+                                        colour: { type: "STRING" },
+                                        size: { type: "STRING" },
+                                        qty: { type: "STRING" }
+                                    },
+                                    required: ["article", "colour", "size", "qty"]
+                                }
+                            }
+                        },
+                        required: ["pageNo", "dealerName", "items"]
+                    }
+                }
+            };
+
+            const responseJson = await callGeminiApiWithFallback(payload, activeKey);
+            const rawText = responseJson.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!rawText) throw new Error("Empty AI response.");
+            
+            // Clean markdown code blocks (```json ... ```) if returned by model
+            const cleanedText = rawText
+                .replace(/^```(?:json)?\s*/i, '')
+                .replace(/\s*```$/i, '')
+                .trim();
+            return JSON.parse(cleanedText);
+        }
+
+        // --- HTML ESCAPE HELPER ---
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+        }
+
+        // Page labels ("Page 2") sort numerically so Page 10 follows Page 9 —
+        // parallel scanning finishes pages out of order, but the table and the
+        // Excel export must always read top-to-bottom like the paper pad.
+        function sortPageGroups(groups) {
+            const key = (label) => {
+                const n = parseInt(String(label).replace(/\D+/g, ''), 10);
+                return isNaN(n) ? Number.MAX_SAFE_INTEGER : n;
+            };
+            groups.sort((a, b) => {
+                const ka = key(a.page), kb = key(b.page);
+                if (ka !== kb) return ka - kb;
+                return String(a.page).localeCompare(String(b.page));
+            });
+            return groups;
+        }
+
+        // --- DIRECT INLINE ROW EDITING ---
+        function updateCell(id, field, val) {
+            const row = masterRows.find(r => r.id === id);
+            if (row) {
+                row[field] = val.trim();
+                saveState();
+            }
+        }
+
+        function updateCellQty(id, val) {
+            const num = parseInt(val, 10);
+            const row = masterRows.find(r => r.id === id);
+            if (row) {
+                row.qty = isNaN(num) || num < 0 ? 0 : num;
+                saveState();
+
+                // Recalculate Page Subtotal live without losing input focus
+                const pageKey = row.page || "Page 1";
+                const pageSafeId = pageKey.replace(/[^a-zA-Z0-9_-]/g, '_');
+                const pageRows = masterRows.filter(r => (r.page || "Page 1") === pageKey);
+                const pageTotal = pageRows.reduce((sum, r) => sum + (parseInt(r.qty, 10) || 0), 0);
+                const pageBadge = document.getElementById(`pageTotalBadge-${pageSafeId}`);
+                if (pageBadge) {
+                    pageBadge.innerText = `${pageTotal.toLocaleString()} Pairs`;
+                }
+
+                // Recalculate Grand Total live
+                const grandTotal = masterRows.reduce((sum, r) => sum + (parseInt(r.qty, 10) || 0), 0);
+                document.getElementById('footGrandTotal').innerText = `${grandTotal.toLocaleString()} Pairs`;
+                document.getElementById('statTotalQty').innerText = `${grandTotal.toLocaleString()} Pairs`;
+            }
+        }
+
+        // --- TABLE RENDERING & FILTERING WITH PAGE-WISE SUBTOTALS ---
+        function renderTable(rows) {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+
+            if (!rows || rows.length === 0) {
+                tbody.innerHTML = `
+                    <tr id="emptyRow">
+                        <td colspan="6" class="text-center py-12 text-slate-500">
+                            <i class="fa-solid fa-folder-open text-3xl mb-2 block text-slate-600"></i>
+                            No rows yet. Upload photos or use Phone Camera Scan Mode.
+                        </td>
+                    </tr>
+                `;
+                document.getElementById('visibleBadge').innerText = '0 rows';
+                document.getElementById('footGrandTotal').innerText = '0 Pairs';
+                document.getElementById('statTotalQty').innerText = '0 Pairs';
+                document.getElementById('statRowsCount').innerText = '0 Rows';
+                return;
+            }
+
+            // Group rows by Page to show separate Page Subtotals
+            const pageGroups = [];
+            const pageMap = new Map();
+
+            rows.forEach(r => {
+                const pageKey = r.page || "Page 1";
+                if (!pageMap.has(pageKey)) {
+                    const g = { page: pageKey, items: [], totalQty: 0 };
+                    pageMap.set(pageKey, g);
+                    pageGroups.push(g);
+                }
+                const g = pageMap.get(pageKey);
+                g.items.push(r);
+                g.totalQty += (parseInt(r.qty, 10) || 0);
+            });
+
+            sortPageGroups(pageGroups);
+
+            let grandTotal = 0;
+
+            pageGroups.forEach((group, gIdx) => {
+                // Page Header Banner
+                const pageHeaderTr = document.createElement('tr');
+                pageHeaderTr.className = "bg-slate-950 text-indigo-300 font-bold border-t-2 border-b border-slate-700/80 text-[11px] uppercase tracking-wider sticky top-[37px] z-10 shadow-sm";
+                pageHeaderTr.innerHTML = `
+                    <td colspan="6" class="py-2 px-4 flex items-center justify-between">
+                        <span class="flex items-center gap-2">
+                            <i class="fa-solid fa-file-lines text-indigo-400"></i>
+                            <span class="text-white">${escapeHtml(group.page)}</span>
+                            <span class="text-slate-400 font-normal">(${group.items.length} line items)</span>
+                        </span>
+                        <span class="text-[10px] text-slate-400 font-normal">Directly edit any cell below</span>
+                    </td>
+                `;
+                tbody.appendChild(pageHeaderTr);
+
+                // Render editable rows for this page
+                group.items.forEach((r, rIdx) => {
+                    const tr = document.createElement('tr');
+                    tr.className = "hover:bg-slate-800/50 transition border-b border-slate-800/80 group";
+
+                    tr.innerHTML = `
+                        <td class="py-1.5 px-4 font-mono text-slate-400 text-xs whitespace-nowrap">
+                            <span class="bg-slate-800 border border-slate-700/80 text-slate-300 px-2 py-0.5 rounded text-[10px] font-semibold">
+                                ${escapeHtml(r.page)}
+                            </span>
+                        </td>
+                        <td class="py-1 px-2">
+                            <input 
+                                type="text" 
+                                value="${escapeHtml(r.article)}" 
+                                onchange="updateCell('${r.id}', 'article', this.value)"
+                                placeholder="Article No."
+                                class="w-full bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-400 rounded-lg px-2.5 py-1.5 text-xs text-white font-bold focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-indigo-500"
+                            />
+                        </td>
+                        <td class="py-1 px-2">
+                            <input 
+                                type="text" 
+                                value="${escapeHtml(r.colour)}" 
+                                onchange="updateCell('${r.id}', 'colour', this.value)"
+                                placeholder="Colour"
+                                class="w-full bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-400 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-indigo-500"
+                            />
+                        </td>
+                        <td class="py-1 px-2">
+                            <input 
+                                type="text" 
+                                value="${escapeHtml(r.size)}" 
+                                onchange="updateCell('${r.id}', 'size', this.value)"
+                                placeholder="Size"
+                                class="w-full bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-400 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-indigo-500"
+                            />
+                        </td>
+                        <td class="py-1 px-2 text-right">
+                            <input 
+                                type="number" 
+                                min="0"
+                                value="${parseInt(r.qty, 10) || 0}" 
+                                oninput="updateCellQty('${r.id}', this.value)"
+                                class="w-24 text-right bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-emerald-400 rounded-lg px-2.5 py-1.5 text-xs font-black text-emerald-400 focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-emerald-500 ml-auto"
+                            />
+                        </td>
+                        <td class="py-1 px-2 text-center">
+                            <button onclick="deleteRow('${r.id}')" class="text-slate-500 hover:text-red-400 p-1.5 rounded-lg hover:bg-red-500/10 transition" title="Delete Row">
+                                <i class="fa-solid fa-trash text-xs"></i>
+                            </button>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+
+                // Distinct Page Subtotal Row for 1-Page Verification against Paper Order Pad
+                const pageSafeId = group.page.replace(/[^a-zA-Z0-9_-]/g, '_');
+                const subtotalTr = document.createElement('tr');
+                subtotalTr.className = "bg-gradient-to-r from-indigo-950/80 via-slate-900 to-indigo-950/80 border-y-2 border-indigo-500/40 text-indigo-200 font-bold shadow-inner";
+                subtotalTr.innerHTML = `
+                    <td colspan="4" class="py-2.5 px-4 text-right text-xs uppercase tracking-wider text-indigo-300">
+                        <i class="fa-solid fa-calculator text-indigo-400 mr-1.5"></i>
+                        <span>${escapeHtml(group.page)} Total / पेज का कुल जोड़:</span>
+                    </td>
+                    <td class="py-2.5 px-4 text-right text-xs font-black text-emerald-400 whitespace-nowrap">
+                        <span id="pageTotalBadge-${pageSafeId}" class="bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 px-3 py-1 rounded-lg text-sm font-black">
+                            ${group.totalQty.toLocaleString()} Pairs
+                        </span>
+                    </td>
+                    <td></td>
+                `;
+                tbody.appendChild(subtotalTr);
+
+                grandTotal += group.totalQty;
+            });
+
+            document.getElementById('visibleBadge').innerText = `${rows.length} rows`;
+            document.getElementById('footGrandTotal').innerText = `${grandTotal.toLocaleString()} Pairs`;
+            document.getElementById('statTotalQty').innerText = `${grandTotal.toLocaleString()} Pairs`;
+            document.getElementById('statRowsCount').innerText = `${rows.length} Rows`;
+        }
+
+        function deleteRow(id) {
+            masterRows = masterRows.filter(r => r.id !== id);
+            saveState();
+            renderTable(masterRows);
+            updateStats();
+        }
+
+        function filterTable() {
+            const query = document.getElementById('searchInput').value.toLowerCase().trim();
+            if (!query) {
+                renderTable(masterRows);
+                return;
+            }
+            const filtered = masterRows.filter(r => 
+                (r.article && r.article.toLowerCase().includes(query)) ||
+                (r.colour && r.colour.toLowerCase().includes(query)) ||
+                (r.size && r.size.toLowerCase().includes(query)) ||
+                (r.page && r.page.toLowerCase().includes(query))
+            );
+            renderTable(filtered);
+        }
+
+        // --- FIND & REPLACE ---
+        function findReplaceAll() {
+            const field = document.getElementById('frField').value;
+            const findVal = document.getElementById('frFind').value;
+            const replaceVal = document.getElementById('frReplace').value;
+            const exactOnly = document.getElementById('frExact').checked;
+
+            if (!findVal) return showToast("Type something to find.");
+            if (masterRows.length === 0) return showToast("No data to search.");
+
+            const fieldsToCheck = field === 'all' ? ['article', 'colour', 'size'] : [field];
+            const findLower = findVal.toLowerCase();
+            let matchCount = 0;
+
+            masterRows.forEach(row => {
+                fieldsToCheck.forEach(f => {
+                    const current = String(row[f] ?? "");
+                    if (exactOnly) {
+                        if (current.trim().toLowerCase() === findLower) {
+                            row[f] = replaceVal;
+                            matchCount++;
+                        }
+                    } else {
+                        if (current.toLowerCase().includes(findLower)) {
+                            const re = new RegExp(findVal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+                            row[f] = current.replace(re, replaceVal);
+                            matchCount++;
+                        }
+                    }
+                });
+            });
+
+            saveState();
+            renderTable(masterRows);
+            showToast(`Replaced in ${matchCount} field(s).`);
+        }
+
+        // --- EXCEL EXPORT (Directly with Dealer Name & Page Subtotals) ---
+        function downloadExcel() {
+            if (masterRows.length === 0) {
+                showToast("No extracted data available to export.");
+                return;
+            }
+
+            const dealerName = document.getElementById('topDealerInput').value.trim() || "DEALER";
+            const aoa = [];
+            aoa.push(["DEALER / PARTY NAME:", dealerName.toUpperCase()]);
+            aoa.push(["EXPORT DATE:", new Date().toLocaleDateString(), "EXPORT TIME:", new Date().toLocaleTimeString()]);
+            aoa.push([]);
+            // Clean 5-column structure: Page, Article, Colour, Size, Qty (No Month, No Station)
+            aoa.push(["PAGE NO.", "ARTICLE NO.", "COLOUR", "SIZE", "QTY"]);
+            
+            // Group by page for Excel page totals
+            const pageGroups = [];
+            const pageMap = new Map();
+
+            masterRows.forEach(r => {
+                const pageKey = r.page || "Page 1";
+                if (!pageMap.has(pageKey)) {
+                    const g = { page: pageKey, items: [], totalQty: 0 };
+                    pageMap.set(pageKey, g);
+                    pageGroups.push(g);
+                }
+                const g = pageMap.get(pageKey);
+                const q = parseInt(r.qty, 10) || 0;
+                g.items.push(r);
+                g.totalQty += q;
+            });
+
+            sortPageGroups(pageGroups);
+
+            let grandTotal = 0;
+
+            pageGroups.forEach(group => {
+                group.items.forEach(r => {
+                    aoa.push([
+                        r.page,
+                        r.article,
+                        r.colour,
+                        r.size,
+                        parseInt(r.qty, 10) || 0
+                    ]);
+                });
+
+                // Distinct Page Subtotal Row in Excel
+                aoa.push([
+                    "",
+                    "",
+                    "",
+                    `${group.page.toUpperCase()} TOTAL`,
+                    group.totalQty
+                ]);
+                aoa.push([]); // blank separator row
+
+                grandTotal += group.totalQty;
+            });
+
+            // Grand Total Row
+            aoa.push([
+                "GRAND TOTAL",
+                "",
+                "",
+                "",
+                grandTotal
+            ]);
+
+            const worksheet = XLSX.utils.aoa_to_sheet(aoa);
+            worksheet['!cols'] = [
+                { wch: 14 }, // PAGE NO.
+                { wch: 22 }, // ARTICLE NO.
+                { wch: 26 }, // COLOUR
+                { wch: 16 }, // SIZE
+                { wch: 14 }  // QTY
+            ];
+
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "Master Orders");
+
+            const safeDealer = dealerName.replace(/[^a-zA-Z0-9_-]/g, '_') || 'Dealer';
+            const filename = `${safeDealer}_Extracted_Orders_${new Date().toISOString().slice(0,10)}.xlsx`;
+
+            XLSX.writeFile(workbook, filename);
+            showToast("Excel spreadsheet downloaded successfully!");
+        }
+    </script>
+</body>
+</html>

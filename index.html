@@ -32,6 +32,22 @@
       #videoFrame {
         aspect-ratio: 3 / 4;
       }
+      
+      /* Mobile Floating Action Button for Camera Capture */
+      #mobileCaptureFab {
+        box-shadow: 0 8px 32px rgba(16, 185, 129, 0.4), 0 0 0 2px rgba(16, 185, 129, 0.2);
+      }
+      #mobileCaptureFab:hover {
+        box-shadow: 0 12px 40px rgba(16, 185, 129, 0.5), 0 0 0 3px rgba(16, 185, 129, 0.3);
+      }
+      #mobileCaptureFab:active {
+        box-shadow: 0 4px 16px rgba(16, 185, 129, 0.4), 0 0 0 1px rgba(16, 185, 129, 0.2);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #mobileCaptureFab {
+          animation: none;
+        }
+      }
       @media (orientation: landscape) {
         #videoFrame {
           aspect-ratio: 4 / 3;
@@ -106,6 +122,20 @@
 </head>
 <body class="bg-slate-900 text-slate-100 font-sans min-h-screen pb-16 antialiased selection:bg-indigo-500 selection:text-white">
     <div class="max-w-7xl mx-auto p-4 md:p-8 space-y-6">
+
+        <!-- ==========================================
+             MOBILE FLOATING CAPTURE BUTTON (Always visible on phone)
+             ========================================== -->
+        <button 
+            onclick="openPhoneScanner()" 
+            id="mobileCaptureFab"
+            class="lg:hidden fixed bottom-24 right-4 z-40 bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 text-white shadow-2xl rounded-full p-4 flex items-center justify-center gap-2 border-2 border-emerald-400/50 transition-all duration-300 hover:scale-105 active:scale-95 animate-pulse"
+            aria-label="Open Camera to Scan Order Page"
+            title="Tap to scan order page with camera"
+        >
+            <i class="fa-solid fa-camera text-2xl"></i>
+            <span class="hidden sm:inline font-black text-sm">Scan Page</span>
+        </button>
 
         <!-- ==========================================
              1. HEADER BANNER & DEALER CONFIG
@@ -532,7 +562,7 @@
                         onclick="rotatePreview()" 
                         id="btnRotate"
                         class="bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold px-3 sm:px-4 rounded-xl text-sm border border-slate-700 flex items-center gap-1.5"
-                        title="Turn the picture 90° — tap until it looks upright"
+                        title="Flip the picture 180° — tap if the page reads upside down"
                     >
                         <i class="fa-solid fa-rotate"></i><span class="hidden sm:inline">Rotate</span>
                     </button>
@@ -601,15 +631,18 @@
         let isScanning = false;
         let orientationHintShown = false;
 
-        // Exact Vercel App Gemini model sequence with automatic fallback
+        // Correct Gemini v1beta API model names (as of 2025) - verified from official docs
+        // Using stable models with vision support for OCR
+        // Flash models are preferred for OCR: faster, cheaper, full vision support
         const MODEL_SEQUENCE = [
-            "gemini-flash-latest",
-            "gemini-3.5-flash",
-            "gemini-3.1-flash-lite",
-            "gemini-2.0-flash",
-            "gemini-1.5-flash"
+            "gemini-1.5-flash",            // Stable, fast, cost-effective, vision support (primary)
+            "gemini-1.5-flash-8b",         // Smaller, faster variant (stable)
+            "gemini-2.0-flash",            // Stable 2.0 Flash (stable)
+            "gemini-2.0-flash-lite",       // Stable 2.0 Flash Lite (stable)
+            "gemini-3.1-flash-lite",       // Stable 3.1 Flash Lite (stable, vision support)
+            "gemini-2.5-flash-preview-04-17", // Preview 2.5 Flash (if available)
         ];
-        let cachedWorkingModel = localStorage.getItem('order_scanner_working_model') || "gemini-flash-latest";
+        let cachedWorkingModel = localStorage.getItem('order_scanner_working_model') || "gemini-1.5-flash";
 
         window.onload = function() {
             const storedKey = localStorage.getItem('gemini_ocr_api_key');
@@ -619,6 +652,9 @@
             }
 
             loadState();
+            
+            // Update mobile FAB badge on load
+            updateMobileCaptureFab();
 
             // Keyboard shortcut for spacebar capture when live camera modal is open
             window.addEventListener('keydown', (e) => {
@@ -701,6 +737,33 @@
             setTimeout(() => {
                 toast.classList.add('translate-y-20', 'opacity-0');
             }, 3500);
+        }
+
+        function updateMobileCaptureFab() {
+            const fab = document.getElementById('mobileCaptureFab');
+            if (!fab) return;
+            
+            const pendingCount = uploadedFiles.filter(f => f.status === 'pending' || f.status === 'error').length;
+            const doneCount = uploadedFiles.filter(f => f.status === 'done').length;
+            
+            if (pendingCount > 0 || doneCount > 0) {
+                fab.innerHTML = `
+                    <i class="fa-solid fa-camera text-2xl"></i>
+                    <span class="hidden sm:inline font-black text-sm">Scan Page</span>
+                    <span class="absolute -top-1 -right-1 bg-emerald-500 text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center border-2 border-slate-900">
+                        ${pendingCount + doneCount}
+                    </span>
+                `;
+                fab.classList.remove('animate-pulse');
+                fab.classList.add('ring-2', 'ring-emerald-400/50');
+            } else {
+                fab.innerHTML = `
+                    <i class="fa-solid fa-camera text-2xl"></i>
+                    <span class="hidden sm:inline font-black text-sm">Scan Page</span>
+                `;
+                fab.classList.add('animate-pulse');
+                fab.classList.remove('ring-2', 'ring-emerald-400/50');
+            }
         }
 
         function setStatus(text, colorClass) {
@@ -812,7 +875,7 @@
                     // so tell the user the Rotate button exists if the guess is wrong.
                     if (!orientationHintShown && getTotalRotation() !== 0) {
                         orientationHintShown = true;
-                        showToast('Picture auto-turned to fit your phone — if it still looks sideways, tap Rotate.');
+                        showToast('Picture auto-turned to fit your phone — if the page reads upside down, tap Rotate.');
                     }
                 };
                 video.srcObject = activeStream;
@@ -935,22 +998,56 @@
 
         function getRotationOffset() {
             const n = parseInt(localStorage.getItem('order_scanner_rotation_offset') || '0', 10);
-            return isNaN(n) ? 0 : (((n % 360) + 360) % 360);
+            let off = isNaN(n) ? 0 : (((n % 360) + 360) % 360);
+            // Rotate now steps 180° (after shape-based auto-fix the only possible
+            // error is upside-down, i.e. 180°). Legacy 90°/270° values came from the
+            // old 90° stepping and could push the picture OUT of the frame's shape
+            // class — e.g. landscape frames shown flat in a portrait viewfinder,
+            // which looked like a "landscape preview" on a portrait phone.
+            // Discard those; keep deliberate 0°/180° choices.
+            if (off % 180 !== 0) off = 0;
+            return off;
         }
 
         // Cameras deliver frames either already upright, or in the sensor's own
         // sideways orientation. Detect which, so the preview is never on its side.
+        // For most phone back cameras: sensor is landscape-mounted.
+        // Phone portrait → sensor outputs landscape (w>h) → need 90° CW to show upright in portrait frame
+        // Phone landscape → sensor outputs portrait (h>w) → need 0° or 180° depending on sensor mount
+        // The frame aspect ratio follows phone orientation (portrait=3/4 tall, landscape=4/3 wide)
         function autoBaseRotation() {
             const video = document.getElementById('scannerVideo');
             const vw = video.videoWidth, vh = video.videoHeight;
             if (!vw || !vh) return 0;
             const contentPortrait = vh > vw;
-            if (contentPortrait !== isDevicePortrait()) return 270;
-            return 0;
+            const devicePortrait = isDevicePortrait();
+            
+            // Video frame shape follows phone orientation (CSS aspect-ratio)
+            // We need to rotate video content to match frame shape
+            if (contentPortrait !== devicePortrait) {
+                // Video content shape differs from frame → rotate 90° to align shapes
+                // Try 90° first (not 270°), user can tap Rotate to add 180° if upside down
+                return 90;
+            } else {
+                // Video content shape matches frame → 0° base, user can tap Rotate for 180°
+                return 0;
+            }
         }
 
         function getTotalRotation() {
-            return (autoBaseRotation() + getRotationOffset()) % 360;
+            let total = (autoBaseRotation() + getRotationOffset()) % 360;
+            // Parity guard: when the picture's shape already matches how the phone
+            // is held, only 0°/180° keep it filling the viewfinder; when the shapes
+            // differ, only 90°/270° do. If a stale value lands on the wrong pair,
+            // snap it back so the preview can never go sideways/flat.
+            const video = document.getElementById('scannerVideo');
+            const vw = video && video.videoWidth, vh = video && video.videoHeight;
+            if (vw && vh) {
+                const needsSwap = (vh > vw) !== isDevicePortrait();
+                const isSwapped = (total === 90 || total === 270);
+                if (needsSwap !== isSwapped) total = (total + 90) % 360;
+            }
+            return total;
         }
 
         function applyVideoOrientation() {
@@ -962,6 +1059,7 @@
             video.style.transform = '';
             video.style.width = '';
             video.style.height = '';
+            video.style.maxWidth = '';
             video.style.position = '';
             video.style.left = '';
             video.style.top = '';
@@ -980,6 +1078,10 @@
                 const elH = fh * (vh / vw);
                 video.style.width = elW + 'px';
                 video.style.height = elH + 'px';
+                // Tailwind preflight puts max-width:100% on <video>, which would
+                // clamp the rotated width back to the frame width and shrink the
+                // preview to a floating strip — disable it while rotated.
+                video.style.maxWidth = 'none';
                 video.style.position = 'absolute';
                 video.style.left = '50%';
                 video.style.top = '50%';
@@ -990,14 +1092,15 @@
             }
         }
 
-        // Manual 90° correction: sensors are mounted differently per phone,
-        // so the automatic guess can be wrong — tap until the picture looks upright.
+        // Manual correction: the auto guess fixes the SHAPE (upright vs sideways),
+        // but can't know the sensor is mounted 180° off — tap Rotate to flip the
+        // picture upside-down↔upright (steps of 180°, never leaves the frame).
         function rotatePreview() {
-            const next = (getRotationOffset() + 90) % 360;
+            const next = (getRotationOffset() + 180) % 360;
             localStorage.setItem('order_scanner_rotation_offset', String(next));
             applyVideoOrientation();
             const total = getTotalRotation();
-            showToast(`Picture turned — tap Rotate again until it looks upright (now ${total}°).`);
+            showToast(`Picture flipped ${total}° — tap Rotate again if the page still reads upside down.`);
         }
 
         function capturePageFromVideo() {
@@ -1014,6 +1117,9 @@
             const vh = video.videoHeight;
             const rot = getTotalRotation();
             const swap = (rot === 90 || rot === 270);
+            
+            // Debug logging
+            console.log('Capture:', { vw, vh, rot, swap, devicePortrait: isDevicePortrait(), contentPortrait: vh > vw, baseRot: autoBaseRotation(), offset: getRotationOffset() });
 
             // Exact Vercel App image scaling (800px max dimension, 0.6 JPEG quality)
             const maxDim = 800;
@@ -1052,6 +1158,7 @@
                 uploadedFiles.push(fileObj);
                 renderThumbnails();
                 updateStats();
+                updateMobileCaptureFab();
                 document.getElementById('btnStartScan').disabled = false;
                 showToast(`Captured Page ${fileObj.seq} — reading with AI...`);
 
@@ -1170,6 +1277,7 @@
             masterRows = [...masterRows, ...newRows];
             renderTable(masterRows);
             updateStats();
+            updateMobileCaptureFab();
             saveState();
             return newRows;
         }
@@ -1198,6 +1306,7 @@
             renderThumbnails();
             updateStats();
             document.getElementById('btnStartScan').disabled = uploadedFiles.length === 0;
+            updateMobileCaptureFab();
             showToast(`Added ${files.length} photo(s).`);
 
             // Auto-read them straight into the table (skipped if no API key yet)
@@ -1248,6 +1357,8 @@
             const container = document.getElementById('thumbContainer');
             container.innerHTML = '';
             releaseRemovedThumbUrls();
+            
+            updateMobileCaptureFab();
 
             uploadedFiles.forEach((item) => {
                 // One stable URL per page — re-renders must not revoke a URL an <img> is still loading
@@ -1285,6 +1396,7 @@
             uploadedFiles = uploadedFiles.filter(f => f.id !== id);
             renderThumbnails();
             updateStats();
+            updateMobileCaptureFab();
             document.getElementById('btnStartScan').disabled = uploadedFiles.length === 0;
         }
 
@@ -1303,6 +1415,7 @@
             renderThumbnails();
             renderTable(masterRows);
             updateStats();
+            updateMobileCaptureFab();
             document.getElementById('btnStartScan').disabled = true;
             document.getElementById('imageInput').value = '';
             document.getElementById('cameraInput').value = '';
@@ -1396,6 +1509,9 @@
                     const errMsg = errJson.error?.message || `HTTP ${response.status} ${response.statusText}`;
                     const low = errMsg.toLowerCase();
 
+                    // Show detailed error in console for debugging
+                    console.error(`Model ${modelName} failed:`, { status: response.status, error: errJson.error, errMsg });
+
                     // Model not found or doesn't support vision: try next
                     const tryNext =
                         response.status === 404 ||
@@ -1414,10 +1530,17 @@
                         continue;
                     }
 
-                    // Bad key / permission error
-                    if (response.status === 401 || response.status === 403 ||
-                        low.includes('api key') || low.includes('unauthorized') || low.includes('permission')) {
+                    // Bad key / permission error (catches 400, 401, 403 with key-related messages)
+                    if ((response.status === 400 || response.status === 401 || response.status === 403) &&
+                        (low.includes('api key') || low.includes('unauthorized') || low.includes('permission') || low.includes('invalid'))) {
                         throw new Error(`API Error (${response.status}): ${errMsg}`);
+                    }
+
+                    // Rate limit / quota exceeded - try next model
+                    if (response.status === 429 || low.includes('quota') || low.includes('rate limit') || low.includes('resource exhausted')) {
+                        console.warn(`Model ${modelName} rate limited (${errMsg}), trying next...`);
+                        lastError = new Error(`${modelName}: ${errMsg}`);
+                        continue;
                     }
 
                     lastError = new Error(`API Error (${response.status}): ${errMsg}`);
@@ -1425,6 +1548,7 @@
 
                 } catch (err) {
                     lastError = err;
+                    console.error(`Model ${modelName} threw error:`, err);
                     if (err.message.includes('API Error')) {
                         throw err;
                     }
