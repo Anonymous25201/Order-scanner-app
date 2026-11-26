@@ -968,27 +968,28 @@ function sendShutterSignal() {
             </div>
 
             <!-- Remote Shutter Info Bar -->
-            <div id="remoteShutterBar" class="shrink-0 px-4 py-2.5 bg-gradient-to-r from-emerald-950/80 via-slate-900 to-indigo-950/80 border-t border-emerald-500/40 hidden">
-                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs">
-                    <div class="flex items-center gap-2.5 text-slate-200">
-                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+            <div id="remoteShutterBar" class="shrink-0 px-4 py-3 bg-gradient-to-r from-emerald-950/90 via-slate-900 to-indigo-950/90 border-t border-emerald-500/40 hidden">
+                <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 text-xs">
+                    <div class="flex flex-wrap items-center gap-2 text-slate-200">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping shrink-0"></span>
                         <span class="font-bold text-emerald-400">Remote Shutter Active!</span>
-                        <span class="text-slate-300">Open on your phone:</span>
+                        <span class="text-slate-300">Open on phone:</span>
                         <a 
-                            href="/remote-shutter.html" 
+                            href="https://indus-shutter.loca.lt/remote-shutter.html" 
                             target="_blank" 
-                            id="remoteShutterUrlLink"
-                            class="bg-slate-800 hover:bg-slate-700 text-teal-300 font-mono font-bold px-2 py-0.5 rounded border border-teal-500/40 underline text-[11px]"
+                            class="bg-emerald-900/60 hover:bg-emerald-800 text-emerald-200 font-mono font-bold px-2 py-0.5 rounded border border-emerald-500/50 underline text-[11px]"
+                            title="Works anywhere (Wi-Fi or Mobile Data)"
                         >
-                            http://192.168.1.35:8080/remote-shutter.html
+                            https://indus-shutter.loca.lt/remote-shutter.html
                         </a>
+                        <span class="text-slate-400 text-[10px]">(Tunnel Password if asked: <b>144.16.223.28</b>)</span>
                     </div>
-                    <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+                    <div class="flex items-center gap-2 w-full lg:w-auto justify-end shrink-0">
                         <button 
-                            onclick="navigator.clipboard.writeText('http://192.168.1.35:8080/remote-shutter.html'); showToast('Copied phone URL to clipboard!')"
-                            class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1 rounded text-[11px] font-medium border border-slate-700 flex items-center gap-1"
+                            onclick="navigator.clipboard.writeText('https://indus-shutter.loca.lt/remote-shutter.html'); showToast('Copied phone tunnel URL to clipboard!')"
+                            class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1 rounded-lg text-[11px] font-semibold border border-slate-700 flex items-center gap-1.5 transition"
                         >
-                            <i class="fa-solid fa-copy"></i> Copy Link
+                            <i class="fa-solid fa-copy text-emerald-400"></i> Copy URL
                         </button>
                         <button 
                             onclick="disableRemoteShutterMode()"
