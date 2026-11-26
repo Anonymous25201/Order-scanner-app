@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Remote Shutter - Order Scanner</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome 6 Icons -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap');
+        * { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        .shutter-btn:active { transform: scale(0.92); }
+        @media (prefers-reduced-motion: reduce) { .shutter-btn { animation: none; } }
+    </style>
+</head>
+<body class="bg-black min-h-screen flex flex-col items-center justify-center p-4">
+    
+    <!-- Connection Status -->
+    <div id="statusBar" class="w-full max-w-md mb-6 flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-slate-900/80 border border-slate-700">
+        <div id="statusDot" class="w-3 h-3 rounded-full bg-slate-500"></div>
+        <span id="statusText" class="text-slate-300 text-sm font-medium">Connecting to PC...</span>
+    </div>
+    
+    <!-- Main Shutter Button -->
+    <div class="relative w-full max-w-xs">
+        <button 
+            id="shutterBtn" 
+            class="shutter-btn w-48 h-48 sm:w-56 sm:h-56 md:w-64 md:h-64 mx-auto bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-700 rounded-full shadow-[0_0_40px_rgba(16,185,129,0.6)] border-4 border-emerald-400/30 flex flex-col items-center justify-center gap-2 text-white transition-all duration-100 active:scale-92 active:shadow-[0_0_60px_rgba(16,185,129,0.8)]"
+            ontouchstart="this.classList.add('shutter-pressed')"
+            ontouchend="this.classList.remove('shutter-pressed')"
+            onmousedown="this.classList.add('shutter-pressed')"
+            onmouseup="this.classList.remove('shutter-pressed')"
+        >
+            <i class="fa-solid fa-camera text-4xl sm:text-5xl md:text-6xl"></i>
+            <span class="text-xs sm:text-sm font-bold uppercase tracking-wider">SHUTTER</span>
+        </button>
+        
+        <!-- Pulse ring animation -->
+        <div id="pulseRing" class="absolute inset-0 rounded-full border-2 border-emerald-400/50 opacity-0 animate-pulse-ring pointer-events-none"></div>
+    </div>
+    
+    <!-- Status/Info -->
+    <div id="infoText" class="w-full max-w-md mt-8 text-center text-slate-400 text-sm hidden">
+        <p class="font-medium text-slate-200 mb-1">Remote Shutter Connected</p>
+        <p>Tap the green button to capture on PC</p>
+    </div>
+    
+    <!-- Debug Info -->
+    <div id="debugInfo" class="w-full max-w-md mt-4 px-4 py-2 bg-slate-900/50 border border-slate-700 rounded-lg text-xs text-slate-400 font-mono text-left hidden">
+        Debug: Initializing...
+    </div>
+    
+    <!-- Instructions -->
+    <div class="w-full max-w-md mt-10 px-4 text-center text-slate-500 text-xs">
+        <p class="mb-2"><i class="fa-solid fa-circle-info mr-1"></i> Open <b>order-scanner</b> on PC, enable <b>Remote Shutter</b></p>
+        <p class="mb-2"><i class="fa-solid fa-mobile-screen-button mr-1"></i> This page works as a wireless shutter button</p>
+        <p><i class="fa-solid fa-camera mr-1"></i> Tap <span class="bg-emerald-500/20 px-2 py-0.5 rounded text-emerald-300">SHUTTER</span> to capture on PC</p>
+    </div>
+    
+    <!-- Vibration toggle -->
+    <div class="w-full max-w-md mt-6 flex items-center justify-center gap-2">
+        <input type="checkbox" id="vibrateToggle" class="accent-emerald-500 w-5 h-5">
+        <label for="vibrateToggle" class="text-slate-300 text-sm">Haptic feedback</label>
+    </div>
+
+    <script>
+        // BroadcastChannel for cross-tab communication (with localStorage fallback)
+        // Uses same session ID format as main app
+        let shutterChannel = null;
+        let useLocalStorage = false;
+        let isConnected = false;
+        let lastPingTime = 0;
+        
+        // Get session ID from main app (stored in localStorage by main app)
+        const USER_SESSION_ID = localStorage.getItem('order_scanner_user_session') || 'default';
+        const STORAGE_KEY = 'order_scanner_shutter_' + USER_SESSION_ID;
+        const CHANNEL_NAME = 'order_scanner_shutter_' + USER_SESSION_ID;
+        
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+        const shutterBtn = document.getElementById('shutterBtn');
+        const pulseRing = document.getElementById('pulseRing');
+        const infoText = document.getElementById('infoText');
+        const vibrateToggle = document.getElementById('vibrateToggle');
+        const debugInfo = document.getElementById('debugInfo');
+        
+        // Try BroadcastChannel first, fallback to localStorage
+        function initChannel() {
+            try {
+                shutterChannel = new BroadcastChannel('order_scanner_shutter_' + USER_SESSION_ID);
+                console.log('BroadcastChannel initialized:', CHANNEL_NAME);
+                setupChannelListeners();
+            } catch (e) {
+                console.warn('BroadcastChannel not available, using localStorage fallback:', e);
+                useLocalStorage = true;
+                setupLocalStorageFallback();
+            }
+        }
+        
+        function setupChannelListeners() {
+            shutterChannel.onmessage = (event) => {
+                console.log('Received message:', event.data);
+                handleMessage(event.data);
+            };
+        }
+        
+        function setupLocalStorageFallback() {
+            // Listen for storage events from other tabs
+            window.addEventListener('storage', (event) => {
+                if (event.key === 'order_scanner_shutter_' + USER_SESSION_ID) {
+                    try {
+                        const data = JSON.parse(event.newValue);
+                        if (data && data.timestamp > lastPingTime) {
+                            handleMessage(data);
+                        }
+                    } catch (e) {}
+                }
+            });
+            
+            // Also poll localStorage as backup
+            setInterval(() => {
+                try {
+                    const data = JSON.parse(localStorage.getItem('order_scanner_shutter_' + USER_SESSION_ID) || '{}');
+                    if (data && data.timestamp > lastPingTime) {
+                        handleMessage(data);
+                    }
+                } catch (e) {}
+            }, 500);
+        }
+        
+        function handleMessage(data) {
+            if (!data) return;
+            console.log('Received:', data.type);
+            
+            if (data.type === 'PONG' || data.type === 'PING_RESPONSE') {
+                updateStatus(true, 'Connected to PC — Ready to capture');
+                infoText.classList.remove('hidden');
+            }
+        }
+        
+        function sendMessage(message) {
+            lastPingTime = message.timestamp || Date.now();
+            
+            // Use localStorage as message bus (primary)
+            const fullMessage = { ...message, sessionId: USER_SESSION_ID };
+            localStorage.setItem('order_scanner_shutter_' + USER_SESSION_ID, JSON.stringify(fullMessage));
+            // Trigger storage event manually for same-tab
+            window.dispatchEvent(new StorageEvent('storage', {
+                key: 'order_scanner_shutter_' + USER_SESSION_ID,
+                newValue: JSON.stringify(fullMessage)
+            }));
+            
+            // Also try BroadcastChannel
+            if (shutterChannel) {
+                try {
+                    shutterChannel.postMessage(fullMessage);
+                } catch (e) {}
+            }
+        }
+        
+        // Check if we can connect to PC tab
+        function checkConnection() {
+            const msg = { type: 'PING', timestamp: Date.now() };
+            sendMessage(msg);
+            
+            // Listen for pong
+            const timeout = setTimeout(() => {
+                if (!isConnected) {
+                    updateStatus(false, 'PC not found — open order-scanner on PC and enable Remote Shutter');
+                }
+            }, 1500);
+            
+            // Set up one-time listener for response
+            const handler = (event) => {
+                const data = event.data || (event.newValue ? JSON.parse(event.newValue) : null);
+                if (data && (data.type === 'PONG' || data.type === 'PING_RESPONSE')) {
+                    clearTimeout(timeout);
+                    if (useLocalStorage) {
+                        window.removeEventListener('storage', handler);
+                    } else {
+                        shutterChannel.removeEventListener('message', handler);
+                    }
+                    updateStatus(true, 'Connected to PC — Ready to capture');
+                    infoText.classList.remove('hidden');
+                }
+            };
+            
+            if (useLocalStorage) {
+                window.addEventListener('storage', handler);
+            } else {
+                shutterChannel.addEventListener('message', handler);
+            }
+        }
+        
+        function updateStatus(connected, message) {
+            isConnected = connected;
+            statusDot.className = `w-3 h-3 rounded-full ${connected ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`;
+            statusText.textContent = message;
+            shutterBtn.disabled = !connected;
+            shutterBtn.style.opacity = connected ? '1' : '0.5';
+            pulseRing.style.animation = connected ? 'pulse-ring 2s ease-out infinite' : 'none';
+            
+            // Debug info
+            if (debugInfo) {
+                debugInfo.textContent = `Mode: ${useLocalStorage ? 'localStorage' : 'BroadcastChannel'} | ${message}`;
+            }
+        }
+        
+        // Shutter button handler
+        shutterBtn.addEventListener('click', () => {
+            if (!isConnected) {
+                updateStatus(false, 'Not connected to PC');
+                return;
+            }
+            
+            // Visual feedback
+            shutterBtn.classList.add('shutter-pressed');
+            pulseRing.style.animation = 'pulse-ring 0.3s ease-out';
+            
+            // Haptic feedback
+            if (vibrateToggle.checked && navigator.vibrate) {
+                navigator.vibrate(50);
+            }
+            
+            // Send capture signal
+            try {
+                sendMessage({ type: 'CAPTURE', timestamp: Date.now() });
+                showFeedback('CAPTURE SENT');
+            } catch (e) {
+                console.error('Capture send failed:', e);
+                showFeedback('FAILED');
+            }
+            
+            setTimeout(() => {
+                shutterBtn.classList.remove('shutter-pressed');
+            }, 150);
+        });
+        
+        function showFeedback(text) {
+            const originalText = shutterBtn.innerHTML;
+            shutterBtn.innerHTML = `<span class="text-xs font-bold">${text}</span>`;
+            setTimeout(() => {
+                shutterBtn.innerHTML = originalText;
+            }, 800);
+        }
+        
+        // Start connection check
+        initChannel();
+        checkConnection();
+        
+        // Retry connection every 5 seconds
+        setInterval(() => {
+            if (!isConnected) checkConnection();
+        }, 5000);
+        
+        // Prevent sleep
+        if ('wakeLock' in navigator) {
+            let wakeLock = null;
+            async function requestWakeLock() {
+                try {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                } catch (e) {}
+            }
+            requestWakeLock();
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') requestWakeLock();
+            });
+        }
+        
+        // Log initialization
+        console.log('Remote shutter page loaded, checking BroadcastChannel support...');
+        console.log('BroadcastChannel supported:', 'BroadcastChannel' in window);
+        console.log('localStorage supported:', 'localStorage' in window);
+    </script>
+    
+    <style>
+        @keyframes pulse-ring {
+            0% { transform: scale(1); opacity: 0.6; }
+            100% { transform: scale(1.3); opacity: 0; }
+        }
+        .animate-pulse-ring { animation: pulse-ring 2s ease-out infinite; }
+        .shutter-pressed { transform: scale(0.88) !important; box-shadow: 0 0 80px rgba(16,185,129,0.9) !important; }
+        @media (prefers-reduced-motion: reduce) {
+            .animate-pulse-ring { animation: none; }
+            .shutter-pressed { animation: none; }
+        }
+    </style>
+</body>
+</html>

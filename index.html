@@ -48,21 +48,101 @@
           animation: none;
         }
       }
+      /* Frame aspect ratio follows the DEVICE orientation (screen.orientation), not viewport */
       @media (orientation: landscape) {
         #videoFrame {
           aspect-ratio: 4 / 3;
         }
       }
-      /* Phone in landscape: preview on the left, controls on the right,
-         so the whole scanner fits on screen without scrolling */
+      @media (orientation: portrait) {
+        #videoFrame {
+          aspect-ratio: 3 / 4;
+        }
+      }
+      /* Scanner modal responsive layout for both orientations */
+      @media (max-width: 1023px) {
+        .scan-body {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          overflow: hidden;
+        }
+        .scan-body > .scan-row {
+          width: 100%;
+        }
+        #videoFrame {
+          width: 100%;
+          height: auto;
+          max-height: 60vh;
+        }
+        .scan-actions {
+          flex-wrap: wrap;
+          justify-content: center;
+        }
+        .scan-actions button {
+          flex: 1 1 auto;
+          min-width: 60px;
+        }
+      }
+      
+      /* Landscape-specific adjustments for phones */
       @media (orientation: landscape) and (max-width: 1023px) {
         .scan-body {
+          flex-direction: row;
+          align-items: stretch;
+        }
+        #videoFrame {
+          flex: 1;
+          max-height: none;
+          max-width: 60vw;
+        }
+        .scan-actions {
+          flex-direction: column;
+          flex: 0 0 auto;
+          width: auto;
+          min-width: 140px;
+          justify-content: center;
+        }
+        .scan-actions button {
+          flex: 0 0 auto;
+          width: 100%;
+        }
+        #mobileCaptureBar {
+          display: flex;
+        }
+      }
+      
+      /* Portrait-specific adjustments for phones */
+      @media (orientation: portrait) and (max-width: 1023px) {
+        .scan-body {
+          flex-direction: column;
+        }
+        #videoFrame {
+          width: 100%;
+          max-height: 55vh;
+        }
+        .scan-actions {
+          flex-direction: row;
+          flex-wrap: wrap;
+          justify-content: center;
+        }
+        .scan-actions button {
+          flex: 1 1 45%;
+          min-width: 70px;
+        }
+        #mobileCaptureBar {
+          display: flex;
+        }
+      }
+      
+      /* Tablet/desktop - keep side-by-side layout */
+      @media (min-width: 1024px) {
+        .scan-body {
           display: grid;
-          grid-template-columns: auto minmax(0, 1fr);
-          grid-template-rows: auto minmax(0, 1fr);
-          gap: 10px 12px;
-          align-content: stretch;
-          overflow: hidden;
+          grid-template-columns: 1fr auto;
+          grid-template-rows: auto 1fr;
+          gap: 12px;
+          align-content: start;
         }
         .scan-body > .scan-row {
           grid-column: 1 / -1;
@@ -76,23 +156,13 @@
         }
         .scan-actions {
           grid-row: 2;
-          flex-wrap: wrap;
-          align-content: flex-start;
-          overflow-y: auto;
+          flex-direction: column;
+          align-items: stretch;
         }
-        .scan-actions #btnSnap {
-          flex: 1 1 100%;
+        .scan-actions button {
+          width: 100%;
         }
-        /* Landscape: the big Capture button lives in the right-hand controls
-           column (thumb-reachable) instead of a bottom bar that would steal
-           height from the preview */
         #mobileCaptureBar {
-          display: none;
-        }
-        #btnSnap {
-          display: flex;
-        }
-        .scan-hint {
           display: none;
         }
       }
@@ -118,6 +188,39 @@
           display: none !important;
         }
       }
+      
+      /* Ensure FAB doesn't overlap with bottom bar */
+      @media (max-width: 1023px) {
+        #mobileCaptureFab {
+          bottom: 100px; /* Above the mobile capture bar */
+        }
+      }
+      
+      /* Improve touch targets on mobile */
+      @media (max-width: 1023px) {
+        button, 
+        .scan-actions button,
+        #mobileCaptureBar button {
+          min-height: 48px;
+          min-width: 48px;
+        }
+        .scan-actions button span {
+          white-space: nowrap;
+        }
+      }
+      
+      /* Safe area for notched phones */
+      @supports (padding: max(0px)) {
+        @media (max-width: 1023px) {
+          #mobileCaptureBar {
+            padding-bottom: max(12px, env(safe-area-inset-bottom));
+          }
+          #mobileCaptureFab {
+            right: max(16px, env(safe-area-inset-right));
+            bottom: max(100px, env(safe-area-inset-bottom) + 80px);
+          }
+        }
+      }
     </style>
 </head>
 <body class="bg-slate-900 text-slate-100 font-sans min-h-screen pb-16 antialiased selection:bg-indigo-500 selection:text-white">
@@ -136,6 +239,222 @@
             <i class="fa-solid fa-camera text-2xl"></i>
             <span class="hidden sm:inline font-black text-sm">Scan Page</span>
         </button>
+
+        <!-- Multi-User Session & Camera Manager -->
+        <script>
+            // ==========================================
+            // MULTI-USER SESSION ISOLATION
+            // ==========================================
+            const USER_SESSION_KEY = 'order_scanner_user_session';
+            const STORAGE_PREFIX = 'order_scanner_';
+            
+            // Generate or get unique user session ID
+            function getUserSessionId() {
+                let sessionId = localStorage.getItem(USER_SESSION_KEY);
+                if (!sessionId) {
+                    sessionId = 'user_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+                    localStorage.setItem(USER_SESSION_KEY, sessionId);
+                }
+                return sessionId;
+            }
+            
+            const USER_SESSION_ID = getUserSessionId();
+            
+            // Namespaced storage keys per user
+            function getStorageKey(key) {
+                return STORAGE_PREFIX + USER_SESSION_ID + '_' + key;
+            }
+            
+            // Override localStorage for user-isolated storage
+            const userStorage = {
+                getItem: (key) => localStorage.getItem(getStorageKey(key)),
+                setItem: (key, value) => localStorage.setItem(getStorageKey(key), value),
+                removeItem: (key) => localStorage.removeItem(getStorageKey(key)),
+                clear: () => {
+                    Object.keys(localStorage).forEach(k => {
+                        if (k.startsWith(STORAGE_PREFIX + USER_SESSION_ID)) {
+                            localStorage.removeItem(k);
+                        }
+                    })
+                }
+            };
+            
+            // ==========================================
+            // CAMERA SOURCE DETECTION (iVCam, DroidCam, Iriun, Camo, etc.)
+            // ==========================================
+            const CAMERA_APPS = {
+                'ivcam': { name: 'iVCam', captureButton: false, usb: true, wifi: true },
+                'e2esoft': { name: 'iVCam', captureButton: false, usb: true, wifi: true },
+                'droidcam': { name: 'DroidCam', captureButton: true, usb: true, wifi: true },
+                'iriun': { name: 'Iriun Webcam', captureButton: true, usb: true, wifi: true },
+                'camo': { name: 'Camo', captureButton: true, usb: true, wifi: true },
+                'epoccam': { name: 'EpocCam', captureButton: true, usb: true, wifi: true },
+                'android': { name: 'Android Webcam', captureButton: false, usb: true, wifi: false },
+                'usb': { name: 'USB Camera', captureButton: false, usb: true, wifi: false }
+            };
+            
+            function detectCameraApp(label) {
+                const lower = label.toLowerCase();
+                for (const [key, info] of Object.entries(CAMERA_APPS)) {
+                    if (lower.includes(key)) return { key, ...info };
+                }
+                return { key: 'unknown', name: label, captureButton: false, usb: false, wifi: false };
+            }
+            
+            // ==========================================
+            // REMOTE SHUTTER (localStorage primary, BroadcastChannel secondary)
+            // ==========================================
+            window.shutterChannel = null;
+            window.useLocalStorageFallback = false;
+            window.isRemoteShutterMode = false;
+            window.isRemoteShutterSupported = false;
+            window.lastShutterTimestamp = 0;
+            
+            // Ensure initShutterChannel is called
+            function initShutterChannel() {
+                try {
+                    window.shutterChannel = new BroadcastChannel('order_scanner_shutter_' + USER_SESSION_ID);
+                    window.isRemoteShutterSupported = true;
+                    window.shutterChannel.onmessage = handleShutterMessage;
+                    console.log('Remote shutter: BroadcastChannel initialized');
+                } catch (e) {
+                    console.warn('BroadcastChannel not available, using localStorage fallback');
+                    window.useLocalStorageFallback = true;
+                }
+                // Always set up localStorage polling as primary
+                setupLocalStoragePolling();
+            }
+            
+            // Call init immediately
+            initShutterChannel();
+            
+            // Expose globally
+            window.initShutterChannel = initShutterChannel;
+            window.setupLocalStoragePolling = setupLocalStoragePolling;
+            window.handleShutterMessage = handleShutterMessage;
+            window.sendShutterResponse = sendShutterResponse;
+            window.enableRemoteShutterMode = enableRemoteShutterMode;
+            window.disableRemoteShutterMode = disableRemoteShutterMode;
+            window.toggleRemoteShutter = toggleRemoteShutter;
+            
+            function handleShutterMessage(payload) {
+                // Handle both event object (from BroadcastChannel) and direct data object (from polling)
+                const data = payload.data || payload;
+                if (!data || !data.sessionId || data.sessionId !== USER_SESSION_ID) return;
+
+                // Dedup: one physical press is delivered by several transports at once
+                // (BroadcastChannel + storage event + 300ms polling). Process each unique
+                // timestamp exactly once so a single tap can't trigger multiple captures.
+                const ts = data.timestamp || 0;
+                if (ts && ts <= (window.lastShutterTimestamp || 0)) return;
+                window.lastShutterTimestamp = Math.max(window.lastShutterTimestamp || 0, ts);
+
+                if (data.type === 'CAPTURE' && window.isRemoteShutterMode) {
+                    console.log('Remote shutter triggered from phone');
+                    capturePageFromVideo();
+                } else if (data.type === 'PING') {
+                    sendShutterResponse('PONG');
+                }
+            }
+            
+            function setupLocalStoragePolling() {
+                // Poll localStorage for shutter messages
+                window.shutterPollingInterval = setInterval(() => {
+                    try {
+                        const key = 'order_scanner_shutter_' + USER_SESSION_ID;
+                        const raw = localStorage.getItem(key);
+                        console.log('Polling check - raw:', raw);
+                        const data = JSON.parse(raw || '{}');
+                        console.log('Polling check:', { key, data, timestamp: data?.timestamp, lastShutterTimestamp: window.lastShutterTimestamp });
+                        if (data && data.timestamp > (window.lastShutterTimestamp || 0)) {
+                            console.log('Polling: New data detected, calling handler');
+                            // handleShutterMessage() now owns the timestamp dedup,
+                            // so we no longer pre-assign lastShutterTimestamp here.
+                            // Create proper event object with data property
+                            handleShutterMessage({ data: data });
+                        }
+                    } catch (e) {
+                        console.error('Polling error:', e);
+                    }
+                }, 300); // Poll every 300ms
+                
+                // Also listen for storage events
+                window.addEventListener('storage', (event) => {
+                    if (event.key === 'order_scanner_shutter_' + USER_SESSION_ID) {
+                        try {
+                            const data = JSON.parse(event.newValue);
+                            console.log('Storage event:', { key: event.key, data });
+                            if (data && data.sessionId === USER_SESSION_ID) {
+                                handleShutterMessage({ data: data });
+                            }
+                        } catch (e) {}
+                    }
+                });
+                console.log('LocalStorage polling started for:', USER_SESSION_ID);
+            }
+            
+            function sendShutterResponse(type) {
+                const msg = { type, sessionId: USER_SESSION_ID, timestamp: Date.now() };
+                // Write to localStorage (primary) - use same key as remote shutter page expects
+                localStorage.setItem('order_scanner_shutter_' + USER_SESSION_ID, JSON.stringify(msg));
+                // Trigger storage event for same-tab
+                window.dispatchEvent(new StorageEvent('storage', {
+                    key: 'order_scanner_shutter_' + USER_SESSION_ID,
+                    newValue: JSON.stringify(msg)
+                }));
+                // Also send via BroadcastChannel if available
+                if (window.shutterChannel) {
+                    try {
+                        window.shutterChannel.postMessage({ type: 'PONG', sessionId: USER_SESSION_ID, timestamp: Date.now() });
+                    } catch (e) {}
+                }
+            }
+            
+            function enableRemoteShutterMode() {
+                isRemoteShutterMode = true;
+                const btn = document.getElementById('btnRemoteShutter');
+                const status = document.getElementById('remoteShutterStatus');
+                const bar = document.getElementById('remoteShutterBar');
+                if (btn) btn.classList.replace('bg-indigo-600', 'bg-emerald-600');
+                if (status) status.classList.replace('bg-slate-500', 'bg-emerald-400');
+                if (bar) bar.classList.remove('hidden');
+                showToast('Remote shutter ENABLED — tap shutter on phone');
+            }
+            
+            function disableRemoteShutterMode() {
+                isRemoteShutterMode = false;
+                const btn = document.getElementById('btnRemoteShutter');
+                const status = document.getElementById('remoteShutterStatus');
+                const bar = document.getElementById('remoteShutterBar');
+                if (btn) btn.classList.replace('bg-emerald-600', 'bg-indigo-600');
+                if (status) status.classList.replace('bg-emerald-400', 'bg-slate-500');
+                if (bar) bar.classList.add('hidden');
+                showToast('Remote shutter disabled');
+            }
+            
+            function toggleRemoteShutter() {
+                if (isRemoteShutterMode) {
+                    disableRemoteShutterMode();
+                } else {
+                    enableRemoteShutterMode();
+                }
+            }
+            
+function sendShutterSignal() {
+                const msg = { type: 'CAPTURE', sessionId: USER_SESSION_ID, timestamp: Date.now() };
+                if (window.shutterChannel) {
+                    window.shutterChannel.postMessage(msg);
+                }
+                localStorage.setItem('order_scanner_shutter_' + USER_SESSION_ID, JSON.stringify(msg));
+            }
+            
+            initShutterChannel();
+            
+            // Expose globally for debugging and access
+            window.enableRemoteShutterMode = enableRemoteShutterMode;
+            window.disableRemoteShutterMode = disableRemoteShutterMode;
+            window.toggleRemoteShutter = toggleRemoteShutter;
+        </script>
 
         <!-- ==========================================
              1. HEADER BANNER & DEALER CONFIG
@@ -292,29 +611,29 @@
         <!-- ==========================================
              3. SLIM STATS STRIP
              ========================================== -->
-        <div class="bg-slate-800 border border-slate-700 rounded-2xl px-5 py-3 flex flex-wrap gap-x-8 gap-y-2 items-center text-xs">
-            <div class="flex items-center gap-2">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl px-4 py-3 flex flex-wrap gap-x-4 gap-y-2 items-center text-xs">
+            <div class="flex items-center gap-1.5">
                 <span class="text-slate-500 uppercase tracking-wide">Dealer / डीलर:</span>
                 <span class="font-bold text-indigo-300" id="kpiDealerName">VENUS ENTERPRISES</span>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-1.5 flex-1 sm:flex-none">
                 <span class="text-slate-500 uppercase tracking-wide">Pages / पेज:</span>
                 <span class="font-bold text-sky-400" id="statFilesCount">0</span>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-1.5 flex-1 sm:flex-none">
                 <span class="text-slate-500 uppercase tracking-wide">Rows / लाइनें:</span>
                 <span class="font-bold text-slate-200" id="statRowsCount">0</span>
             </div>
-            <div class="flex items-center gap-2 ml-auto">
+            <div class="flex items-center gap-1.5 ml-auto">
                 <span class="text-slate-500 uppercase tracking-wide">Grand Total / कुल:</span>
                 <span class="font-black text-emerald-400 text-base" id="statTotalQty">0</span>
             </div>
         </div>
 
-        <!-- ==========================================
+<!-- ==========================================
              4. PHOTO UPLOAD & SCAN TRIGGER
              ========================================== -->
-        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 space-y-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-4 sm:p-6 space-y-4">
 
             <!-- ==========================================
                  PHONE CAMERA SCAN MODE (DIRECT: CAMERA -> AI -> TABLE)
@@ -329,9 +648,9 @@
                 <span class="text-[10px] font-black bg-white/25 border border-white/30 px-2.5 py-1 rounded-full uppercase tracking-wider whitespace-nowrap">Auto-reads every page</span>
             </button>
 
-            <label for="imageInput" class="border-2 border-dashed border-indigo-500/40 hover:border-indigo-400 bg-slate-900/50 hover:bg-slate-900 transition rounded-xl p-6 flex flex-col items-center justify-center cursor-pointer text-center group">
+            <label for="imageInput" class="border-2 border-dashed border-indigo-500/40 hover:border-indigo-400 bg-slate-900/50 hover:bg-slate-900 transition rounded-xl p-4 sm:p-6 flex flex-col items-center justify-center cursor-pointer text-center group">
                 <i class="fa-solid fa-cloud-arrow-up text-3xl text-indigo-400 group-hover:scale-110 transition mb-2"></i>
-                <span class="text-sm font-semibold text-slate-200">Click or Drag &amp; Drop Order Pad Photos Here / फोटो यहाँ डालें</span>
+                <span class="text-sm font-semibold text-slate-200">Click or Drag & Drop Order Pad Photos Here / फोटो यहाँ डालें</span>
                 <span class="text-[11px] text-slate-500 mt-0.5">Select multiple photos at once (JPG, PNG, HEIC) from your gallery</span>
                 <input type="file" id="imageInput" multiple accept="image/*" class="hidden" onchange="handleFilesSelect(event)">
             </label>
@@ -355,9 +674,11 @@
                     class="flex-1 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-3.5 px-4 rounded-xl shadow-lg transition active:scale-95 flex items-center justify-center gap-2 text-sm"
                 >
                     <i class="fa-solid fa-bolt"></i>
-                    <span>Scan Pending Pages / बाकी पेज स्कैन करें (<span id="badgeFileCount">0</span>)</span>
+                    <span class="hidden sm:inline">Scan Pending Pages / बाकी पेज स्कैन करें </span>
+                    <span class="sm:hidden">Scan Pages</span>
+                    <span id="badgeFileCount" class="bg-white/20 px-2 py-0.5 rounded-full text-[10px]">0</span>
                 </button>
-                <span id="badgeStatus" class="self-center text-xs font-bold text-slate-400 whitespace-nowrap px-2">Idle</span>
+                <span id="badgeStatus" class="self-center text-xs font-bold text-slate-400 whitespace-nowrap px-2 hidden sm:inline">Idle</span>
             </div>
             
             <div id="progressText" class="text-[11px] text-center text-slate-400 font-mono min-h-[1.5rem] break-words px-2"></div>
@@ -510,15 +831,31 @@
             </div>
 
             <div class="p-4 space-y-3 flex-1 overflow-y-auto scan-body">
-                <!-- Video source selector -->
+                <!-- Video source selector + Camera App Info + Remote Shutter Toggle -->
                 <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-xs scan-row">
-                    <div class="flex items-center gap-2">
-                        <span class="text-slate-400">Camera Source:</span>
-                        <select id="cameraSourceSelect" onchange="switchCameraSource()" class="bg-slate-900 border border-slate-700 text-white px-2 py-1 rounded-lg">
+                    <div class="flex items-center gap-2 flex-1 min-w-0">
+                        <span class="text-slate-400 whitespace-nowrap">Camera Source:</span>
+                        <select id="cameraSourceSelect" onchange="switchCameraSource()" class="bg-slate-900 border border-slate-700 text-white px-2 py-1 rounded-lg flex-1 min-w-0">
                             <option value="">Detecting phone webcam...</option>
                         </select>
                     </div>
-                    <span class="text-[11px] text-teal-400 font-mono">Tap Capture per page · SPACEBAR on PC</span>
+                    <div id="cameraAppInfo" class="flex items-center gap-2 text-[10px] hidden">
+                        <span id="cameraAppName" class="bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded"></span>
+                        <span id="cameraAppCapture" class="bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded"></span>
+                    </div>
+                    <div class="flex items-center gap-3 flex-wrap">
+                        <span class="text-[11px] text-teal-400 font-mono hidden sm:inline">SPACEBAR / Remote Shutter</span>
+                        <button 
+                            id="btnRemoteShutter"
+                            onclick="toggleRemoteShutter()"
+                            class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-3 py-2 rounded-lg transition flex items-center gap-1.5 text-xs"
+                            title="Enable remote shutter from phone"
+                        >
+                            <i class="fa-solid fa-mobile-screen-button text-lg"></i>
+                            <span class="hidden sm:inline">Remote Shutter</span>
+                            <span id="remoteShutterStatus" class="w-2 h-2 rounded-full bg-slate-500"></span>
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Video Viewfinder Frame with Guide Overlays -->
@@ -540,70 +877,99 @@
                     </div>
                 </div>
 
-                <!-- Action Bar -->
-                <div class="flex gap-2 shrink-0 scan-actions">
+<!-- Action Bar - Responsive for both orientations -->
+                <div class="flex gap-2 shrink-0 scan-actions flex-wrap">
+                    <!-- Main Capture Button - Always visible, full width on mobile -->
                     <button 
                         onclick="capturePageFromVideo()" 
                         id="btnSnap"
-                        class="hidden lg:flex flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-black py-4 sm:py-3.5 rounded-xl shadow-lg transition items-center justify-center gap-2 text-sm sm:text-sm"
+                        class="flex-1 min-w-0 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-black py-4 rounded-xl shadow-lg transition items-center justify-center gap-2 text-sm select-none"
                     >
                         <i class="fa-solid fa-camera text-lg"></i>
-                        <span>Capture &amp; Auto-Read Page / पेज स्कैन करें</span>
+                        <span class="hidden sm:inline">Capture & Auto-Read Page</span>
+                        <span class="sm:hidden">Capture</span>
                     </button>
+                    
+                    <!-- Torch Button -->
                     <button 
                         onclick="toggleTorch()" 
                         id="btnTorch"
-                        class="hidden bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold px-4 rounded-xl text-sm border border-slate-700"
+                        class="bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold px-4 py-4 rounded-xl border border-slate-700 flex items-center justify-center"
                         title="Toggle flashlight for better reading"
                     >
-                        <i class="fa-solid fa-lightbulb"></i>
+                        <i class="fa-solid fa-lightbulb text-lg"></i>
                     </button>
+                    
+                    <!-- Rotate Button -->
                     <button 
                         onclick="rotatePreview()" 
                         id="btnRotate"
-                        class="bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold px-3 sm:px-4 rounded-xl text-sm border border-slate-700 flex items-center gap-1.5"
-                        title="Flip the picture 180° — tap if the page reads upside down"
+                        class="bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold px-4 py-4 rounded-xl border border-slate-700 flex items-center justify-center"
+                        title="Rotate preview 90° — tap to cycle orientations"
                     >
-                        <i class="fa-solid fa-rotate"></i><span class="hidden sm:inline">Rotate</span>
+                        <i class="fa-solid fa-rotate text-lg"></i>
+                        <span class="hidden sm:inline ml-1">Rotate</span>
                     </button>
+                    
+                    <!-- Export Button -->
                     <button 
                         onclick="downloadExcel()" 
-                        class="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-4 rounded-xl text-sm border border-emerald-500/40"
+                        class="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-4 py-4 rounded-xl border border-emerald-500/40 flex items-center justify-center"
                         title="Export Excel now"
                     >
-                        <i class="fa-solid fa-file-excel"></i>
+                        <i class="fa-solid fa-file-excel text-lg"></i>
+                        <span class="hidden sm:inline ml-1">Export</span>
                     </button>
+                    
+                    <!-- Done/Close Button -->
                     <button 
                         onclick="toggleUsbCamModal()" 
-                        class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold px-5 py-4 sm:py-3.5 rounded-xl text-sm"
+                        class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold px-4 py-4 rounded-xl flex items-center justify-center"
                     >
-                        Done
+                        <i class="fa-solid fa-xmark text-lg"></i>
+                        <span class="hidden sm:inline ml-1">Done</span>
                     </button>
                 </div>
 
                 <p class="text-[11px] text-slate-500 text-center shrink-0 pb-1 scan-hint">
-                    Every capture is read by AI instantly and added to the table below. Tap <b class="text-emerald-400">Done</b> to review, then <b class="text-emerald-400">Export Excel (.xlsx)</b>.
+                    Every capture is read by AI instantly. Tap <b class="text-emerald-400">Rotate</b> to cycle orientations (0°→90°→180°→270°).
                 </p>
             </div>
 
-            <!-- Big thumb-friendly Capture button for phones -->
-            <div id="mobileCaptureBar" class="lg:hidden shrink-0 px-4 pb-4 pt-2 bg-slate-900 border-t border-slate-800 flex items-center gap-3">
+            <!-- Mobile Bottom Capture Bar - Always visible in both orientations -->
+            <div id="mobileCaptureBar" class="shrink-0 px-4 py-3 bg-slate-900 border-t border-slate-800 flex items-center gap-3">
                 <button 
                     onclick="capturePageFromVideo()" 
                     id="btnSnapMobile"
                     class="flex-1 bg-emerald-600 active:bg-emerald-500 active:scale-95 text-white font-black py-4 rounded-2xl shadow-lg transition flex items-center justify-center gap-2 text-base select-none"
                 >
                     <i class="fa-solid fa-camera text-lg"></i>
-                    <span>Capture &amp; Auto-Read Page</span>
+                    <span>Capture & Auto-Read Page</span>
                 </button>
                 <button 
                     onclick="toggleTorch()" 
                     id="btnTorchMobile"
-                    class="hidden bg-slate-800 text-amber-300 font-bold w-14 py-4 rounded-2xl border border-slate-700"
+                    class="bg-slate-800 text-amber-300 font-bold w-14 py-4 rounded-2xl border border-slate-700 flex items-center justify-center"
                     title="Toggle flashlight"
                 >
-                    <i class="fa-solid fa-lightbulb"></i>
+                    <i class="fa-solid fa-lightbulb text-lg"></i>
                 </button>
+            </div>
+
+            <!-- Remote Shutter Info Bar -->
+            <div id="remoteShutterBar" class="shrink-0 px-4 py-2 bg-indigo-950/50 border-t border-indigo-500/30 hidden">
+                <div class="flex items-center justify-between gap-3 text-xs">
+                    <div class="flex items-center gap-2 text-indigo-300">
+                        <i class="fa-solid fa-mobile-screen-button text-indigo-400"></i>
+                        <span>Remote Shutter Active — Open this page on phone to use as shutter</span>
+                    </div>
+                    <button 
+                        onclick="disableRemoteShutterMode()"
+                        class="bg-slate-700 hover:bg-slate-600 text-slate-300 font-bold px-3 py-1.5 rounded-lg transition text-[10px]"
+                    >
+                        Disable
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -694,7 +1060,7 @@
                 return;
             }
             userApiKey = keyVal;
-            localStorage.setItem('gemini_ocr_api_key', keyVal);
+            userStorage.setItem('ocr_api_key', keyVal);
             showToast("Gemini API key saved successfully!");
         }
 
@@ -773,13 +1139,17 @@
         }
 
         // --- AUTO-SAVE (rows survive refresh / browser tab kill on phones) ---
-        const STORAGE_ROWS = 'order_scanner_rows_v1';
-        const STORAGE_DEALER = 'order_scanner_dealer_v1';
+        // Using user-isolated storage keys
+        const STORAGE_ROWS = getStorageKey('rows_v1');
+        const STORAGE_DEALER = getStorageKey('dealer_v1');
+        const STORAGE_WORKING_MODEL = getStorageKey('working_model');
+        const STORAGE_API_KEY = getStorageKey('ocr_api_key');
+        const STORAGE_ROTATION = getStorageKey('rotation_offset');
 
         function saveState() {
             try {
-                localStorage.setItem(STORAGE_ROWS, JSON.stringify(masterRows));
-                localStorage.setItem(STORAGE_DEALER, document.getElementById('topDealerInput').value);
+                userStorage.setItem('rows_v1', JSON.stringify(masterRows));
+                userStorage.setItem('dealer_v1', document.getElementById('topDealerInput').value);
             } catch (e) {
                 console.warn("Could not autosave:", e);
             }
@@ -787,13 +1157,13 @@
 
         function loadState() {
             try {
-                const dealer = localStorage.getItem(STORAGE_DEALER);
+                const dealer = userStorage.getItem('dealer_v1');
                 if (dealer) {
                     document.getElementById('topDealerInput').value = dealer;
                     document.getElementById('kpiDealerName').innerText = dealer;
                 }
 
-                const saved = JSON.parse(localStorage.getItem(STORAGE_ROWS) || '[]');
+                const saved = JSON.parse(userStorage.getItem('rows_v1') || '[]');
                 if (Array.isArray(saved) && saved.length > 0) {
                     masterRows = saved;
                     renderTable(masterRows);
@@ -803,6 +1173,34 @@
             } catch (e) {
                 console.warn("Could not restore state:", e);
             }
+        }
+        
+        // Override cached model storage
+        function getCachedWorkingModel() {
+            return userStorage.getItem('working_model') || "gemini-1.5-flash";
+        }
+        
+        function setCachedWorkingModel(model) {
+            userStorage.setItem('working_model', model);
+        }
+        
+        function getStoredApiKey() {
+            return userStorage.getItem('ocr_api_key');
+        }
+        
+        function setStoredApiKey(key) {
+            userStorage.setItem('ocr_api_key', key);
+        }
+        
+        function getRotationOffset() {
+            const n = parseInt(userStorage.getItem('rotation_offset') || '0', 10);
+            let off = isNaN(n) ? 0 : (((n % 360) + 360) % 360);
+            if (off % 90 !== 0) off = 0;
+            return off;
+        }
+        
+        function setRotationOffset(val) {
+            userStorage.setItem('rotation_offset', String(val));
         }
 
         // --- USB / LIVE CAMERA FUNCTIONS (WITH IVCAM AUTO-DETECTION) ---
@@ -913,11 +1311,40 @@
                     select.appendChild(opt);
                 });
 
-                if (isIvCamActive) {
+if (isIvCamActive) {
                     statusOverlay.innerHTML = `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-circle-check"></i> Connected to iVCam Smartphone</span> - Press <b>SPACEBAR</b> to scan`;
                     showToast("Connected to iVCam Smartphone Scanner!");
+                    
+                    // Show camera app info
+                    const appInfo = document.getElementById('cameraAppInfo');
+                    const appName = document.getElementById('cameraAppName');
+                    const appCapture = document.getElementById('cameraAppCapture');
+                    if (appInfo && appName && appCapture) {
+                        appInfo.classList.remove('hidden');
+                        appName.textContent = 'iVCam';
+                        appCapture.textContent = 'No built-in capture';
+                    }
                 } else {
-                    statusOverlay.innerHTML = `Camera ready — tap <b>Capture &amp; Auto-Read</b> for each page`;
+                    // Detect camera app from active track
+                    const currentTrack = activeStream.getVideoTracks()[0];
+                    const detectedApp = detectCameraApp(currentTrack.label);
+                    statusOverlay.innerHTML = `Camera ready — tap <b>Capture & Auto-Read</b> for each page`;
+                    
+                    // Show detected camera app info
+                    const appInfo = document.getElementById('cameraAppInfo');
+                    const appName = document.getElementById('cameraAppName');
+                    const appCapture = document.getElementById('cameraAppCapture');
+                    if (appInfo && appName && appCapture) {
+                        appInfo.classList.remove('hidden');
+                        appName.textContent = detectedApp.name;
+                        if (detectedApp.captureButton) {
+                            appCapture.textContent = 'Has built-in capture button';
+                            appCapture.className = 'bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded';
+                        } else {
+                            appCapture.textContent = 'No built-in capture';
+                            appCapture.className = 'bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded';
+                        }
+                    }
                 }
                 updateQueueBadge();
             } catch (err) {
@@ -987,25 +1414,28 @@
         }
 
         function isDevicePortrait() {
-            // The viewport's shape reflects how the device is actually held.
-            // screen.orientation.angle is ALWAYS 0 on a PC, which mislabelled a
-            // landscape webcam/iVCam frame as "portrait" and rotated it 90°.
+            // Use screen.orientation (physical device) not viewport
+            // This works correctly on mobile; on desktop it returns the window orientation
+            // which is fine because desktop users typically use iVCam/webcam in landscape
+            if (screen.orientation && typeof screen.orientation.type === 'string') {
+                return screen.orientation.type.startsWith('portrait');
+            }
+            // Fallback for older browsers
+            if (typeof window.orientation === 'number') {
+                return window.orientation === 0 || window.orientation === 180;
+            }
+            // Last resort: viewport (works for desktop browser resize)
             const w = window.innerWidth, h = window.innerHeight;
-            if (w && h) return h > w;
-            const a = getDeviceAngle();
-            return a === 0 || a === 180;
+            return h > w;
         }
 
         function getRotationOffset() {
             const n = parseInt(localStorage.getItem('order_scanner_rotation_offset') || '0', 10);
             let off = isNaN(n) ? 0 : (((n % 360) + 360) % 360);
-            // Rotate now steps 180° (after shape-based auto-fix the only possible
-            // error is upside-down, i.e. 180°). Legacy 90°/270° values came from the
-            // old 90° stepping and could push the picture OUT of the frame's shape
-            // class — e.g. landscape frames shown flat in a portrait viewfinder,
-            // which looked like a "landscape preview" on a portrait phone.
-            // Discard those; keep deliberate 0°/180° choices.
-            if (off % 180 !== 0) off = 0;
+            // Allow 90° steps for full orientation control:
+            // 0° = default, 90° = rotate right, 180° = upside down, 270° = rotate left
+            // This lets user match ANY order pad orientation regardless of phone hold
+            if (off % 90 !== 0) off = 0;
             return off;
         }
 
@@ -1036,17 +1466,9 @@
 
         function getTotalRotation() {
             let total = (autoBaseRotation() + getRotationOffset()) % 360;
-            // Parity guard: when the picture's shape already matches how the phone
-            // is held, only 0°/180° keep it filling the viewfinder; when the shapes
-            // differ, only 90°/270° do. If a stale value lands on the wrong pair,
-            // snap it back so the preview can never go sideways/flat.
-            const video = document.getElementById('scannerVideo');
-            const vw = video && video.videoWidth, vh = video && video.videoHeight;
-            if (vw && vh) {
-                const needsSwap = (vh > vw) !== isDevicePortrait();
-                const isSwapped = (total === 90 || total === 270);
-                if (needsSwap !== isSwapped) total = (total + 90) % 360;
-            }
+            // Allow all four 90° steps (0°, 90°, 180°, 270°) for full orientation control
+            // The parity guard was forcing 0/180 or 90/270 pairs, breaking 90° steps
+            // Now we trust the base rotation + user offset
             return total;
         }
 
@@ -1064,6 +1486,8 @@
             video.style.left = '';
             video.style.top = '';
             video.style.objectFit = '';
+            
+            // Ensure NO horizontal flip (scaleX) - native camera doesn't flip back camera
             if (rot === 0) return;
 
             const vw = video.videoWidth || 16;
@@ -1073,34 +1497,35 @@
             if (!fw || !fh) return;
 
             if (rot === 90 || rot === 270) {
-                // Keep the video's true proportions, then turn it to fill the frame
-                const elW = fh;
-                const elH = fh * (vh / vw);
-                video.style.width = elW + 'px';
-                video.style.height = elH + 'px';
-                // Tailwind preflight puts max-width:100% on <video>, which would
-                // clamp the rotated width back to the frame width and shrink the
-                // preview to a floating strip — disable it while rotated.
+                // Rotated 90°/270°: video dimensions swap
+                // Use cover to FILL frame completely (no black borders)
+                video.style.width = '100%';
+                video.style.height = '100%';
                 video.style.maxWidth = 'none';
                 video.style.position = 'absolute';
-                video.style.left = '50%';
-                video.style.top = '50%';
-                video.style.objectFit = 'contain';
-                video.style.transform = `translate(-50%, -50%) rotate(${rot}deg)`;
+                video.style.left = '0';
+                video.style.top = '0';
+                video.style.objectFit = 'cover';  // Fill frame completely, crop if needed
+                // Native camera doesn't mirror back camera preview
+                video.style.transform = `rotate(${rot}deg)`;
             } else {
+                // 180° rotation only
+                video.style.width = '100%';
+                video.style.height = '100%';
+                video.style.objectFit = 'cover';
                 video.style.transform = `rotate(${rot}deg)`;
             }
         }
 
         // Manual correction: the auto guess fixes the SHAPE (upright vs sideways),
-        // but can't know the sensor is mounted 180° off — tap Rotate to flip the
-        // picture upside-down↔upright (steps of 180°, never leaves the frame).
+        // but can't know the sensor is mounted 180° off — tap Rotate to cycle through
+        // 0°, 90°, 180°, 270° to match any order pad orientation regardless of phone hold.
         function rotatePreview() {
-            const next = (getRotationOffset() + 180) % 360;
+            const next = (getRotationOffset() + 90) % 360;
             localStorage.setItem('order_scanner_rotation_offset', String(next));
             applyVideoOrientation();
             const total = getTotalRotation();
-            showToast(`Picture flipped ${total}° — tap Rotate again if the page still reads upside down.`);
+            showToast(`Picture rotated ${total}° — tap Rotate again to cycle (0°→90°→180°→270°).`);
         }
 
         function capturePageFromVideo() {
@@ -1274,12 +1699,46 @@
             globalExpandColours(newRows);
             checkQtyValidity(newRows);
 
+            // Post-process: handle ditto marks for article numbers (e.g., "SLIDER-418" then "-417" → "SLIDER-417")
+            processDittoMarks(newRows);
+
             masterRows = [...masterRows, ...newRows];
             renderTable(masterRows);
             updateStats();
             updateMobileCaptureFab();
             saveState();
             return newRows;
+        }
+
+        // --- DITTO MARKS PROCESSING (Article numbers like "-417" copy prefix from row above) ---
+        function processDittoMarks(rows) {
+            if (!rows || rows.length === 0) return;
+            
+            let lastValidArticle = "";
+            
+            rows.forEach((row, idx) => {
+                const article = (row.article || "").trim();
+                
+                // Check if article starts with dash (ditto pattern like "-417", "--416", etc.)
+                if (article.startsWith("-")) {
+                    // Extract the suffix (everything after leading dashes)
+                    const suffix = article.replace(/^-+/, "");
+                    if (suffix && lastValidArticle) {
+                        // Find the prefix from last valid article (everything before last dash or number)
+                        // Pattern: "SLIDER-418" → prefix "SLIDER-", suffix "417" → "SLIDER-417"
+                        const prefixMatch = lastValidArticle.match(/^(.+?)[-\d]*$/);
+                        const prefix = prefixMatch ? prefixMatch[1] : lastValidArticle;
+                        // Clean up: ensure prefix ends with dash if it had one
+                        const cleanPrefix = prefix.endsWith("-") ? prefix : prefix + "-";
+                        row.article = cleanPrefix + suffix;
+                        row.splitFlagReasons = row.splitFlagReasons || [];
+                        row.splitFlagReasons.push(`Ditto resolved: ${cleanPrefix + suffix} (from ${lastValidArticle})`);
+                    }
+                } else if (article && article !== "-") {
+                    // Valid article - update last valid
+                    lastValidArticle = article;
+                }
+            });
         }
 
         // --- FILE SELECTION & THUMBNAILS ---
