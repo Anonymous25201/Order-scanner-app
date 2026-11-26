@@ -338,12 +338,12 @@
             window.toggleRemoteShutter = toggleRemoteShutter;
             
             function handleShutterMessage(payload) {
-                // Handle both event object (from BroadcastChannel) and direct data object (from polling)
+                // Handle both event object (from BroadcastChannel) and direct data object (from polling/API)
                 const data = payload.data || payload;
-                if (!data || !data.sessionId || data.sessionId !== USER_SESSION_ID) return;
+                if (!data) return;
 
                 // Dedup: one physical press is delivered by several transports at once
-                // (BroadcastChannel + storage event + 300ms polling). Process each unique
+                // (BroadcastChannel + storage event + Server API polling). Process each unique
                 // timestamp exactly once so a single tap can't trigger multiple captures.
                 const ts = data.timestamp || 0;
                 if (ts && ts <= (window.lastShutterTimestamp || 0)) return;
@@ -351,6 +351,7 @@
 
                 if (data.type === 'CAPTURE' && window.isRemoteShutterMode) {
                     console.log('Remote shutter triggered from phone');
+                    showToast('📱 Remote Shutter triggered from Phone!');
                     capturePageFromVideo();
                 } else if (data.type === 'PING') {
                     sendShutterResponse('PONG');
@@ -358,39 +359,49 @@
             }
             
             function setupLocalStoragePolling() {
-                // Poll localStorage for shutter messages
+                // 1. Poll Server HTTP API (works across separate physical devices: phone -> PC over network)
+                window.shutterServerPollingInterval = setInterval(async () => {
+                    if (!window.isRemoteShutterMode) return;
+                    try {
+                        const res = await fetch('/api/shutter', { cache: 'no-store' });
+                        if (res.ok) {
+                            const info = await res.json();
+                            if (info && info.latest_event) {
+                                const ev = info.latest_event;
+                                if (ev.type === 'CAPTURE' && ev.timestamp > (window.lastShutterTimestamp || 0)) {
+                                    handleShutterMessage({ data: ev });
+                                }
+                            }
+                        }
+                    } catch (e) {}
+                }, 250); // Fast 250ms polling for instant response
+
+                // 2. Poll localStorage for same-device tabs fallback
                 window.shutterPollingInterval = setInterval(() => {
                     try {
                         const key = 'order_scanner_shutter_' + USER_SESSION_ID;
                         const raw = localStorage.getItem(key);
-                        console.log('Polling check - raw:', raw);
                         const data = JSON.parse(raw || '{}');
-                        console.log('Polling check:', { key, data, timestamp: data?.timestamp, lastShutterTimestamp: window.lastShutterTimestamp });
                         if (data && data.timestamp > (window.lastShutterTimestamp || 0)) {
-                            console.log('Polling: New data detected, calling handler');
-                            // handleShutterMessage() now owns the timestamp dedup,
-                            // so we no longer pre-assign lastShutterTimestamp here.
-                            // Create proper event object with data property
                             handleShutterMessage({ data: data });
                         }
                     } catch (e) {
                         console.error('Polling error:', e);
                     }
-                }, 300); // Poll every 300ms
+                }, 300);
                 
-                // Also listen for storage events
+                // 3. Storage event fallback
                 window.addEventListener('storage', (event) => {
                     if (event.key === 'order_scanner_shutter_' + USER_SESSION_ID) {
                         try {
                             const data = JSON.parse(event.newValue);
-                            console.log('Storage event:', { key: event.key, data });
-                            if (data && data.sessionId === USER_SESSION_ID) {
+                            if (data) {
                                 handleShutterMessage({ data: data });
                             }
                         } catch (e) {}
                     }
                 });
-                console.log('LocalStorage polling started for:', USER_SESSION_ID);
+                console.log('Remote Shutter polling initialized (Server API + LocalStorage)');
             }
             
             function sendShutterResponse(type) {
@@ -957,18 +968,35 @@ function sendShutterSignal() {
             </div>
 
             <!-- Remote Shutter Info Bar -->
-            <div id="remoteShutterBar" class="shrink-0 px-4 py-2 bg-indigo-950/50 border-t border-indigo-500/30 hidden">
-                <div class="flex items-center justify-between gap-3 text-xs">
-                    <div class="flex items-center gap-2 text-indigo-300">
-                        <i class="fa-solid fa-mobile-screen-button text-indigo-400"></i>
-                        <span>Remote Shutter Active — Open this page on phone to use as shutter</span>
+            <div id="remoteShutterBar" class="shrink-0 px-4 py-2.5 bg-gradient-to-r from-emerald-950/80 via-slate-900 to-indigo-950/80 border-t border-emerald-500/40 hidden">
+                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-2.5 text-slate-200">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+                        <span class="font-bold text-emerald-400">Remote Shutter Active!</span>
+                        <span class="text-slate-300">Open on your phone:</span>
+                        <a 
+                            href="/remote-shutter.html" 
+                            target="_blank" 
+                            id="remoteShutterUrlLink"
+                            class="bg-slate-800 hover:bg-slate-700 text-teal-300 font-mono font-bold px-2 py-0.5 rounded border border-teal-500/40 underline text-[11px]"
+                        >
+                            http://192.168.1.35:8080/remote-shutter.html
+                        </a>
                     </div>
-                    <button 
-                        onclick="disableRemoteShutterMode()"
-                        class="bg-slate-700 hover:bg-slate-600 text-slate-300 font-bold px-3 py-1.5 rounded-lg transition text-[10px]"
-                    >
-                        Disable
-                    </button>
+                    <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+                        <button 
+                            onclick="navigator.clipboard.writeText('http://192.168.1.35:8080/remote-shutter.html'); showToast('Copied phone URL to clipboard!')"
+                            class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1 rounded text-[11px] font-medium border border-slate-700 flex items-center gap-1"
+                        >
+                            <i class="fa-solid fa-copy"></i> Copy Link
+                        </button>
+                        <button 
+                            onclick="disableRemoteShutterMode()"
+                            class="bg-slate-700 hover:bg-slate-600 text-slate-300 font-bold px-3 py-1 rounded-lg transition text-[10px]"
+                        >
+                            Disable
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

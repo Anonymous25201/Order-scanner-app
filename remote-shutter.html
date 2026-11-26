@@ -145,16 +145,31 @@
         function sendMessage(message) {
             lastPingTime = message.timestamp || Date.now();
             
-            // Use localStorage as message bus (primary)
+            // 1. HTTP Server API (works across separate physical devices: phone -> PC over network)
+            try {
+                fetch('/api/shutter', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(message)
+                }).then(res => {
+                    if (res.ok) {
+                        updateStatus(true, 'Connected to PC — Ready to capture');
+                        infoText.classList.remove('hidden');
+                    }
+                }).catch(e => console.warn('HTTP API error:', e));
+            } catch(e) {}
+
+            // 2. Use localStorage as local fallback (for same-device tabs)
             const fullMessage = { ...message, sessionId: USER_SESSION_ID };
-            localStorage.setItem('order_scanner_shutter_' + USER_SESSION_ID, JSON.stringify(fullMessage));
-            // Trigger storage event manually for same-tab
-            window.dispatchEvent(new StorageEvent('storage', {
-                key: 'order_scanner_shutter_' + USER_SESSION_ID,
-                newValue: JSON.stringify(fullMessage)
-            }));
+            try {
+                localStorage.setItem('order_scanner_shutter_' + USER_SESSION_ID, JSON.stringify(fullMessage));
+                window.dispatchEvent(new StorageEvent('storage', {
+                    key: 'order_scanner_shutter_' + USER_SESSION_ID,
+                    newValue: JSON.stringify(fullMessage)
+                }));
+            } catch (e) {}
             
-            // Also try BroadcastChannel
+            // 3. BroadcastChannel fallback
             if (shutterChannel) {
                 try {
                     shutterChannel.postMessage(fullMessage);
@@ -162,8 +177,24 @@
             }
         }
         
-        // Check if we can connect to PC tab
-        function checkConnection() {
+        // Check if we can connect to PC
+        async function checkConnection() {
+            // Priority 1: Check HTTP Server API (cross-device connection over Wi-Fi / LAN / USB)
+            try {
+                const res = await fetch('/api/shutter', { cache: 'no-store' });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && data.connected) {
+                        updateStatus(true, 'Connected to PC — Ready to capture');
+                        infoText.classList.remove('hidden');
+                        return;
+                    }
+                }
+            } catch (e) {
+                console.warn('HTTP check failed, trying local channels...', e);
+            }
+
+            // Priority 2: Fallback to same-device local storage / broadcast channel
             const msg = { type: 'PING', timestamp: Date.now() };
             sendMessage(msg);
             
@@ -174,14 +205,13 @@
                 }
             }, 1500);
             
-            // Set up one-time listener for response
             const handler = (event) => {
                 const data = event.data || (event.newValue ? JSON.parse(event.newValue) : null);
                 if (data && (data.type === 'PONG' || data.type === 'PING_RESPONSE')) {
                     clearTimeout(timeout);
                     if (useLocalStorage) {
                         window.removeEventListener('storage', handler);
-                    } else {
+                    } else if (shutterChannel) {
                         shutterChannel.removeEventListener('message', handler);
                     }
                     updateStatus(true, 'Connected to PC — Ready to capture');
@@ -191,7 +221,7 @@
             
             if (useLocalStorage) {
                 window.addEventListener('storage', handler);
-            } else {
+            } else if (shutterChannel) {
                 shutterChannel.addEventListener('message', handler);
             }
         }
