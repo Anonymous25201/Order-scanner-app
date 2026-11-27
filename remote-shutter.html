@@ -59,6 +59,7 @@
         <p class="mb-2"><i class="fa-solid fa-circle-info mr-1"></i> Open <b>order-scanner</b> on PC, enable <b>Remote Shutter</b></p>
         <p class="mb-2"><i class="fa-solid fa-mobile-screen-button mr-1"></i> This page works as a wireless shutter button</p>
         <p><i class="fa-solid fa-camera mr-1"></i> Tap <span class="bg-emerald-500/20 px-2 py-0.5 rounded text-emerald-300">SHUTTER</span> to capture on PC</p>
+        <p class="mt-3 text-[10px] text-slate-600">Session: <span id="sessionDisplay" class="font-mono text-slate-500"></span></p>
     </div>
     
     <!-- Vibration toggle -->
@@ -68,17 +69,18 @@
     </div>
 
     <script>
-        // BroadcastChannel for cross-tab communication (with localStorage fallback)
-        // Uses same session ID format as main app
+        // ── Session ID: read from URL ?session=XXXX (set by PC's index.html) ──────
+        const urlParams = new URLSearchParams(window.location.search);
+        const SESSION_ID = urlParams.get('session') || 'default';
+
+        // Legacy keys kept only for same-device-tab fallback
+        const STORAGE_KEY   = 'order_scanner_shutter_' + SESSION_ID;
+        const CHANNEL_NAME  = 'order_scanner_shutter_' + SESSION_ID;
+
         let shutterChannel = null;
         let useLocalStorage = false;
         let isConnected = false;
         let lastPingTime = 0;
-        
-        // Get session ID from main app (stored in localStorage by main app)
-        const USER_SESSION_ID = localStorage.getItem('order_scanner_user_session') || 'default';
-        const STORAGE_KEY = 'order_scanner_shutter_' + USER_SESSION_ID;
-        const CHANNEL_NAME = 'order_scanner_shutter_' + USER_SESSION_ID;
         
         const statusDot = document.getElementById('statusDot');
         const statusText = document.getElementById('statusText');
@@ -91,7 +93,7 @@
         // Try BroadcastChannel first, fallback to localStorage
         function initChannel() {
             try {
-                shutterChannel = new BroadcastChannel('order_scanner_shutter_' + USER_SESSION_ID);
+                shutterChannel = new BroadcastChannel('order_scanner_shutter_' + SESSION_ID);
                 console.log('BroadcastChannel initialized:', CHANNEL_NAME);
                 setupChannelListeners();
             } catch (e) {
@@ -111,7 +113,7 @@
         function setupLocalStorageFallback() {
             // Listen for storage events from other tabs
             window.addEventListener('storage', (event) => {
-                if (event.key === 'order_scanner_shutter_' + USER_SESSION_ID) {
+                if (event.key === 'order_scanner_shutter_' + SESSION_ID) {
                     try {
                         const data = JSON.parse(event.newValue);
                         if (data && data.timestamp > lastPingTime) {
@@ -124,7 +126,7 @@
             // Also poll localStorage as backup
             setInterval(() => {
                 try {
-                    const data = JSON.parse(localStorage.getItem('order_scanner_shutter_' + USER_SESSION_ID) || '{}');
+                    const data = JSON.parse(localStorage.getItem('order_scanner_shutter_' + SESSION_ID) || '{}');
                     if (data && data.timestamp > lastPingTime) {
                         handleMessage(data);
                     }
@@ -145,26 +147,26 @@
         function sendMessage(message) {
             lastPingTime = message.timestamp || Date.now();
             
-            // 1. HTTP Server API (works across separate physical devices: phone -> PC over network)
+            // 1. HTTP Server API — session-specific endpoint (phone → PC over network/tunnel)
             try {
-                fetch('/api/shutter', {
+                fetch(`/api/shutter/${SESSION_ID}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(message)
                 }).then(res => {
                     if (res.ok) {
-                        updateStatus(true, 'Connected to PC — Ready to capture');
+                        updateStatus(true, `Connected — Session: ${SESSION_ID}`);
                         infoText.classList.remove('hidden');
                     }
                 }).catch(e => console.warn('HTTP API error:', e));
             } catch(e) {}
 
             // 2. Use localStorage as local fallback (for same-device tabs)
-            const fullMessage = { ...message, sessionId: USER_SESSION_ID };
+            const fullMessage = { ...message, sessionId: SESSION_ID };
             try {
-                localStorage.setItem('order_scanner_shutter_' + USER_SESSION_ID, JSON.stringify(fullMessage));
+                localStorage.setItem('order_scanner_shutter_' + SESSION_ID, JSON.stringify(fullMessage));
                 window.dispatchEvent(new StorageEvent('storage', {
-                    key: 'order_scanner_shutter_' + USER_SESSION_ID,
+                    key: 'order_scanner_shutter_' + SESSION_ID,
                     newValue: JSON.stringify(fullMessage)
                 }));
             } catch (e) {}
@@ -179,13 +181,13 @@
         
         // Check if we can connect to PC
         async function checkConnection() {
-            // Priority 1: Check HTTP Server API (cross-device connection over Wi-Fi / LAN / USB)
+            // Priority 1: Check HTTP Server API (session-specific endpoint)
             try {
-                const res = await fetch('/api/shutter', { cache: 'no-store' });
+                const res = await fetch(`/api/shutter/${SESSION_ID}`, { cache: 'no-store' });
                 if (res.ok) {
                     const data = await res.json();
                     if (data && data.connected) {
-                        updateStatus(true, 'Connected to PC — Ready to capture');
+                        updateStatus(true, `Connected — Session: ${SESSION_ID}`);
                         infoText.classList.remove('hidden');
                         return;
                     }
@@ -281,6 +283,10 @@
         // Start connection check
         initChannel();
         checkConnection();
+
+        // Show session ID on page
+        const sessionDisplayEl = document.getElementById('sessionDisplay');
+        if (sessionDisplayEl) sessionDisplayEl.textContent = SESSION_ID;
         
         // Retry connection every 5 seconds
         setInterval(() => {

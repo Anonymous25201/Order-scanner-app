@@ -222,6 +222,8 @@
         }
       }
     </style>
+    <!-- QR Code library for remote shutter -->
+    <script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
 </head>
 <body class="bg-slate-900 text-slate-100 font-sans min-h-screen pb-16 antialiased selection:bg-indigo-500 selection:text-white">
     <div class="max-w-7xl mx-auto p-4 md:p-8 space-y-6">
@@ -363,7 +365,7 @@
                 window.shutterServerPollingInterval = setInterval(async () => {
                     if (!window.isRemoteShutterMode) return;
                     try {
-                        const res = await fetch('/api/shutter', { cache: 'no-store' });
+                        const res = await fetch(`/api/shutter/${USER_SESSION_ID}`, { cache: 'no-store' });
                         if (res.ok) {
                             const info = await res.json();
                             if (info && info.latest_event) {
@@ -429,6 +431,37 @@
                 if (btn) btn.classList.replace('bg-indigo-600', 'bg-emerald-600');
                 if (status) status.classList.replace('bg-slate-500', 'bg-emerald-400');
                 if (bar) bar.classList.remove('hidden');
+
+                // Build session-specific shutter URL
+                const tunnelBase = 'https://indus-shutter.loca.lt';
+                const shutterUrl = `${tunnelBase}/remote-shutter.html?session=${USER_SESSION_ID}`;
+
+                // Update link & session display
+                const link = document.getElementById('remoteShutterLink');
+                if (link) { link.href = shutterUrl; link.textContent = shutterUrl; }
+                const sessionDisplay = document.getElementById('shutterSessionDisplay');
+                if (sessionDisplay) sessionDisplay.textContent = USER_SESSION_ID;
+
+                // Fetch current tunnel password and display it
+                fetch('https://loca.lt/mytunnelpassword').then(r => r.text()).then(pw => {
+                    const el = document.getElementById('tunnelPasswordDisplay');
+                    if (el) el.innerHTML = `(Tunnel Password if asked: <b>${pw.trim()}</b>)`;
+                }).catch(() => {});
+
+                // Generate QR code
+                const qrEl = document.getElementById('remoteShutterQR');
+                if (qrEl) {
+                    qrEl.innerHTML = '';
+                    if (typeof QRCode !== 'undefined') {
+                        QRCode.toCanvas(document.createElement('canvas'), shutterUrl, { width: 96, margin: 1 }, (err, canvas) => {
+                            if (!err) { qrEl.innerHTML = ''; qrEl.appendChild(canvas); }
+                        });
+                    } else {
+                        // Fallback: QR as img via API
+                        qrEl.innerHTML = `<img src="https://api.qrserver.com/v1/create-qr-code/?size=96x96&data=${encodeURIComponent(shutterUrl)}" width="96" height="96" alt="QR">`;
+                    }
+                }
+
                 showToast('Remote shutter ENABLED — tap shutter on phone');
             }
             
@@ -451,12 +484,22 @@
                 }
             }
             
-function sendShutterSignal() {
+            function sendShutterSignal() {
                 const msg = { type: 'CAPTURE', sessionId: USER_SESSION_ID, timestamp: Date.now() };
                 if (window.shutterChannel) {
                     window.shutterChannel.postMessage(msg);
                 }
                 localStorage.setItem('order_scanner_shutter_' + USER_SESSION_ID, JSON.stringify(msg));
+            }
+
+            function copyShutterUrl() {
+                const tunnelBase = 'https://indus-shutter.loca.lt';
+                const shutterUrl = `${tunnelBase}/remote-shutter.html?session=${USER_SESSION_ID}`;
+                navigator.clipboard.writeText(shutterUrl).then(() => {
+                    showToast('📋 Copied shutter URL to clipboard!');
+                }).catch(() => {
+                    prompt('Copy this URL:', shutterUrl);
+                });
             }
             
             initShutterChannel();
@@ -465,6 +508,7 @@ function sendShutterSignal() {
             window.enableRemoteShutterMode = enableRemoteShutterMode;
             window.disableRemoteShutterMode = disableRemoteShutterMode;
             window.toggleRemoteShutter = toggleRemoteShutter;
+            window.copyShutterUrl = copyShutterUrl;
         </script>
 
         <!-- ==========================================
@@ -973,30 +1017,37 @@ function sendShutterSignal() {
                     <div class="flex flex-wrap items-center gap-2 text-slate-200">
                         <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping shrink-0"></span>
                         <span class="font-bold text-emerald-400">Remote Shutter Active!</span>
+                        <span class="text-slate-300">Session: <span id="shutterSessionDisplay" class="font-mono text-amber-300 font-bold"></span></span>
                         <span class="text-slate-300">Open on phone:</span>
                         <a 
-                            href="https://indus-shutter.loca.lt/remote-shutter.html" 
+                            id="remoteShutterLink"
+                            href="#" 
                             target="_blank" 
                             class="bg-emerald-900/60 hover:bg-emerald-800 text-emerald-200 font-mono font-bold px-2 py-0.5 rounded border border-emerald-500/50 underline text-[11px]"
                             title="Works anywhere (Wi-Fi or Mobile Data)"
                         >
-                            https://indus-shutter.loca.lt/remote-shutter.html
+                            loading...
                         </a>
-                        <span class="text-slate-400 text-[10px]">(Tunnel Password if asked: <b>144.16.223.28</b>)</span>
+                        <span id="tunnelPasswordDisplay" class="text-slate-400 text-[10px]"></span>
                     </div>
-                    <div class="flex items-center gap-2 w-full lg:w-auto justify-end shrink-0">
-                        <button 
-                            onclick="navigator.clipboard.writeText('https://indus-shutter.loca.lt/remote-shutter.html'); showToast('Copied phone tunnel URL to clipboard!')"
-                            class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1 rounded-lg text-[11px] font-semibold border border-slate-700 flex items-center gap-1.5 transition"
-                        >
-                            <i class="fa-solid fa-copy text-emerald-400"></i> Copy URL
-                        </button>
-                        <button 
-                            onclick="disableRemoteShutterMode()"
-                            class="bg-slate-700 hover:bg-slate-600 text-slate-300 font-bold px-3 py-1 rounded-lg transition text-[10px]"
-                        >
-                            Disable
-                        </button>
+                    <div class="flex items-center gap-4 w-full lg:w-auto justify-end shrink-0">
+                        <!-- QR Code -->
+                        <div id="remoteShutterQR" class="bg-white p-1 rounded-lg" title="Scan with phone camera"></div>
+                        <div class="flex flex-col gap-1">
+                            <button 
+                                id="btnCopyShutterUrl"
+                                onclick="copyShutterUrl()"
+                                class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1 rounded-lg text-[11px] font-semibold border border-slate-700 flex items-center gap-1.5 transition"
+                            >
+                                <i class="fa-solid fa-copy text-emerald-400"></i> Copy URL
+                            </button>
+                            <button 
+                                onclick="disableRemoteShutterMode()"
+                                class="bg-slate-700 hover:bg-slate-600 text-slate-300 font-bold px-3 py-1 rounded-lg transition text-[10px]"
+                            >
+                                Disable
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
