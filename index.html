@@ -884,6 +884,9 @@
                         <i class="fa-solid fa-table-list text-emerald-400"></i> Extracted Orders Table
                     </h2>
                     <span id="visibleBadge" class="bg-slate-700 text-slate-300 text-xs px-2.5 py-0.5 rounded-full font-mono">0 rows</span>
+                    <button onclick="addNewRow()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition shadow active:scale-95 ml-1" title="Add a new row manually">
+                        <i class="fa-solid fa-plus"></i> Add Row
+                    </button>
                 </div>
                 <div class="w-full sm:w-64 relative">
                     <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
@@ -1916,6 +1919,9 @@ if (isIvCamActive) {
                 const pageDealer = result.dealerName || topDealer;
                 const pageStation = result.station || "";
 
+                // Pre-resolve ditto marks, exclusions, brand prefixes on items before splitting!
+                resolveRawPageItems(result.items);
+
                 result.items.forEach(item => {
                     const splitRows = splitItem(
                         item,
@@ -1959,9 +1965,32 @@ if (isIvCamActive) {
             return newRows;
         }
 
-        // --- DITTO MARKS & ARTICLE FAMILY PREFIX RESOLUTION ---
-        // Resolves ditto marks (", "", ,, ,-, ^, ✓) and carries over article family names
-        // e.g. "SLIDER-418" followed by '" 420' or '420' → "SLIDER-420", or ',' → full previous article
+        // --- DITTO MARKS, EXCLUSION NOTES & ARTICLE/COLOUR/SIZE RESOLUTION ---
+        // Cleans packing notes like (P.405 nahi), normalizes M/P to Mix, and resolves ditto marks (", ,, -, ---)
+        function cleanColorText(rawColor) {
+            if (!rawColor) return "";
+            let s = String(rawColor).trim();
+            // 1. Remove parenthetical exclusion notes:
+            // e.g. "(P. 405 नही)", "(P.405 nahi)", "(डाक नही)", "(Dk नही)", "(P.407 नही)", "(405 nahi)", "(P.900 नही)"
+            s = s.replace(/\s*\([^)]*(?:nahi|नही|नहीं|nahin|nahee|nh|\d+|डाक)[^)]*\)/gi, '');
+            // 2. Remove non-parenthetical exclusion notes (Hindi-safe):
+            // e.g. "P. 405 नही", "P.900 नही", "P 405 nahi", "डाक नही", "Dk नही", "dark nahi"
+            s = s.replace(/(?:P\.?\s*\d+\s*(?:nahi|नही|नहीं)?|डाक\s*(?:nahi|नही|नहीं)?|(?:dk|dark)\s*(?:nahi|नही|नहीं)|nahi|नही|नहीं)/gi, '');
+            // 3. Normalize "M/P", "Mip", "M.P", "M/p", "M P" to "Mix"
+            s = s.replace(/\b(m[\/\.]?p|mip)\b/gi, 'Mix');
+            // 4. Normalize "Mix 6 colour", "Mix 6 color", etc. to "Mix"
+            s = s.replace(/\bmix\s+\d+\s*colou?rs?\b/gi, 'Mix');
+            return s.trim();
+        }
+
+        function isDittoMark(str) {
+            if (!str) return true;
+            const s = String(str).trim();
+            if (!s) return true;
+            // Quotes, commas, dashes, horizontal lines (---, -------), caret, do, -do-, /
+            return /^["'“”„,\s\-–—_~^|/]+$/i.test(s) || /^(?:do|-do-|same)$/i.test(s);
+        }
+
         function getArticlePrefix(article) {
             if (!article) return null;
             const clean = article.trim();
@@ -1970,11 +1999,79 @@ if (isIvCamActive) {
             return m ? m[1] : null;
         }
 
+        // Resolves raw items before splitting: resolves brand prefixes, ditto marks in article, colour and size
+        function resolveRawPageItems(items) {
+            if (!items || items.length === 0) return;
+            
+            let lastPrefix = null;
+            let lastValidArticle = "";
+            let lastValidColour = "Mix";
+            let lastValidSize = "7x10";
+            
+            items.forEach((item) => {
+                // --- 1. ARTICLE RESOLUTION ---
+                let art = (item.article || "").trim();
+                if (!art || /^["'“”„,\s\-_do|/]+$/i.test(art)) {
+                    if (lastValidArticle) item.article = lastValidArticle;
+                } else {
+                    if (/^sl[\s\-]/i.test(art)) {
+                        art = art.replace(/^sl[\s\-]*/i, 'Slider - ');
+                    } else if (/^evg[\s\-]/i.test(art)) {
+                        art = art.replace(/^evg[\s\-]*/i, 'Evg - ');
+                    }
+
+                    const hasDittoMark = /^["'“”„,\s\-–—^/]+/.test(art) || /["'“”„^]+$/.test(art);
+                    const cleanSuffix = art.replace(/^["'“”„,\s\-–—^/]+|["'“”„^]+$/g, '').trim();
+                    const curPrefix = getArticlePrefix(art);
+
+                    if (curPrefix) {
+                        lastPrefix = curPrefix;
+                        lastValidArticle = art;
+                        item.article = art;
+                    } else if (hasDittoMark && cleanSuffix && lastPrefix) {
+                        const resolved = lastPrefix + cleanSuffix;
+                        item.article = resolved;
+                        lastValidArticle = resolved;
+                    } else if (/^\d+[a-zA-Z0-9\-_/]*$/.test(art) && lastPrefix) {
+                        const resolved = lastPrefix + art;
+                        item.article = resolved;
+                        lastValidArticle = resolved;
+                    } else {
+                        if (!/^\d/.test(art) && art.length > 2) {
+                            lastPrefix = art + " - ";
+                        }
+                        lastValidArticle = art;
+                        item.article = art;
+                    }
+                }
+                
+                // --- 2. COLOUR RESOLUTION ---
+                let cleanedCol = cleanColorText(item.colour);
+                if (isDittoMark(cleanedCol)) {
+                    item.colour = lastValidColour || "Mix";
+                } else {
+                    item.colour = cleanedCol;
+                    lastValidColour = cleanedCol;
+                }
+                
+                // --- 3. SIZE RESOLUTION ---
+                let sz = (item.size || "").trim();
+                if (isDittoMark(sz)) {
+                    if (lastValidSize) item.size = lastValidSize;
+                } else {
+                    item.size = sz;
+                    lastValidSize = sz;
+                }
+            });
+        }
+
         function processDittoMarks(rows) {
             if (!rows || rows.length === 0) return;
             
             let lastPrefix = null;
             let lastValidArticle = "";
+            let lastValidColour = "Mix";
+            let lastValidSize = "7x10";
             
             rows.forEach((row) => {
                 let art = (row.article || "").trim();
@@ -1986,47 +2083,64 @@ if (isIvCamActive) {
                         row.splitFlagReasons = row.splitFlagReasons || [];
                         row.splitFlagReasons.push(`Ditto full article copied: ${lastValidArticle}`);
                     }
-                    return;
-                }
-
-                // 2. Expand common Indian footwear abbreviations at start of article
-                if (/^sl[\s\-]/i.test(art)) {
-                    art = art.replace(/^sl[\s\-]*/i, 'Slider - ');
-                } else if (/^evg[\s\-]/i.test(art)) {
-                    art = art.replace(/^evg[\s\-]*/i, 'Evg - ');
-                }
-
-                // 3. Detect ditto marks with trailing numbers/suffix (e.g. '" 420', ', 417', '^ 443', '-04', '"27"')
-                const hasDittoMark = /^["'“”„,\s\-–—^/]+/.test(art) || /["'“”„^]+$/.test(art);
-                const cleanSuffix = art.replace(/^["'“”„,\s\-–—^/]+|["'“”„^]+$/g, '').trim();
-
-                const curPrefix = getArticlePrefix(art);
-                if (curPrefix) {
-                    // Row has its own brand prefix (e.g. "Spider - 418" or "USA - 02")
-                    lastPrefix = curPrefix;
-                    lastValidArticle = art;
-                    row.article = art;
-                } else if (hasDittoMark && cleanSuffix && lastPrefix) {
-                    // Explicit ditto mark with suffix (e.g. ', 417' under 'Spider - 418' -> 'Spider - 417')
-                    const resolved = lastPrefix + cleanSuffix;
-                    row.article = resolved;
-                    lastValidArticle = resolved;
-                    row.splitFlagReasons = row.splitFlagReasons || [];
-                    row.splitFlagReasons.push(`Ditto prefix resolved: ${resolved}`);
-                } else if (/^\d+[a-zA-Z0-9\-_/]*$/.test(art) && lastPrefix) {
-                    // Row is a number directly under a brand family (e.g. '405', '441', '402' under 'Spider - 418')
-                    const resolved = lastPrefix + art;
-                    row.article = resolved;
-                    lastValidArticle = resolved;
-                    row.splitFlagReasons = row.splitFlagReasons || [];
-                    row.splitFlagReasons.push(`Family prefix inherited: ${resolved}`);
                 } else {
-                    // Standalone brand word or other format
-                    if (!/^\d/.test(art) && art.length > 2) {
-                        lastPrefix = art + " - ";
+                    // 2. Expand common Indian footwear abbreviations at start of article
+                    if (/^sl[\s\-]/i.test(art)) {
+                        art = art.replace(/^sl[\s\-]*/i, 'Slider - ');
+                    } else if (/^evg[\s\-]/i.test(art)) {
+                        art = art.replace(/^evg[\s\-]*/i, 'Evg - ');
                     }
-                    lastValidArticle = art;
-                    row.article = art;
+
+                    // 3. Detect ditto marks with trailing numbers/suffix (e.g. '" 420', ', 417', '^ 443', '-04', '"27"')
+                    const hasDittoMark = /^["'“”„,\s\-–—^/]+/.test(art) || /["'“”„^]+$/.test(art);
+                    const cleanSuffix = art.replace(/^["'“”„,\s\-–—^/]+|["'“”„^]+$/g, '').trim();
+
+                    const curPrefix = getArticlePrefix(art);
+                    if (curPrefix) {
+                        // Row has its own brand prefix (e.g. "Spider - 418" or "USA - 02")
+                        lastPrefix = curPrefix;
+                        lastValidArticle = art;
+                        row.article = art;
+                    } else if (hasDittoMark && cleanSuffix && lastPrefix) {
+                        // Explicit ditto mark with suffix (e.g. ', 417' under 'Spider - 418' -> 'Spider - 417')
+                        const resolved = lastPrefix + cleanSuffix;
+                        row.article = resolved;
+                        lastValidArticle = resolved;
+                        row.splitFlagReasons = row.splitFlagReasons || [];
+                        row.splitFlagReasons.push(`Ditto prefix resolved: ${resolved}`);
+                    } else if (/^\d+[a-zA-Z0-9\-_/]*$/.test(art) && lastPrefix) {
+                        // Row is a number directly under a brand family (e.g. '405', '441', '402' under 'Spider - 418')
+                        const resolved = lastPrefix + art;
+                        row.article = resolved;
+                        lastValidArticle = resolved;
+                        row.splitFlagReasons = row.splitFlagReasons || [];
+                        row.splitFlagReasons.push(`Family prefix inherited: ${resolved}`);
+                    } else {
+                        // Standalone brand word or other format
+                        if (!/^\d/.test(art) && art.length > 2) {
+                            lastPrefix = art + " - ";
+                        }
+                        lastValidArticle = art;
+                        row.article = art;
+                    }
+                }
+
+                // 4. Resolve Colour ditto and clean exclusion notes on row
+                let cleanedCol = cleanColorText(row.colour);
+                if (isDittoMark(cleanedCol)) {
+                    row.colour = lastValidColour || "Mix";
+                } else {
+                    row.colour = cleanedCol;
+                    lastValidColour = cleanedCol;
+                }
+
+                // 5. Resolve Size ditto
+                let sz = (row.size || "").trim();
+                if (isDittoMark(sz)) {
+                    if (lastValidSize) row.size = lastValidSize;
+                } else {
+                    row.size = sz;
+                    lastValidSize = sz;
                 }
             });
         }
@@ -2142,11 +2256,112 @@ if (isIvCamActive) {
         }
 
         function removeFile(id) {
+            const fileItem = uploadedFiles.find(f => f.id === id);
+            if (fileItem) {
+                const pageLabel = `Page ${fileItem.seq}`;
+                // Remove all rows from masterRows for this page
+                masterRows = masterRows.filter(r => r.page !== pageLabel);
+                if (thumbUrlById[id]) {
+                    URL.revokeObjectURL(thumbUrlById[id]);
+                    delete thumbUrlById[id];
+                }
+                showToast(`Removed ${pageLabel} and its table rows.`);
+            }
             uploadedFiles = uploadedFiles.filter(f => f.id !== id);
             renderThumbnails();
+            renderTable(masterRows);
             updateStats();
+            saveState();
             updateMobileCaptureFab();
             document.getElementById('btnStartScan').disabled = uploadedFiles.length === 0;
+        }
+
+        function deletePage(pageLabel) {
+            if (!pageLabel) return;
+            if (!confirm(`Are you sure you want to delete ${pageLabel} and all its scanned rows?`)) {
+                return;
+            }
+            const beforeCount = masterRows.length;
+            masterRows = masterRows.filter(r => r.page !== pageLabel);
+            const removedRows = beforeCount - masterRows.length;
+
+            // Also remove corresponding file from uploadedFiles if present
+            const match = pageLabel.match(/\d+/);
+            if (match) {
+                const seq = parseInt(match[0], 10);
+                const fileObj = uploadedFiles.find(f => f.seq === seq);
+                if (fileObj && thumbUrlById[fileObj.id]) {
+                    URL.revokeObjectURL(thumbUrlById[fileObj.id]);
+                    delete thumbUrlById[fileObj.id];
+                }
+                uploadedFiles = uploadedFiles.filter(f => f.seq !== seq);
+            }
+
+            renderThumbnails();
+            renderTable(masterRows);
+            updateStats();
+            saveState();
+            updateMobileCaptureFab();
+            showToast(`✓ ${pageLabel} deleted (${removedRows} rows removed).`);
+        }
+
+        function addNewRow(targetPage) {
+            let page = targetPage;
+            if (!page) {
+                if (masterRows.length > 0) {
+                    page = masterRows[masterRows.length - 1].page || "Page 1";
+                } else if (uploadedFiles.length > 0) {
+                    page = `Page ${uploadedFiles[uploadedFiles.length - 1].seq}`;
+                } else {
+                    page = "Page 1";
+                }
+            }
+
+            const newId = crypto.randomUUID();
+            const newRow = {
+                id: newId,
+                groupId: crypto.randomUUID(),
+                page: page,
+                dealer: document.getElementById('topDealerInput').value.trim() || "",
+                station: "",
+                article: "",
+                colour: "",
+                size: "",
+                qty: 0,
+                month: "",
+                splitFlagReasons: [],
+                masterFlagReasons: []
+            };
+
+            if (targetPage) {
+                let insertIdx = -1;
+                for (let i = masterRows.length - 1; i >= 0; i--) {
+                    if (masterRows[i].page === targetPage) {
+                        insertIdx = i;
+                        break;
+                    }
+                }
+                if (insertIdx !== -1) {
+                    masterRows.splice(insertIdx + 1, 0, newRow);
+                } else {
+                    masterRows.push(newRow);
+                }
+            } else {
+                masterRows.push(newRow);
+            }
+
+            saveState();
+            renderTable(masterRows);
+            updateStats();
+            showToast(`Added new blank row to ${page}.`);
+
+            setTimeout(() => {
+                const el = document.getElementById(`artInput-${newId}`);
+                if (el) {
+                    el.focus();
+                    el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }
+            }, 60);
         }
 
         function clearAll() {
@@ -2340,9 +2555,11 @@ if (isIvCamActive) {
 
         function colourTokensStrict(valRaw) {
             if (!valRaw) return [];
-            return String(valRaw).split(/[\s+,\/]+/)
+            // Split by plus (+), comma (,), semicolon (;), or ampersand (&)
+            // DO NOT split by slash (/), because slash indicates a dual-color combination like BR/TN
+            return String(valRaw).split(/[\s+,;&]+/)
                 .map(c => c.replace(/^-+|-+$/g, "").trim())
-                .filter(Boolean);
+                .filter(c => c && c !== "/" && c !== "-" && !/^\d+$/.test(c));
         }
 
         function resolveColourTokens(valRaw, expectedCount) {
@@ -2355,7 +2572,15 @@ if (isIvCamActive) {
 
         function sizeTokens(val) {
             if (!val) return [];
-            return String(val).split(/[\s,]+/).map(s => s.trim()).filter(Boolean);
+            const str = String(val).trim();
+            if (/[,;]/.test(str)) {
+                return str.split(/[,;]+/).map(s => s.trim()).filter(Boolean);
+            }
+            const sizeMatches = str.match(/\b\d+\s*[xX*]\s*\d+\b/g);
+            if (sizeMatches && sizeMatches.length > 1) {
+                return sizeMatches.map(s => s.replace(/\s+/g, ''));
+            }
+            return [str];
         }
 
         function qtyAddends(val) {
@@ -2370,7 +2595,6 @@ if (isIvCamActive) {
 
         function splitItem(item, pageLabel, dealer, station, mode, monthLabels, detectedMonthLabels) {
             const sizes = sizeTokens(item.size);
-            const qtys = qtyAddends(item.qty);
             const out = [];
             const groupId = crypto.randomUUID();
 
@@ -2387,6 +2611,41 @@ if (isIvCamActive) {
                 splitFlagReasons: note ? [note] : [],
                 masterFlagReasons: []
             });
+
+            // MULTI-SIZE SPLIT LOGIC:
+            // e.g. sizes: ["6x8", "9x1"], qty: "2+2 , 2+2+2"
+            // If color is Mix -> 6x8 = 4 (2+2), 9x1 = 6 (2+2+2)
+            // If color has individual names (e.g. "BK+FIG") -> split by colors
+            if (sizes.length > 1) {
+                const rawQtyStr = String(item.qty || "");
+                // Check if qty has distinct groups separated by comma or semicolon
+                const qtyGroups = rawQtyStr.split(/[,;]+/).map(s => s.trim()).filter(Boolean);
+                if (qtyGroups.length === sizes.length) {
+                    const isMixColor = /^\s*mix\b/i.test(item.colour) || item.colour === 'ASSORTED';
+                    sizes.forEach((sz, sIdx) => {
+                        const gStr = qtyGroups[sIdx];
+                        const gAddends = qtyAddends(gStr);
+                        const gSum = gAddends.reduce((s, a) => s + (parseInt(a, 10) || 0), 0) || (parseInt(gStr, 10) || 0);
+
+                        if (isMixColor) {
+                            push("Mix", sz, gSum);
+                        } else {
+                            const subColours = resolveColourTokens(item.colour, gAddends.length);
+                            if (subColours.length > 1 && subColours.length === gAddends.length) {
+                                subColours.forEach((col, cIdx) => push(col, sz, gAddends[cIdx]));
+                            } else if (subColours.length === 1) {
+                                push(subColours[0], sz, gSum);
+                            } else {
+                                push(item.colour, sz, gSum);
+                            }
+                        }
+                    });
+                    return out;
+                }
+            }
+
+            // Normal / Single-size logic:
+            const qtys = qtyAddends(item.qty);
 
             const effectiveMode = mode === 'auto'
                 ? (detectedMonthLabels && detectedMonthLabels.length > 0 ? 'month' : 'colour')
@@ -2427,7 +2686,8 @@ if (isIvCamActive) {
         const COLOR_ABBREV = {
             "BK": "BLACK", "DK": "BLACK", "BLK": "BLACK",
             "BR": "BROWN", "BRN": "BROWN", "DRN": "BROWN", "BRW": "BROWN",
-            "TAN": "TAN", "BG": "BEIGE", "DG": "BEIGE", "BEG": "BEIGE",
+            "TAN": "TAN", "TN": "TAN", "BG": "BEIGE", "DG": "BEIGE", "BEG": "BEIGE",
+            "FIG": "FIG", "FN": "FAWN", "FAWN": "FAWN", "CHOC": "CHOCOLATE",
             "WT": "WHITE", "WHT": "WHITE", "WHI": "WHITE",
             "RD": "RED", "RED": "RED",
             "GRY": "GREY", "GREY": "GREY", "GRE": "GREY", "GRAY": "GREY",
@@ -2445,7 +2705,8 @@ if (isIvCamActive) {
             "GLD": "GOLD", "R.GOLD": "ROSE GOLD", "MST": "MUSTARD",
             "SLV": "SILVER", "BRZ": "BRONZE", "CPR": "COPPER",
             "CRM": "CREAM", "KHK": "KHAKI", "IND": "INDIGO", "MHD": "MEHANDI",
-            "ONION": "ONION", "MIX": "MIX", "ASSORTED": "MIX"
+            "ONION": "ONION", "MIX": "MIX", "ASSORTED": "MIX",
+            "M/P": "MIX", "MIP": "MIX", "M.P": "MIX", "M P": "MIX"
         };
 
         function expandOneColourWord(token) {
@@ -2521,13 +2782,25 @@ CRITICAL INSTRUCTIONS:
        - Row 16: ', 04'  --> "USA - 04"
      * PURE DITTO MARKS: If an Article row has only a quote '"' or comma ',' with no number, copy the full article name from the row directly above it!
      * ABBREVIATIONS: Expand "Sl" or "Sl-" to "Slider -" (e.g. "Sl - 436" -> "Slider - 436"). "Evg" means "Evg - ".
-   - "colour": list of colors exactly as written. Dealers often write Hindi or mixed English/Hindi notes in parentheses like "(डाक नही)" (Dark nahi), "(Dk नही)", "(P. 405 नही)". Keep these notes in the "colour" column!
-   - "size": size string (e.g. "7x10", "11x12", "2x5", "4x5"). If a ditto mark is written in the size column, copy the size from above!
-   - "qty": the FULL quantity as written (e.g. "10", "12 ct", "1+1", "1+1+1+1", "6"). Preserve "+" formulas!
+   - "colour":
+     * EXCLUSION NOTES REMOVAL: Do NOT include packing exclusion notes like "(P. 405 नही)", "(P.405 nahi)", "(डाक नही)", "(Dk नही)", "(P.407 नही)", "P.900 नही" in the colour! Omit them completely.
+     * NO "M/P": There is no colour named "M/P", "Mip", or "M.P" — it is always "Mix".
+     * DITTO IN COLOUR: If a row has ditto marks (", ,, -, ---, -------) or only an exclusion note in the colour column, copy the colour from the row directly above it (usually "Mix")!
+     * DUAL COLOURS: Dual tone colors like "BR/TN" (Brown/Tan) or "DK/GRY" represent a single 2-color shoe — keep them combined as "BR/TN".
+   - "size": size string (e.g. "7x10", "11x12", "2x5", "4x5", "6x8, 9x1"). If a ditto mark (", ,, -, ---, -------) is written in the size column, copy the size from above!
+   - "qty": the FULL quantity as written (e.g. "10", "12 ct", "1+1", "2+2 , 2+2+2", "6"). Preserve "+" formulas!
 
-8. CANCELLED / STRUCK-THROUGH ROWS: If a horizontal pen line is drawn through an entire row (e.g. "Speed 13" or "Speed - 05" crossed out), that row is CANCELLED! DO NOT include cancelled rows in "items"!
+8. 2-STORY FRACTION COMPACT ORDERS (e.g. "K-IN-255-" over "2x5", and "BR/TN" over "3"):
+   When items are written in numerator / denominator fraction format with horizontal divider lines:
+   - Numerator (top left) = Article number (e.g. "K-IN-255" or "K-IG-255")
+   - Denominator (bottom left) = Size (e.g. "2x5")
+   - Numerator (top right) = Colour (e.g. "BR/TN")
+   - Denominator (bottom right) = Quantity (e.g. "3")
+   Output this as a normal clean item row: { "article": "K-IN-255", "colour": "BR/TN", "size": "2x5", "qty": "3" }.
 
-9. VERIFY WITH BOTTOM TOTAL: Before completing, sum all the quantities in "items" and check against the "TOTAL" box at the bottom. If they do not match, re-read each row to ensure no row was skipped and every digit is correct!`;
+9. CANCELLED / STRUCK-THROUGH ROWS: If a horizontal pen line is drawn through an entire row (e.g. "Speed 13" or "Speed - 05" crossed out), that row is CANCELLED! DO NOT include cancelled rows in "items"!
+
+10. VERIFY WITH BOTTOM TOTAL: Before completing, sum all the quantities in "items" and check against the handwritten number in the printed "TOTAL" box at the bottom right. If they do not match, re-read each row carefully to ensure no row was skipped and every digit is correct!`;
 
             const payload = {
                 contents: [{
@@ -2690,7 +2963,14 @@ CRITICAL INSTRUCTIONS:
                             <span class="text-white">${escapeHtml(group.page)}</span>
                             <span class="text-slate-400 font-normal">(${group.items.length} line items)</span>
                         </span>
-                        <span class="text-[10px] text-slate-400 font-normal">Directly edit any cell below</span>
+                        <div class="flex items-center gap-2">
+                            <button onclick="addNewRow('${escapeHtml(group.page)}')" class="text-xs text-emerald-400 hover:text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-800/80 rounded-lg px-2.5 py-1 flex items-center gap-1.5 transition active:scale-95" title="Add row to ${escapeHtml(group.page)}">
+                                <i class="fa-solid fa-plus text-emerald-400"></i> Add Row
+                            </button>
+                            <button onclick="deletePage('${escapeHtml(group.page)}')" class="text-xs text-red-400 hover:text-red-300 bg-red-950/60 hover:bg-red-900/60 border border-red-800/80 rounded-lg px-2.5 py-1 flex items-center gap-1.5 transition active:scale-95" title="Delete ${escapeHtml(group.page)} and its rows">
+                                <i class="fa-solid fa-trash-can text-red-400"></i> Delete Page
+                            </button>
+                        </div>
                     </td>
                 `;
                 tbody.appendChild(pageHeaderTr);
@@ -2709,6 +2989,7 @@ CRITICAL INSTRUCTIONS:
                         <td class="py-1 px-2">
                             <input 
                                 type="text" 
+                                id="artInput-${r.id}"
                                 value="${escapeHtml(r.article)}" 
                                 onchange="updateCell('${r.id}', 'article', this.value)"
                                 placeholder="Article No."
