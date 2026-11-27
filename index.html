@@ -9,6 +9,8 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- SheetJS for Full Excel .xlsx Import and Export -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- Master Datasheet Catalog (7,580+ official models) -->
+    <script src="catalog_data.js"></script>
     <!-- FontAwesome 6 Icons -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
 
@@ -879,15 +881,28 @@
              ========================================== -->
         <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden shadow-xl">
             <div class="p-4 bg-slate-800/90 border-b border-slate-700 flex flex-col sm:flex-row justify-between items-center gap-3">
-                <div class="flex items-center gap-3 w-full sm:w-auto">
+                <div class="flex items-center flex-wrap gap-2 w-full sm:w-auto">
                     <h2 class="text-base font-bold text-white flex items-center gap-2">
                         <i class="fa-solid fa-table-list text-emerald-400"></i> Extracted Orders Table
                     </h2>
                     <span id="visibleBadge" class="bg-slate-700 text-slate-300 text-xs px-2.5 py-0.5 rounded-full font-mono">0 rows</span>
-                    <button onclick="addNewRow()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition shadow active:scale-95 ml-1" title="Add a new row manually">
+                    <button onclick="addNewRow()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition shadow active:scale-95" title="Add a blank row at the bottom">
                         <i class="fa-solid fa-plus"></i> Add Row
                     </button>
+                    <button onclick="duplicateLastRow()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition shadow active:scale-95" title="Duplicate row above (copies Article, Color, Size, Qty)">
+                        <i class="fa-solid fa-copy"></i> Duplicate Above
+                    </button>
+                    <!-- Master Datasheet Match Toggle (Optional Feature) -->
+                    <label class="flex items-center gap-1.5 text-xs text-indigo-300 bg-indigo-950/70 border border-indigo-700/60 px-2.5 py-1.5 rounded-lg cursor-pointer hover:bg-indigo-900/60 transition shadow-sm select-none" title="Match and validate scanned articles against official master catalog of 7,580+ models">
+                        <input type="checkbox" id="matchCatalogToggle" checked onchange="onToggleCatalogMatch(this.checked)" class="accent-indigo-400 rounded">
+                        <i class="fa-solid fa-book-bookmark text-indigo-400"></i>
+                        <span class="font-semibold hidden lg:inline">Match Master Datasheet</span>
+                        <span class="font-semibold lg:hidden">Datasheet</span>
+                        <span id="catalogCountBadge" class="bg-indigo-500/20 text-indigo-300 text-[10px] px-1.5 py-0.2 rounded font-mono font-bold">7,586</span>
+                    </label>
                 </div>
+                <!-- Datalist for autocomplete against the master catalog -->
+                <datalist id="articleCatalogList"></datalist>
                 <div class="w-full sm:w-64 relative">
                     <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
                     <input type="text" id="searchInput" onkeyup="filterTable()" placeholder="Search article, color, page..." class="w-full pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
@@ -1177,6 +1192,26 @@
             }
 
             loadState();
+            
+            // Initialize Master Catalog autocomplete datalist & restore toggle
+            initCatalogDatalist();
+            const savedMatch = localStorage.getItem('order_scanner_match_catalog');
+            const matchToggle = document.getElementById('matchCatalogToggle');
+            if (matchToggle && savedMatch !== null) {
+                matchToggle.checked = (savedMatch === 'true');
+            }
+
+            // Keyboard shortcut Ctrl+D / Cmd+D to duplicate focused row
+            window.addEventListener('keydown', (e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+                    const active = document.activeElement;
+                    if (active && active.id && active.id.startsWith('artInput-')) {
+                        e.preventDefault();
+                        const rowId = active.id.replace('artInput-', '');
+                        duplicateRow(rowId);
+                    }
+                }
+            });
             
             // Update mobile FAB badge on load
             updateMobileCaptureFab();
@@ -1965,8 +2000,75 @@ if (isIvCamActive) {
             return newRows;
         }
 
+        // --- MASTER CATALOG OPTIONAL MATCH TOGGLE & AUTOCOMPLETE ---
+        function isCatalogMatchEnabled() {
+            const toggle = document.getElementById('matchCatalogToggle');
+            if (toggle) return toggle.checked;
+            const saved = localStorage.getItem('order_scanner_match_catalog');
+            return saved !== 'false';
+        }
+
+        function onToggleCatalogMatch(enabled) {
+            localStorage.setItem('order_scanner_match_catalog', enabled ? 'true' : 'false');
+            showToast(enabled ? "✓ Master Datasheet Matching ENABLED" : "Master Datasheet Matching disabled");
+            renderTable(masterRows);
+        }
+
+        function initCatalogDatalist() {
+            const dl = document.getElementById('articleCatalogList');
+            if (!dl || !window.MASTER_CATALOG_LIST) return;
+            if (dl.children.length > 0) return;
+            const frag = document.createDocumentFragment();
+            window.MASTER_CATALOG_LIST.forEach(art => {
+                const opt = document.createElement('option');
+                opt.value = art;
+                frag.appendChild(opt);
+            });
+            dl.appendChild(frag);
+            const badge = document.getElementById('catalogCountBadge');
+            if (badge && window.MASTER_CATALOG_LIST) {
+                badge.innerText = window.MASTER_CATALOG_LIST.length.toLocaleString();
+            }
+        }
+
+        // --- UPPERCASE ARTICLE & MISSING DASH NORMALIZATION ---
+        function normalizeArticleName(art) {
+            if (!art) return "";
+            let s = String(art).trim().toUpperCase();
+            
+            // 1. Specific brand expansions & misread fixes
+            if (/^SLIDES[\s\-_]*/i.test(s)) {
+                s = s.replace(/^SLIDES[\s\-_]*/i, 'SLIDES-');
+            } else if (/^(?:SPIDER|SLIDER|SL)[\s\-_]*/i.test(s)) {
+                s = s.replace(/^(?:SPIDER|SLIDER|SL)[\s\-_]*/i, 'SLIDER-');
+            } else if (/^EVG[\s\-_]*/i.test(s)) {
+                s = s.replace(/^EVG[\s\-_]*/i, 'EVG-');
+            } else if (/^USA[\s\-_]*/i.test(s)) {
+                s = s.replace(/^USA[\s\-_]*/i, 'USA-');
+            } else if (/^CROSS[\s\-_]*/i.test(s)) {
+                s = s.replace(/^CROSS[\s\-_]*/i, 'CROSS-');
+            } else if (/^IV[\s\-_]*/i.test(s)) {
+                s = s.replace(/^IV[\s\-_]*/i, 'IV-');
+            } else if (/^K[\-_]I[NHG][\-_]*/i.test(s)) {
+                s = s.replace(/^K[\-_]I[NHG][\-_]*/i, 'K-IG-');
+            }
+
+            // 2. Missing dash rule: brand letters followed by space then numbers/code (e.g. "SLIDER 611" -> "SLIDER-611")
+            s = s.replace(/^([A-Z]+)\s+(\d.*)$/, '$1-$2');
+
+            // 3. Normalize multiple dashes or spaces around dashes (e.g. "SLIDER - 418" -> "SLIDER-418")
+            s = s.replace(/\s*[-–—_]+\s*/g, '-');
+
+            // 4. Optional Master Catalog Match (if enabled)
+            if (isCatalogMatchEnabled() && window.matchCatalogArticle) {
+                const matched = window.matchCatalogArticle(s);
+                if (matched) return matched;
+            }
+
+            return s;
+        }
+
         // --- DITTO MARKS, EXCLUSION NOTES & ARTICLE/COLOUR/SIZE RESOLUTION ---
-        // Cleans packing notes like (P.405 nahi), normalizes M/P to Mix, and resolves ditto marks (", ,, -, ---)
         function cleanColorText(rawColor) {
             if (!rawColor) return "";
             let s = String(rawColor).trim();
@@ -1976,11 +2078,11 @@ if (isIvCamActive) {
             // 2. Remove non-parenthetical exclusion notes (Hindi-safe):
             // e.g. "P. 405 नही", "P.900 नही", "P 405 nahi", "डाक नही", "Dk नही", "dark nahi"
             s = s.replace(/(?:P\.?\s*\d+\s*(?:nahi|नही|नहीं)?|डाक\s*(?:nahi|नही|नहीं)?|(?:dk|dark)\s*(?:nahi|नही|नहीं)|nahi|नही|नहीं)/gi, '');
-            // 3. Normalize "M/P", "Mip", "M.P", "M/p", "M P" to "Mix"
-            s = s.replace(/\b(m[\/\.]?p|mip)\b/gi, 'Mix');
-            // 4. Normalize "Mix 6 colour", "Mix 6 color", etc. to "Mix"
-            s = s.replace(/\bmix\s+\d+\s*colou?rs?\b/gi, 'Mix');
-            return s.trim();
+            // 3. Normalize "M/P", "Mip", "M.P", "M/p", "M P" to "MIX"
+            s = s.replace(/\b(m[\/\.]?p|mip)\b/gi, 'MIX');
+            // 4. Normalize "Mix 6 colour", "Mix 6 color", etc. to "MIX"
+            s = s.replace(/\bmix\s+\d+\s*colou?rs?\b/gi, 'MIX');
+            return s.trim().toUpperCase();
         }
 
         function isDittoMark(str) {
@@ -1993,10 +2095,24 @@ if (isIvCamActive) {
 
         function getArticlePrefix(article) {
             if (!article) return null;
-            const clean = article.trim();
-            // Match word prefix (e.g. "Slider - ", "SPIDER-", "PUMA ", "USA - ", "Evg - ")
-            const m = clean.match(/^([A-Za-z][A-Za-z0-9\s_.'-]*?(?:[-–—/]\s*|\s+))(\d.*)$/);
-            return m ? m[1] : null;
+            const clean = article.trim().toUpperCase();
+            if (/^SLIDES[\s\-_]*/i.test(clean)) return "SLIDES-";
+            if (/^(?:SPIDER|SLIDER|SL)[\s\-_]*/i.test(clean)) return "SLIDER-";
+            if (/^EVG[\s\-_]*/i.test(clean)) return "EVG-";
+            if (/^USA[\s\-_]*/i.test(clean)) return "USA-";
+            if (/^CROSS[\s\-_]*/i.test(clean)) return "CROSS-";
+            if (/^IV[\s\-_]*/i.test(clean)) return "IV-";
+            if (/^K[\-_]I[NHG][\-_]*/i.test(clean)) return "K-IG-";
+            
+            // Match any uppercase letters prefix before dash or space (e.g. "DEFENDER-05" -> "DEFENDER-")
+            const m = clean.match(/^([A-Z]+)[-\s]+(\d.*)$/);
+            if (m) return m[1] + "-";
+
+            // If it's a stand-alone brand name
+            const mWord = clean.match(/^([A-Z]{2,})$/);
+            if (mWord) return mWord[1] + "-";
+
+            return null;
         }
 
         // Resolves raw items before splitting: resolves brand prefixes, ditto marks in article, colour and size
@@ -2005,59 +2121,53 @@ if (isIvCamActive) {
             
             let lastPrefix = null;
             let lastValidArticle = "";
-            let lastValidColour = "Mix";
-            let lastValidSize = "7x10";
+            let lastValidColour = "MIX";
+            let lastValidSize = "7X10";
             
             items.forEach((item) => {
                 // --- 1. ARTICLE RESOLUTION ---
                 let art = (item.article || "").trim();
-                if (!art || /^["'“”„,\s\-_do|/]+$/i.test(art)) {
+                if (!art || isDittoMark(art)) {
                     if (lastValidArticle) item.article = lastValidArticle;
                 } else {
-                    if (/^sl[\s\-]/i.test(art)) {
-                        art = art.replace(/^sl[\s\-]*/i, 'Slider - ');
-                    } else if (/^evg[\s\-]/i.test(art)) {
-                        art = art.replace(/^evg[\s\-]*/i, 'Evg - ');
-                    } else if (/^k[\-_]i[nh][\-_]/i.test(art)) {
-                        art = art.replace(/^k[\-_]i[nh][\-_]*/i, 'K-IG-');
-                    }
-
                     const hasDittoMark = /^["'“”„,\s\-–—^/]+/.test(art) || /["'“”„^]+$/.test(art);
                     const cleanSuffix = art.replace(/^["'“”„,\s\-–—^/]+|["'“”„^]+$/g, '').trim();
                     const curPrefix = getArticlePrefix(art);
 
-                    if (curPrefix) {
+                    if (curPrefix && /\d/.test(art)) {
                         lastPrefix = curPrefix;
-                        lastValidArticle = art;
-                        item.article = art;
+                        const normalized = normalizeArticleName(art);
+                        lastValidArticle = normalized;
+                        item.article = normalized;
                     } else if (hasDittoMark && cleanSuffix && lastPrefix) {
-                        const resolved = lastPrefix + cleanSuffix;
+                        const resolved = normalizeArticleName(lastPrefix + cleanSuffix);
                         item.article = resolved;
                         lastValidArticle = resolved;
-                    } else if (/^\d+[a-zA-Z0-9\-_/]*$/.test(art) && lastPrefix) {
-                        const resolved = lastPrefix + art;
+                    } else if (/^\d+[A-Z0-9\-_/]*$/i.test(art) && lastPrefix) {
+                        const resolved = normalizeArticleName(lastPrefix + art);
                         item.article = resolved;
                         lastValidArticle = resolved;
                     } else {
-                        if (!/^\d/.test(art) && art.length > 2) {
-                            lastPrefix = art + " - ";
-                        }
-                        lastValidArticle = art;
-                        item.article = art;
+                        const normalized = normalizeArticleName(art);
+                        const newPrefix = getArticlePrefix(normalized);
+                        if (newPrefix) lastPrefix = newPrefix;
+                        lastValidArticle = normalized;
+                        item.article = normalized;
                     }
                 }
                 
                 // --- 2. COLOUR RESOLUTION ---
                 let cleanedCol = cleanColorText(item.colour);
                 if (isDittoMark(cleanedCol)) {
-                    item.colour = lastValidColour || "Mix";
+                    item.colour = lastValidColour || "MIX";
                 } else {
-                    item.colour = cleanedCol;
-                    lastValidColour = cleanedCol;
+                    const expanded = expandColourValue(cleanedCol).toUpperCase().trim();
+                    item.colour = expanded || "MIX";
+                    lastValidColour = item.colour;
                 }
                 
                 // --- 3. SIZE RESOLUTION ---
-                let sz = (item.size || "").trim();
+                let sz = (item.size || "").trim().toUpperCase();
                 if (isDittoMark(sz)) {
                     if (lastValidSize) item.size = lastValidSize;
                 } else {
@@ -2072,74 +2182,62 @@ if (isIvCamActive) {
             
             let lastPrefix = null;
             let lastValidArticle = "";
-            let lastValidColour = "Mix";
-            let lastValidSize = "7x10";
+            let lastValidColour = "MIX";
+            let lastValidSize = "7X10";
             
             rows.forEach((row) => {
                 let art = (row.article || "").trim();
                 
-                // 1. Pure ditto marks with NO number/suffix (e.g. '"', ',', '-do-', 'same', '-')
-                if (!art || /^["'“”„,\s\-_do|/]+$/i.test(art)) {
+                // 1. Pure ditto marks with NO number/suffix
+                if (!art || isDittoMark(art)) {
                     if (lastValidArticle) {
                         row.article = lastValidArticle;
                         row.splitFlagReasons = row.splitFlagReasons || [];
                         row.splitFlagReasons.push(`Ditto full article copied: ${lastValidArticle}`);
                     }
                 } else {
-                    // 2. Expand common Indian footwear abbreviations at start of article
-                    if (/^sl[\s\-]/i.test(art)) {
-                        art = art.replace(/^sl[\s\-]*/i, 'Slider - ');
-                    } else if (/^evg[\s\-]/i.test(art)) {
-                        art = art.replace(/^evg[\s\-]*/i, 'Evg - ');
-                    } else if (/^k[\-_]i[nh][\-_]/i.test(art)) {
-                        art = art.replace(/^k[\-_]i[nh][\-_]*/i, 'K-IG-');
-                    }
-
-                    // 3. Detect ditto marks with trailing numbers/suffix (e.g. '" 420', ', 417', '^ 443', '-04', '"27"')
                     const hasDittoMark = /^["'“”„,\s\-–—^/]+/.test(art) || /["'“”„^]+$/.test(art);
                     const cleanSuffix = art.replace(/^["'“”„,\s\-–—^/]+|["'“”„^]+$/g, '').trim();
-
                     const curPrefix = getArticlePrefix(art);
-                    if (curPrefix) {
-                        // Row has its own brand prefix (e.g. "Spider - 418" or "USA - 02")
+
+                    if (curPrefix && /\d/.test(art)) {
                         lastPrefix = curPrefix;
-                        lastValidArticle = art;
-                        row.article = art;
+                        const normalized = normalizeArticleName(art);
+                        lastValidArticle = normalized;
+                        row.article = normalized;
                     } else if (hasDittoMark && cleanSuffix && lastPrefix) {
-                        // Explicit ditto mark with suffix (e.g. ', 417' under 'Spider - 418' -> 'Spider - 417')
-                        const resolved = lastPrefix + cleanSuffix;
+                        const resolved = normalizeArticleName(lastPrefix + cleanSuffix);
                         row.article = resolved;
                         lastValidArticle = resolved;
                         row.splitFlagReasons = row.splitFlagReasons || [];
                         row.splitFlagReasons.push(`Ditto prefix resolved: ${resolved}`);
-                    } else if (/^\d+[a-zA-Z0-9\-_/]*$/.test(art) && lastPrefix) {
-                        // Row is a number directly under a brand family (e.g. '405', '441', '402' under 'Spider - 418')
-                        const resolved = lastPrefix + art;
+                    } else if (/^\d+[A-Z0-9\-_/]*$/i.test(art) && lastPrefix) {
+                        const resolved = normalizeArticleName(lastPrefix + art);
                         row.article = resolved;
                         lastValidArticle = resolved;
                         row.splitFlagReasons = row.splitFlagReasons || [];
                         row.splitFlagReasons.push(`Family prefix inherited: ${resolved}`);
                     } else {
-                        // Standalone brand word or other format
-                        if (!/^\d/.test(art) && art.length > 2) {
-                            lastPrefix = art + " - ";
-                        }
-                        lastValidArticle = art;
-                        row.article = art;
+                        const normalized = normalizeArticleName(art);
+                        const newPrefix = getArticlePrefix(normalized);
+                        if (newPrefix) lastPrefix = newPrefix;
+                        lastValidArticle = normalized;
+                        row.article = normalized;
                     }
                 }
 
-                // 4. Resolve Colour ditto and clean exclusion notes on row
+                // 2. Resolve Colour ditto and clean exclusion notes on row
                 let cleanedCol = cleanColorText(row.colour);
                 if (isDittoMark(cleanedCol)) {
-                    row.colour = lastValidColour || "Mix";
+                    row.colour = lastValidColour || "MIX";
                 } else {
-                    row.colour = cleanedCol;
-                    lastValidColour = cleanedCol;
+                    const expanded = expandColourValue(cleanedCol).toUpperCase().trim();
+                    row.colour = expanded || "MIX";
+                    lastValidColour = row.colour;
                 }
 
-                // 5. Resolve Size ditto
-                let sz = (row.size || "").trim();
+                // 3. Resolve Size ditto
+                let sz = (row.size || "").trim().toUpperCase();
                 if (isDittoMark(sz)) {
                     if (lastValidSize) row.size = lastValidSize;
                 } else {
@@ -2412,6 +2510,57 @@ if (isIvCamActive) {
                     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 }
             }, 60);
+        }
+
+        // Duplicate a specific row immediately below it
+        function duplicateRow(targetRowId) {
+            const targetIdx = masterRows.findIndex(r => r.id === targetRowId);
+            if (targetIdx === -1) return;
+            const src = masterRows[targetIdx];
+            const newId = crypto.randomUUID();
+            const newRow = {
+                id: newId,
+                groupId: src.groupId || crypto.randomUUID(),
+                page: src.page || "Page 1",
+                dealer: src.dealer || "",
+                station: src.station || "",
+                article: src.article || "",
+                colour: src.colour || "",
+                size: src.size || "",
+                qty: src.qty || 0,
+                month: src.month || "",
+                splitFlagReasons: src.splitFlagReasons ? [...src.splitFlagReasons] : [],
+                masterFlagReasons: []
+            };
+
+            masterRows.splice(targetIdx + 1, 0, newRow);
+            saveState();
+
+            const searchInput = document.getElementById('searchInput');
+            if (searchInput && searchInput.value) {
+                searchInput.value = '';
+            }
+
+            renderTable(masterRows);
+            updateStats();
+            showToast(`✓ Duplicated row "${src.article || 'Item'}"`);
+
+            setTimeout(() => {
+                const el = document.getElementById(`artInput-${newId}`);
+                if (el) {
+                    el.focus();
+                    el.select();
+                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            }, 60);
+        }
+
+        // Duplicate the last row or active row
+        function duplicateLastRow() {
+            if (!masterRows || masterRows.length === 0) {
+                return addNewRow();
+            }
+            duplicateRow(masterRows[masterRows.length - 1].id);
         }
 
         function clearAll() {
@@ -2761,26 +2910,22 @@ if (isIvCamActive) {
 
         function expandOneColourWord(token) {
             const key = token.trim().toUpperCase();
-            return COLOR_ABBREV[key] || token.trim();
+            return COLOR_ABBREV[key] || key;
         }
 
         function expandColourValue(value) {
             return String(value || "")
                 .split("/")
                 .map(part => expandOneColourWord(part))
-                .join("/");
-        }
-
-        function titleCase(value) {
-            return String(value || "").split(/([\s/])/).map(part =>
-                /[\s/]/.test(part) ? part : (part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
-            ).join("");
+                .join("/")
+                .toUpperCase()
+                .trim();
         }
 
         function globalExpandColours(rows) {
             rows.forEach(r => {
                 const expanded = expandColourValue(r.colour);
-                r.colour = titleCase(expanded);
+                r.colour = (expanded || "").toUpperCase().trim();
             });
         }
 
@@ -2821,23 +2966,25 @@ CRITICAL INSTRUCTIONS:
 6. COLUMN ORDER: Read the actual printed headers on THIS page (ARTICLE NO., COLOURS, SIZE, QTY).
 
 7. "items": array of item rows written on the sheet. Each item must contain:
-   - "article": FULL article / model number.
+   - "article": FULL article / model number in UPPERCASE WITH DASH (e.g. "SLIDER-418", "USA-02", "CROSS-201", "EVG-15", "K-IG-255").
+     * ALL ARTICLES MUST BE UPPERCASE WITH A DASH: e.g. "SLIDER-611", "SLIDER-418", "USA-02", "CROSS-201", "EVG-15", "K-IG-255".
      * BRAND PREFIX CARRY-OVER: Often an article family is written on the first row (e.g. "Spider - 418" or "Slider 434" or "USA - 02" or "Cross - 201").
        Subsequent rows below it often write a ditto mark with a number (e.g. ', 417', '" 442', '- 04') OR write just the number (e.g. '405', '441', '402', '27', '29').
-       YOU MUST CARRY OVER THE FULL BRAND PREFIX:
-       - Row 1: "Spider - 418"
-       - Row 2: ', 417'  --> "Spider - 417"
-       - Row 3: '405'    --> "Spider - 405"
-       - Row 15: "USA - 02"
-       - Row 16: ', 04'  --> "USA - 04"
-     * PURE DITTO MARKS: If an Article row has only a quote '"' or comma ',' with no number, copy the full article name from the row directly above it!
-     * ABBREVIATIONS: Expand "Sl" or "Sl-" to "Slider -" (e.g. "Sl - 436" -> "Slider - 436"). "Evg" means "Evg - ".
+       YOU MUST CARRY OVER THE FULL BRAND PREFIX IN UPPERCASE WITH DASH:
+       - Row 1: "Spider - 418" / "Slider 418" --> "SLIDER-418"
+       - Row 2: ', 417'  --> "SLIDER-417"
+       - Row 3: '405'    --> "SLIDER-405"
+       - Row 15: "USA - 02" --> "USA-02"
+       - Row 16: ', 04'  --> "USA-04"
+     * PURE DITTO MARKS: If an Article row has only a quote '"' or comma ',' with no number, copy the full uppercase article name from the row directly above it!
+     * ABBREVIATIONS: Expand "Sl" or "Sl-" to "SLIDER-" (e.g. "Sl - 436" -> "SLIDER-436", "Slider 434" -> "SLIDER-434"). "Evg" means "EVG-".
    - "colour":
+     * ALL COLOURS IN UPPERCASE: e.g. "MIX", "BLACK", "CHERRY", "BROWN", "TAN", "BROWN/TAN", "FIG", "WHITE", "NAVY BLUE".
      * EXCLUSION NOTES REMOVAL: Do NOT include packing exclusion notes like "(P. 405 नही)", "(P.405 nahi)", "(डाक नही)", "(Dk नही)", "(P.407 नही)", "P.900 नही" in the colour! Omit them completely.
-     * NO "M/P": There is no colour named "M/P", "Mip", or "M.P" — it is always "Mix".
-     * DITTO IN COLOUR: If a row has ditto marks (", ,, -, ---, -------) or only an exclusion note in the colour column, copy the colour from the row directly above it (usually "Mix")!
-     * DUAL COLOURS: Dual tone colors like "BR/TN" (Brown/Tan) or "DK/GRY" represent a single 2-color shoe — keep them combined as "BR/TN".
-   - "size": size string (e.g. "7x10", "11x12", "2x5", "4x5", "6x8, 9x1"). If a ditto mark (", ,, -, ---, -------) is written in the size column, copy the size from above!
+     * NO "M/P": There is no colour named "M/P", "Mip", or "M.P" — it is always "MIX".
+     * DITTO IN COLOUR: If a row has ditto marks (", ,, -, ---, -------) or only an exclusion note in the colour column, copy the colour from the row directly above it (usually "MIX")!
+     * DUAL COLOURS: Dual tone colors like "BR/TN" (BROWN/TAN) or "DK/GRY" represent a single 2-color shoe — keep them combined as "BR/TN".
+   - "size": size string in UPPERCASE (e.g. "7X10", "11X12", "2X5", "4X5", "6X8, 9X1"). If a ditto mark is written in the size column, copy the size from above!
    - "qty": the FULL quantity as written (e.g. "10", "12 ct", "1+1", "2+2 , 2+2+2", "6"). Preserve "+" formulas!
 
 8. 2-STORY FRACTION COMPACT ORDERS (e.g. "K-IG-255-" over "2x5", and "BR/TN" over "3"):
@@ -2932,8 +3079,19 @@ CRITICAL INSTRUCTIONS:
         function updateCell(id, field, val) {
             const row = masterRows.find(r => r.id === id);
             if (row) {
-                row[field] = val.trim();
+                let cleanVal = (val || "").trim();
+                if (field === 'article') {
+                    cleanVal = normalizeArticleName(cleanVal);
+                } else if (field === 'colour') {
+                    cleanVal = expandColourValue(cleanVal).toUpperCase().trim();
+                } else if (field === 'size') {
+                    cleanVal = cleanVal.toUpperCase().trim();
+                }
+                row[field] = cleanVal;
                 saveState();
+                if (field === 'article' || field === 'colour') {
+                    renderTable(masterRows);
+                }
             }
         }
 
@@ -3026,9 +3184,24 @@ CRITICAL INSTRUCTIONS:
                 tbody.appendChild(pageHeaderTr);
 
                 // Render editable rows for this page
+                const isCatalogActive = isCatalogMatchEnabled();
+
                 group.items.forEach((r, rIdx) => {
                     const tr = document.createElement('tr');
                     tr.className = "hover:bg-slate-800/50 transition border-b border-slate-800/80 group";
+
+                    // Catalog verification badge
+                    let catalogBadgeHtml = '';
+                    if (isCatalogActive && r.article) {
+                        const artKey = r.article.trim().toUpperCase();
+                        if (window.MASTER_CATALOG_ITEMS && window.MASTER_CATALOG_ITEMS[artKey]) {
+                            const itemInfo = window.MASTER_CATALOG_ITEMS[artKey];
+                            const catDesc = itemInfo.c ? `${itemInfo.c} / ${itemInfo.sc}` : 'Master Catalog Item';
+                            catalogBadgeHtml = `<span class="absolute right-2 text-emerald-400 text-xs pointer-events-none" title="✓ Verified in Master Catalog (${catDesc})"><i class="fa-solid fa-circle-check"></i></span>`;
+                        } else {
+                            catalogBadgeHtml = `<span class="absolute right-2 text-amber-400/80 text-xs pointer-events-none" title="Custom / Not in Master Catalog"><i class="fa-solid fa-circle-question"></i></span>`;
+                        }
+                    }
 
                     tr.innerHTML = `
                         <td class="py-1.5 px-4 font-mono text-slate-400 text-xs whitespace-nowrap">
@@ -3037,22 +3210,26 @@ CRITICAL INSTRUCTIONS:
                             </span>
                         </td>
                         <td class="py-1 px-2">
-                            <input 
-                                type="text" 
-                                id="artInput-${r.id}"
-                                value="${escapeHtml(r.article)}" 
-                                onchange="updateCell('${r.id}', 'article', this.value)"
-                                placeholder="Article No."
-                                class="w-full bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-400 rounded-lg px-2.5 py-1.5 text-xs text-white font-bold focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-indigo-500"
-                            />
+                            <div class="relative flex items-center">
+                                <input 
+                                    type="text" 
+                                    id="artInput-${r.id}"
+                                    list="articleCatalogList"
+                                    value="${escapeHtml(r.article)}" 
+                                    onchange="updateCell('${r.id}', 'article', this.value)"
+                                    placeholder="ARTICLE NO."
+                                    class="w-full bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-400 rounded-lg pl-2.5 ${catalogBadgeHtml ? 'pr-7' : 'pr-2.5'} py-1.5 text-xs text-white font-bold uppercase focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-indigo-500"
+                                />
+                                ${catalogBadgeHtml}
+                            </div>
                         </td>
                         <td class="py-1 px-2">
                             <input 
                                 type="text" 
                                 value="${escapeHtml(r.colour)}" 
                                 onchange="updateCell('${r.id}', 'colour', this.value)"
-                                placeholder="Colour"
-                                class="w-full bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-400 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-indigo-500"
+                                placeholder="COLOUR"
+                                class="w-full bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-400 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 uppercase font-semibold focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-indigo-500"
                             />
                         </td>
                         <td class="py-1 px-2">
@@ -3060,8 +3237,8 @@ CRITICAL INSTRUCTIONS:
                                 type="text" 
                                 value="${escapeHtml(r.size)}" 
                                 onchange="updateCell('${r.id}', 'size', this.value)"
-                                placeholder="Size"
-                                class="w-full bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-400 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-indigo-500"
+                                placeholder="SIZE"
+                                class="w-full bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-400 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 uppercase focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-indigo-500"
                             />
                         </td>
                         <td class="py-1 px-2 text-right">
@@ -3074,8 +3251,11 @@ CRITICAL INSTRUCTIONS:
                             />
                         </td>
                         <td class="py-1 px-2 text-center whitespace-nowrap">
-                            <button onclick="insertRowAfter('${r.id}')" class="text-emerald-400 hover:text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900 border border-emerald-700/60 p-1.5 rounded-lg transition mr-1.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Add row below this row">
+                            <button onclick="insertRowAfter('${r.id}')" class="text-emerald-400 hover:text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900 border border-emerald-700/60 p-1.5 rounded-lg transition mr-1 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Add blank row below this row">
                                 <i class="fa-solid fa-plus text-xs"></i>
+                            </button>
+                            <button onclick="duplicateRow('${r.id}')" class="text-indigo-400 hover:text-indigo-300 bg-indigo-950/60 hover:bg-indigo-900 border border-indigo-700/60 p-1.5 rounded-lg transition mr-1 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Duplicate this row below">
+                                <i class="fa-solid fa-copy text-xs"></i>
                             </button>
                             <button onclick="deleteRow('${r.id}')" class="text-slate-500 hover:text-red-400 p-1.5 rounded-lg hover:bg-red-500/10 transition active:scale-95 inline-flex items-center justify-center" title="Delete Row">
                                 <i class="fa-solid fa-trash text-xs"></i>
@@ -3211,9 +3391,9 @@ CRITICAL INSTRUCTIONS:
                 group.items.forEach(r => {
                     aoa.push([
                         r.page,
-                        r.article,
-                        r.colour,
-                        r.size,
+                        (r.article || "").toUpperCase().trim(),
+                        (r.colour || "").toUpperCase().trim(),
+                        (r.size || "").toUpperCase().trim(),
                         parseInt(r.qty, 10) || 0
                     ]);
                 });
