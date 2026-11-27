@@ -361,22 +361,37 @@
             }
             
             function setupLocalStoragePolling() {
-                // 1. Poll Server HTTP API (works across separate physical devices: phone -> PC over network)
-                window.shutterServerPollingInterval = setInterval(async () => {
-                    if (!window.isRemoteShutterMode) return;
-                    try {
-                        const res = await fetch(`/api/shutter/${USER_SESSION_ID}`, { cache: 'no-store' });
-                        if (res.ok) {
-                            const info = await res.json();
-                            if (info && info.latest_event) {
-                                const ev = info.latest_event;
-                                if (ev.type === 'CAPTURE' && ev.timestamp > (window.lastShutterTimestamp || 0)) {
-                                    handleShutterMessage({ data: ev });
+                // 1. Long-poll Server HTTP API (instant wakeup on CAPTURE, ~4 req/min instead of 240 req/min)
+                if (!window.shutterServerPollingStarted) {
+                    window.shutterServerPollingStarted = true;
+                    (async function pollServerLoop() {
+                        while (true) {
+                            if (!window.isRemoteShutterMode) {
+                                await new Promise(r => setTimeout(r, 400));
+                                continue;
+                            }
+                            try {
+                                const since = window.lastShutterTimestamp || 0;
+                                const res = await fetch(`/api/shutter/${USER_SESSION_ID}?since=${since}&wait=15`, { cache: 'no-store' });
+                                if (res.ok) {
+                                    const info = await res.json();
+                                    if (info && info.latest_event) {
+                                        const ev = info.latest_event;
+                                        if (ev.type === 'CAPTURE' && ev.timestamp > (window.lastShutterTimestamp || 0)) {
+                                            handleShutterMessage({ data: ev });
+                                        } else if (ev.timestamp) {
+                                            window.lastShutterTimestamp = Math.max(window.lastShutterTimestamp || 0, ev.timestamp);
+                                        }
+                                    }
+                                } else {
+                                    await new Promise(r => setTimeout(r, 1000));
                                 }
+                            } catch (e) {
+                                await new Promise(r => setTimeout(r, 1000));
                             }
                         }
-                    } catch (e) {}
-                }, 250); // Fast 250ms polling for instant response
+                    })();
+                }
 
                 // 2. Poll localStorage for same-device tabs fallback
                 window.shutterPollingInterval = setInterval(() => {
@@ -432,8 +447,9 @@
                 if (status) status.classList.replace('bg-slate-500', 'bg-emerald-400');
                 if (bar) bar.classList.remove('hidden');
 
-                // Build session-specific shutter URL
-                const tunnelBase = 'https://indus-shutter.loca.lt';
+                // Build session-specific shutter URL (use current origin if opened via public URL, else active tunnel)
+                const isLocalHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+                const tunnelBase = isLocalHost ? 'https://photograph-bands-columnists-parts.trycloudflare.com' : window.location.origin;
                 const shutterUrl = `${tunnelBase}/remote-shutter.html?session=${USER_SESSION_ID}`;
 
                 // Update link & session display
@@ -442,11 +458,8 @@
                 const sessionDisplay = document.getElementById('shutterSessionDisplay');
                 if (sessionDisplay) sessionDisplay.textContent = USER_SESSION_ID;
 
-                // Fetch current tunnel password and display it
-                fetch('https://loca.lt/mytunnelpassword').then(r => r.text()).then(pw => {
-                    const el = document.getElementById('tunnelPasswordDisplay');
-                    if (el) el.innerHTML = `(Tunnel Password if asked: <b>${pw.trim()}</b>)`;
-                }).catch(() => {});
+                const pwEl = document.getElementById('tunnelPasswordDisplay');
+                if (pwEl) pwEl.textContent = '';
 
                 // Generate QR code
                 const qrEl = document.getElementById('remoteShutterQR');
@@ -462,7 +475,56 @@
                     }
                 }
 
+                startPreviewStreaming();
                 showToast('Remote shutter ENABLED — tap shutter on phone');
+            }
+
+            let previewStreamLoopActive = false;
+            let previewCanvas = null;
+            async function startPreviewStreaming() {
+                if (previewStreamLoopActive) return;
+                previewStreamLoopActive = true;
+                if (!previewCanvas) previewCanvas = document.createElement('canvas');
+
+                while (window.isRemoteShutterMode) {
+                    try {
+                        const video = document.getElementById('scannerVideo');
+                        if (video && video.readyState >= 2 && video.videoWidth > 16 && video.videoHeight > 16) {
+                            const vw = video.videoWidth;
+                            const vh = video.videoHeight;
+                            const rot = (typeof getTotalRotation === 'function') ? getTotalRotation() : 0;
+                            const swap = (rot === 90 || rot === 270);
+                            const maxDim = 420;
+                            let tw = swap ? vh : vw;
+                            let th = swap ? vw : vh;
+                            if (tw > maxDim || th > maxDim) {
+                                if (tw > th) { th = Math.round((th * maxDim) / tw); tw = maxDim; }
+                                else { tw = Math.round((tw * maxDim) / th); th = maxDim; }
+                            }
+                            previewCanvas.width = tw;
+                            previewCanvas.height = th;
+                            const ctx = previewCanvas.getContext('2d');
+                            ctx.save();
+                            ctx.translate(tw / 2, th / 2);
+                            ctx.rotate((rot * Math.PI) / 180);
+                            const drawW = swap ? th : tw;
+                            const drawH = swap ? tw : th;
+                            ctx.drawImage(video, -drawW / 2, -drawH / 2, drawW, drawH);
+                            ctx.restore();
+
+                            const blob = await new Promise(res => previewCanvas.toBlob(res, 'image/jpeg', 0.5));
+                            if (blob && window.isRemoteShutterMode) {
+                                await fetch(`/api/preview/${USER_SESSION_ID}`, {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'image/jpeg' },
+                                    body: blob
+                                });
+                            }
+                        }
+                    } catch (e) {}
+                    await new Promise(r => setTimeout(r, 300));
+                }
+                previewStreamLoopActive = false;
             }
             
             function disableRemoteShutterMode() {
@@ -493,7 +555,8 @@
             }
 
             function copyShutterUrl() {
-                const tunnelBase = 'https://indus-shutter.loca.lt';
+                const isLocalHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+                const tunnelBase = isLocalHost ? 'https://photograph-bands-columnists-parts.trycloudflare.com' : window.location.origin;
                 const shutterUrl = `${tunnelBase}/remote-shutter.html?session=${USER_SESSION_ID}`;
                 navigator.clipboard.writeText(shutterUrl).then(() => {
                     showToast('📋 Copied shutter URL to clipboard!');

@@ -32,6 +32,9 @@ def get_or_create_session(sid: str) -> dict:
             sessions[sid] = {
                 "latest_event": {"type": "INIT", "timestamp": time.time() * 1000},
                 "last_seen": time.time(),
+                "cond": threading.Condition(),
+                "preview_jpeg": None,
+                "preview_ts": 0.0,
             }
             print(f"[SESSION] Created: {sid!r}  (total active: {len(sessions)})", flush=True)
         else:
@@ -58,8 +61,10 @@ class ShutterHandler(SimpleHTTPRequestHandler):
     # ------------------------------------------------------------------ helpers
 
     def log_message(self, fmt, *args):
-        """Suppress noisy GET static-file lines; keep API + error lines."""
+        """Suppress noisy static-file and preview-frame lines; keep shutter/session API + errors."""
         msg = str(args[0]) if args else ""
+        if "/api/preview/" in msg:
+            return
         if "/api/" in msg:
             super().log_message(fmt, *args)
         # else: drop it
@@ -76,15 +81,15 @@ class ShutterHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _session_id_from_path(self) -> str | None:
+    def _session_id_from_path(self, prefix: str = "shutter") -> str | None:
         """
-        Parse /api/shutter/<session_id> and return the session ID,
+        Parse /api/<prefix>/<session_id> and return the session ID,
         or None if the path doesn't match.
         """
         parsed = urlparse(self.path)
         parts  = parsed.path.strip("/").split("/")
-        # expected: ["api", "shutter", "<sid>"]
-        if len(parts) == 3 and parts[0] == "api" and parts[1] == "shutter":
+        # expected: ["api", prefix, "<sid>"]
+        if len(parts) == 3 and parts[0] == "api" and parts[1] == prefix:
             sid = parts[2].strip()
             return sid if sid else None
         return None
@@ -112,10 +117,24 @@ class ShutterHandler(SimpleHTTPRequestHandler):
             self._send_json(200, {"sessions": info, "count": len(info)})
             return
 
-        # --- poll a specific session ---
+        # --- poll a specific session (supports optional ?since=<ms>&wait=<s> long-polling) ---
         sid = self._session_id_from_path()
         if sid is not None:
             session = get_or_create_session(sid)
+            qs = parse_qs(parsed.query)
+            try:
+                since = float(qs.get("since", ["0"])[0])
+                wait_s = min(float(qs.get("wait", ["0"])[0]), 25.0)
+            except ValueError:
+                since, wait_s = 0.0, 0.0
+
+            if wait_s > 0:
+                cond = session["cond"]
+                with cond:
+                    if session["latest_event"]["timestamp"] <= since:
+                        cond.wait(timeout=wait_s)
+                session["last_seen"] = time.time()
+
             self._send_json(200, {
                 "connected":    True,
                 "session_id":   sid,
@@ -124,12 +143,46 @@ class ShutterHandler(SimpleHTTPRequestHandler):
             })
             return
 
+        # --- get latest live preview JPEG for a session ---
+        prev_sid = self._session_id_from_path("preview")
+        if prev_sid is not None:
+            session = get_or_create_session(prev_sid)
+            jpeg = session.get("preview_jpeg")
+            if not jpeg:
+                self.send_response(204)
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(jpeg)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+            self.end_headers()
+            self.wfile.write(jpeg)
+            return
+
         # --- static file serving ---
         super().do_GET()
 
     # ------------------------------------------------------------------ POST
 
     def do_POST(self):
+        # --- receive live preview JPEG frame from PC ---
+        prev_sid = self._session_id_from_path("preview")
+        if prev_sid is not None:
+            content_length = int(self.headers.get("Content-Length", 0))
+            if content_length <= 0 or content_length > 2_000_000:
+                self.send_error(400, "Invalid preview frame size")
+                return
+            body = self.rfile.read(content_length)
+            session = get_or_create_session(prev_sid)
+            session["preview_jpeg"] = body
+            session["preview_ts"] = time.time() * 1000
+            self._send_json(200, {"status": "ok"})
+            return
+
         sid = self._session_id_from_path()
         if sid is None:
             self.send_error(404, "Not Found")
@@ -151,7 +204,9 @@ class ShutterHandler(SimpleHTTPRequestHandler):
         }
 
         session = get_or_create_session(sid)
-        session["latest_event"] = event
+        with session["cond"]:
+            session["latest_event"] = event
+            session["cond"].notify_all()
 
         print(
             f"[SHUTTER] {event['type']:10s}  session={sid!r}  from={self.client_address[0]}",
