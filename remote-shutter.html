@@ -42,6 +42,19 @@
             border: 3px solid #1e293b; border-top-color: #34d399;
             animation: spin 1s linear infinite;
         }
+        .reticle-box {
+            position: absolute; inset: 12px;
+            border: 1.5px dashed rgba(52, 211, 153, 0.35);
+            border-radius: 12px; pointer-events: none;
+        }
+        .preview-alert {
+            position: absolute; top: 12px; left: 12px; right: 12px;
+            background: rgba(220, 38, 38, 0.95); color: #fff;
+            padding: 8px 12px; border-radius: 10px; font-size: 13px; font-weight: 700;
+            text-align: center; box-shadow: 0 4px 16px rgba(0,0,0,0.6);
+            border: 1px solid rgba(255,255,255,0.2);
+            pointer-events: none; z-index: 10;
+        }
         .btn-wrap { position: relative; flex-shrink: 0; display: flex; justify-content: center; align-items: center; }
         .shutter-btn {
             width: 96px; height: 96px; border-radius: 9999px; cursor: pointer;
@@ -73,9 +86,11 @@
     </div>
 
     <!-- Portrait Live Preview Frame -->
-    <div class="preview-frame">
+    <div class="preview-frame" id="previewFrame">
         <div id="previewPlaceholder"></div>
         <img id="previewImg" alt="">
+        <div class="reticle-box"></div>
+        <div id="previewAlert" class="preview-alert hidden"></div>
     </div>
     
     <!-- Main Shutter Button -->
@@ -163,12 +178,31 @@
             }, 500);
         }
         
+        let alertTimeout = null;
+        function showPreviewAlert(text, isSuccess = false, duration = 3000) {
+            const el = document.getElementById('previewAlert');
+            if (!el) return;
+            el.textContent = text;
+            el.style.background = isSuccess ? 'rgba(16, 185, 129, 0.95)' : 'rgba(220, 38, 38, 0.95)';
+            el.classList.remove('hidden');
+            if (alertTimeout) clearTimeout(alertTimeout);
+            alertTimeout = setTimeout(() => {
+                el.classList.add('hidden');
+            }, duration);
+        }
+
+        let lastHandledEventTs = 0;
         function handleMessage(data) {
             if (!data) return;
+            if (data.timestamp && data.timestamp <= lastHandledEventTs) return;
+            if (data.timestamp) lastHandledEventTs = data.timestamp;
             console.log('Received:', data.type);
             
             if (data.type === 'PONG' || data.type === 'PING_RESPONSE') {
                 updateStatus(true, 'Connected');
+            } else if (data.type === 'BLURRY_REJECTED') {
+                showPreviewAlert(`⚠️ PHOTO BLURRY (${data.score || ''}/45)! Hold steady & recapture`, false, 3500);
+                if (navigator.vibrate) navigator.vibrate([150, 80, 150]);
             }
         }
         
@@ -310,11 +344,14 @@
         checkConnection();
 
         let lastBlobUrl = null;
+        let lastFrameTs = 0;
         (async function startPreviewLoop() {
             while (true) {
                 try {
-                    const res = await fetch(`/api/preview/${SESSION_ID}?t=${Date.now()}`, { cache: 'no-store' });
+                    const res = await fetch(`/api/preview/${SESSION_ID}?since=${lastFrameTs}&wait=1.5`, { cache: 'no-store' });
                     if (res.status === 200) {
+                        const frameTs = parseFloat(res.headers.get('X-Frame-Time') || '0');
+                        if (frameTs > 0) lastFrameTs = frameTs;
                         const blob = await res.blob();
                         if (blob && blob.size > 0) {
                             const url = URL.createObjectURL(blob);
@@ -326,9 +363,39 @@
                             previewImg.style.display = 'block';
                             previewPlaceholder.style.display = 'none';
                         }
+                    } else if (res.status === 204) {
+                        // Unchanged frame timeout, loop immediately
+                    } else {
+                        await new Promise(r => setTimeout(r, 350));
                     }
-                } catch (e) {}
-                await new Promise(r => setTimeout(r, 250));
+                } catch (e) {
+                    await new Promise(r => setTimeout(r, 450));
+                }
+            }
+        })();
+
+        // Long-poll server for immediate rejection / shutter events
+        let lastPollEventTs = 0;
+        (async function shutterEventLoop() {
+            while (true) {
+                try {
+                    const res = await fetch(`/api/shutter/${SESSION_ID}?since=${lastPollEventTs}&wait=15`, { cache: 'no-store' });
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data && data.connected) updateStatus(true, 'Connected');
+                        if (data && data.latest_event) {
+                            const ev = data.latest_event;
+                            if (ev.timestamp && ev.timestamp > lastPollEventTs) {
+                                lastPollEventTs = ev.timestamp;
+                                handleMessage(ev);
+                            }
+                        }
+                    } else {
+                        await new Promise(r => setTimeout(r, 1000));
+                    }
+                } catch (e) {
+                    await new Promise(r => setTimeout(r, 1000));
+                }
             }
         })();
         

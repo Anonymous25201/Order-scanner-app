@@ -481,12 +481,18 @@
 
             let previewStreamLoopActive = false;
             let previewCanvas = null;
+            let previewInFlight = false;
             async function startPreviewStreaming() {
                 if (previewStreamLoopActive) return;
                 previewStreamLoopActive = true;
                 if (!previewCanvas) previewCanvas = document.createElement('canvas');
 
                 while (window.isRemoteShutterMode) {
+                    if (previewInFlight) {
+                        await new Promise(r => setTimeout(r, 60));
+                        continue;
+                    }
+
                     try {
                         const video = document.getElementById('scannerVideo');
                         if (video && video.readyState >= 2 && video.videoWidth > 16 && video.videoHeight > 16) {
@@ -494,7 +500,9 @@
                             const vh = video.videoHeight;
                             const rot = (typeof getTotalRotation === 'function') ? getTotalRotation() : 0;
                             const swap = (rot === 90 || rot === 270);
-                            const maxDim = 420;
+                            
+                            // High-quality preview resolution (720px max dimension, crisp text, 0.72 quality)
+                            const maxDim = 720;
                             let tw = swap ? vh : vw;
                             let th = swap ? vw : vh;
                             if (tw > maxDim || th > maxDim) {
@@ -512,17 +520,22 @@
                             ctx.drawImage(video, -drawW / 2, -drawH / 2, drawW, drawH);
                             ctx.restore();
 
-                            const blob = await new Promise(res => previewCanvas.toBlob(res, 'image/jpeg', 0.5));
+                            const blob = await new Promise(res => previewCanvas.toBlob(res, 'image/jpeg', 0.72));
                             if (blob && window.isRemoteShutterMode) {
-                                await fetch(`/api/preview/${USER_SESSION_ID}`, {
+                                previewInFlight = true;
+                                fetch(`/api/preview/${USER_SESSION_ID}`, {
                                     method: 'POST',
                                     headers: { 'Content-Type': 'image/jpeg' },
                                     body: blob
+                                }).finally(() => {
+                                    previewInFlight = false;
                                 });
                             }
                         }
-                    } catch (e) {}
-                    await new Promise(r => setTimeout(r, 300));
+                    } catch (e) {
+                        previewInFlight = false;
+                    }
+                    await new Promise(r => setTimeout(r, 100));
                 }
                 previewStreamLoopActive = false;
             }
@@ -1671,6 +1684,51 @@ if (isIvCamActive) {
             showToast(`Picture rotated ${total}° — tap Rotate again to cycle (0°→90°→180°→270°).`);
         }
 
+        // --- BLUR / SHARPNESS DETECTION ENGINE ---
+        // Uses Laplacian Variance across grayscale image data to reject out-of-focus captures
+        function calculateCanvasBlurScore(srcCanvas) {
+            try {
+                // Downscale to 320px width for fast sub-millisecond calculation
+                const sw = 320;
+                const sh = Math.max(10, Math.round(sw * (srcCanvas.height / srcCanvas.width)));
+                const c = document.createElement('canvas');
+                c.width = sw;
+                c.height = sh;
+                const ctx = c.getContext('2d');
+                ctx.drawImage(srcCanvas, 0, 0, sw, sh);
+                const imgData = ctx.getImageData(0, 0, sw, sh);
+                const data = imgData.data;
+
+                // Grayscale luminance array
+                const gray = new Float32Array(sw * sh);
+                for (let i = 0, j = 0; i < data.length; i += 4, j++) {
+                    gray[j] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+                }
+
+                // 3x3 Discrete Laplacian: [0, 1, 0, 1, -4, 1, 0, 1, 0]
+                let sum = 0;
+                let sumSq = 0;
+                let count = 0;
+                for (let y = 1; y < sh - 1; y++) {
+                    const row = y * sw;
+                    for (let x = 1; x < sw - 1; x++) {
+                        const idx = row + x;
+                        const lap = gray[idx - sw] + gray[idx + sw] + gray[idx - 1] + gray[idx + 1] - 4 * gray[idx];
+                        sum += lap;
+                        sumSq += lap * lap;
+                        count++;
+                    }
+                }
+                if (count === 0) return 0;
+                const mean = sum / count;
+                const variance = (sumSq / count) - (mean * mean);
+                return variance;
+            } catch (e) {
+                console.warn('Blur check error:', e);
+                return 100; // Fail-open if canvas security error
+            }
+        }
+
         function capturePageFromVideo() {
             const video = document.getElementById('scannerVideo');
             if (!video || !activeStream) return;
@@ -1714,6 +1772,39 @@ if (isIvCamActive) {
             ctx.scale(scaleFactor, scaleFactor);
             ctx.drawImage(video, -vw / 2, -vh / 2, vw, vh);
             ctx.restore();
+
+            // STRICT BLUR CHECK: Discard blurry photos to ensure AI only processes sharp order pads
+            const blurScore = calculateCanvasBlurScore(canvas);
+            console.log('Capture Sharpness Score (Laplacian variance):', blurScore);
+
+            const MIN_BLUR_THRESHOLD = 45;
+            if (blurScore < MIN_BLUR_THRESHOLD) {
+                console.warn(`Capture REJECTED due to blur: score ${blurScore.toFixed(1)} < ${MIN_BLUR_THRESHOLD}`);
+
+                // Play rejection error buzz
+                try {
+                    const actx = new (window.AudioContext || window.webkitAudioContext)();
+                    const osc = actx.createOscillator();
+                    osc.type = 'sawtooth';
+                    osc.connect(actx.destination);
+                    osc.frequency.setValueAtTime(220, actx.currentTime);
+                    osc.frequency.setValueAtTime(140, actx.currentTime + 0.15);
+                    osc.start();
+                    osc.stop(actx.currentTime + 0.35);
+                } catch(e) {}
+
+                showToast(`⚠️ Image Rejected: Photo is blurry (Score: ${Math.round(blurScore)}/45)! Please hold camera still.`);
+
+                // Notify phone remote shutter
+                if (window.isRemoteShutterMode && typeof USER_SESSION_ID !== 'undefined') {
+                    fetch(`/api/shutter/${USER_SESSION_ID}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ type: 'BLURRY_REJECTED', score: Math.round(blurScore), timestamp: Date.now() })
+                    }).catch(() => {});
+                }
+                return;
+            }
 
             canvas.toBlob((blob) => {
                 pageSeq += 1;
@@ -1853,33 +1944,55 @@ if (isIvCamActive) {
             return newRows;
         }
 
-        // --- DITTO MARKS PROCESSING (Article numbers like "-417" copy prefix from row above) ---
+        // --- DITTO MARKS & ARTICLE FAMILY PREFIX RESOLUTION ---
+        // Resolves ditto marks (", "", ,, ,- ) and carries over article family names
+        // e.g. "SLIDER-418" followed by '" 420' or '420' → "SLIDER-420"
+        function getArticlePrefix(article) {
+            if (!article) return null;
+            // Match word prefix (must start with letter, followed by letters/spaces/dashes and ending in delimiter e.g. "Slider - ", "SPIDER-", "PUMA ")
+            const m = article.trim().match(/^([A-Za-z][A-Za-z0-9\s_.'-]*?(?:[-–—/]\s*|\s+))(\d.*)$/);
+            return m ? m[1] : null;
+        }
+
         function processDittoMarks(rows) {
             if (!rows || rows.length === 0) return;
             
+            let lastPrefix = null;
             let lastValidArticle = "";
             
-            rows.forEach((row, idx) => {
-                const article = (row.article || "").trim();
-                
-                // Check if article starts with dash (ditto pattern like "-417", "--416", etc.)
-                if (article.startsWith("-")) {
-                    // Extract the suffix (everything after leading dashes)
-                    const suffix = article.replace(/^-+/, "");
-                    if (suffix && lastValidArticle) {
-                        // Find the prefix from last valid article (everything before last dash or number)
-                        // Pattern: "SLIDER-418" → prefix "SLIDER-", suffix "417" → "SLIDER-417"
-                        const prefixMatch = lastValidArticle.match(/^(.+?)[-\d]*$/);
-                        const prefix = prefixMatch ? prefixMatch[1] : lastValidArticle;
-                        // Clean up: ensure prefix ends with dash if it had one
-                        const cleanPrefix = prefix.endsWith("-") ? prefix : prefix + "-";
-                        row.article = cleanPrefix + suffix;
-                        row.splitFlagReasons = row.splitFlagReasons || [];
-                        row.splitFlagReasons.push(`Ditto resolved: ${cleanPrefix + suffix} (from ${lastValidArticle})`);
+            rows.forEach((row) => {
+                let art = (row.article || "").trim();
+                if (!art || art === "-" || art === "--") return;
+
+                // Detect explicit ditto/quote marks (e.g. '" 420', '", 420', '“420', ',, 420', '-420', '420"')
+                const hasDittoMark = /^["'“”„,\s\-_]+/.test(art) || /["'“”„,]$/.test(art);
+                const cleanSuffix = art.replace(/^["'“”„,\s\-_]+|["'“”„,\s\-_]+$/g, '').trim();
+
+                const curPrefix = getArticlePrefix(art);
+                if (curPrefix) {
+                    // Row has its own full prefix (e.g. "Spider - 418" or "Puma 01")
+                    lastPrefix = curPrefix;
+                    lastValidArticle = art;
+                } else if (hasDittoMark && cleanSuffix && lastPrefix) {
+                    // Explicit ditto mark with suffix (e.g. '" 420' under 'Slider - 418' → 'Slider - 420')
+                    const resolved = lastPrefix + cleanSuffix;
+                    row.article = resolved;
+                    lastValidArticle = resolved;
+                    row.splitFlagReasons = row.splitFlagReasons || [];
+                    row.splitFlagReasons.push(`Ditto prefix resolved: ${resolved}`);
+                } else if (/^\d+[a-zA-Z0-9\-_/]*$/.test(art) && lastPrefix) {
+                    // Row is purely a model number directly under an article family (e.g. '417' under 'Spider - 418' → 'Spider - 417')
+                    const resolved = lastPrefix + art;
+                    row.article = resolved;
+                    lastValidArticle = resolved;
+                    row.splitFlagReasons = row.splitFlagReasons || [];
+                    row.splitFlagReasons.push(`Family prefix inherited: ${resolved}`);
+                } else {
+                    // Check if it's a stand-alone brand word (e.g. "Hawai")
+                    if (!/^\d/.test(art) && art.length > 2) {
+                        lastPrefix = art + " ";
                     }
-                } else if (article && article !== "-") {
-                    // Valid article - update last valid
-                    lastValidArticle = article;
+                    lastValidArticle = art;
                 }
             });
         }
@@ -2372,8 +2485,13 @@ TICK MARKS / CHECKMARKS (✓) ARE NOT DIGITS: Some dealers mark a quantity numbe
 
 CROSS-OUTS / CORRECTIONS: If a number is struck through and a different number is written next to or above it, use ONLY the corrected (final) number — the struck-through one was replaced and should not appear in your output at all.
 
-DITTO MARKS (",", ",,", "-do-", "-||-", """, "11", "/ /", "Do"): 
-If you see ANY ditto mark or quotation mark signifying "same as above" in ANY column (Article, Colour, or Size), you MUST copy the exact value from the row immediately above it. Do NOT output the ditto mark itself.`;
+DITTO MARKS & ARTICLE FAMILY NAME CARRY-OVER (CRITICAL FOR FOOTWEAR PADS):
+- If an article family name/word is written on a row (e.g. "Slider - 418" or "SLIDER-418" or "Spider - 418"), and subsequent rows use inverted commas / ditto marks (e.g. '" 420', '", 420', '- 420') OR write just numbers under that category (e.g. '417', '442', '440'), you MUST carry over the full brand/word prefix to each row!
+  Example:
+  Row 1: "Slider - 418"
+  Row 2: '" 420' -> extract "article": "Slider - 420" (NOT just "420")
+  Row 3: '422'   -> extract "article": "Slider - 422"
+- If you see ANY ditto mark or quotation mark (", "", ,, ,-, -do-, -||-, "11", / /, Do) in ANY column (Article, Colour, or Size), you MUST copy the exact value from the row immediately above it. Do NOT output raw ditto marks or quotation marks.`;
 
             const payload = {
                 contents: [{

@@ -33,12 +33,15 @@ def get_or_create_session(sid: str) -> dict:
                 "latest_event": {"type": "INIT", "timestamp": time.time() * 1000},
                 "last_seen": time.time(),
                 "cond": threading.Condition(),
+                "preview_cond": threading.Condition(),
                 "preview_jpeg": None,
                 "preview_ts": 0.0,
             }
             print(f"[SESSION] Created: {sid!r}  (total active: {len(sessions)})", flush=True)
         else:
             sessions[sid]["last_seen"] = time.time()
+            if "preview_cond" not in sessions[sid]:
+                sessions[sid]["preview_cond"] = threading.Condition()
         return sessions[sid]
 
 
@@ -143,21 +146,38 @@ class ShutterHandler(SimpleHTTPRequestHandler):
             })
             return
 
-        # --- get latest live preview JPEG for a session ---
+        # --- get latest live preview JPEG for a session (supports long-polling ?since=<ms>&wait=<s>) ---
         prev_sid = self._session_id_from_path("preview")
         if prev_sid is not None:
             session = get_or_create_session(prev_sid)
+            qs = parse_qs(parsed.query)
+            try:
+                since = float(qs.get("since", ["0"])[0])
+                wait_s = min(float(qs.get("wait", ["1.5"])[0]), 3.0)
+            except ValueError:
+                since, wait_s = 0.0, 0.0
+
+            cond = session["preview_cond"]
+            if wait_s > 0 and session.get("preview_ts", 0) <= since:
+                with cond:
+                    if session.get("preview_ts", 0) <= since:
+                        cond.wait(timeout=wait_s)
+
             jpeg = session.get("preview_jpeg")
+            pts = session.get("preview_ts", 0)
             if not jpeg:
                 self.send_response(204)
                 self.send_header("Access-Control-Allow-Origin", "*")
                 self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
                 self.end_headers()
                 return
+
             self.send_response(200)
             self.send_header("Content-Type", "image/jpeg")
             self.send_header("Content-Length", str(len(jpeg)))
             self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Expose-Headers", "X-Frame-Time")
+            self.send_header("X-Frame-Time", str(pts))
             self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
             self.end_headers()
             self.wfile.write(jpeg)
@@ -178,9 +198,11 @@ class ShutterHandler(SimpleHTTPRequestHandler):
                 return
             body = self.rfile.read(content_length)
             session = get_or_create_session(prev_sid)
-            session["preview_jpeg"] = body
-            session["preview_ts"] = time.time() * 1000
-            self._send_json(200, {"status": "ok"})
+            with session["preview_cond"]:
+                session["preview_jpeg"] = body
+                session["preview_ts"] = time.time() * 1000
+                session["preview_cond"].notify_all()
+            self._send_json(200, {"status": "ok", "ts": session["preview_ts"]})
             return
 
         sid = self._session_id_from_path()
