@@ -2018,6 +2018,8 @@ if (isIvCamActive) {
                         art = art.replace(/^sl[\s\-]*/i, 'Slider - ');
                     } else if (/^evg[\s\-]/i.test(art)) {
                         art = art.replace(/^evg[\s\-]*/i, 'Evg - ');
+                    } else if (/^k[\-_]i[nh][\-_]/i.test(art)) {
+                        art = art.replace(/^k[\-_]i[nh][\-_]*/i, 'K-IG-');
                     }
 
                     const hasDittoMark = /^["'“”„,\s\-–—^/]+/.test(art) || /["'“”„^]+$/.test(art);
@@ -2089,6 +2091,8 @@ if (isIvCamActive) {
                         art = art.replace(/^sl[\s\-]*/i, 'Slider - ');
                     } else if (/^evg[\s\-]/i.test(art)) {
                         art = art.replace(/^evg[\s\-]*/i, 'Evg - ');
+                    } else if (/^k[\-_]i[nh][\-_]/i.test(art)) {
+                        art = art.replace(/^k[\-_]i[nh][\-_]*/i, 'K-IG-');
                     }
 
                     // 3. Detect ditto marks with trailing numbers/suffix (e.g. '" 420', ', 417', '^ 443', '-04', '"27"')
@@ -2836,13 +2840,13 @@ CRITICAL INSTRUCTIONS:
    - "size": size string (e.g. "7x10", "11x12", "2x5", "4x5", "6x8, 9x1"). If a ditto mark (", ,, -, ---, -------) is written in the size column, copy the size from above!
    - "qty": the FULL quantity as written (e.g. "10", "12 ct", "1+1", "2+2 , 2+2+2", "6"). Preserve "+" formulas!
 
-8. 2-STORY FRACTION COMPACT ORDERS (e.g. "K-IN-255-" over "2x5", and "BR/TN" over "3"):
+8. 2-STORY FRACTION COMPACT ORDERS (e.g. "K-IG-255-" over "2x5", and "BR/TN" over "3"):
    When items are written in numerator / denominator fraction format with horizontal divider lines:
-   - Numerator (top left) = Article number (e.g. "K-IN-255" or "K-IG-255")
-   - Denominator (bottom left) = Size (e.g. "2x5")
-   - Numerator (top right) = Colour (e.g. "BR/TN")
-   - Denominator (bottom right) = Quantity (e.g. "3")
-   Output this as a normal clean item row: { "article": "K-IN-255", "colour": "BR/TN", "size": "2x5", "qty": "3" }.
+   - Numerator (top left) = Article number ("K-IG-255" — cursive uppercase "G" is often looped like "In" or "IH", the brand article is always "K-IG-255")
+   - Denominator (bottom left) = Size ("2x5")
+   - Numerator (top right) = Colour ("BR/TN")
+   - Denominator (bottom right) = Quantity ("3")
+   Output this as a normal clean item row: { "article": "K-IG-255", "colour": "BR/TN", "size": "2x5", "qty": "3" }.
 
 9. CANCELLED / STRUCK-THROUGH ROWS: If a horizontal pen line is drawn through an entire row (e.g. "Speed 13" or "Speed - 05" crossed out), that row is CANCELLED! DO NOT include cancelled rows in "items"!
 
