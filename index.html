@@ -1747,8 +1747,8 @@ if (isIvCamActive) {
             // Debug logging
             console.log('Capture:', { vw, vh, rot, swap, devicePortrait: isDevicePortrait(), contentPortrait: vh > vw, baseRot: autoBaseRotation(), offset: getRotationOffset() });
 
-            // Exact Vercel App image scaling (800px max dimension, 0.6 JPEG quality)
-            const maxDim = 800;
+            // High-resolution image scaling for crystal-clear handwriting OCR (1500px, 0.82 quality)
+            const maxDim = 1500;
             let targetW = swap ? vh : vw;
             let targetH = swap ? vw : vh;
             if (targetW > maxDim || targetH > maxDim) {
@@ -1833,7 +1833,7 @@ if (isIvCamActive) {
 
                 // AUTO-EXTRACT: read this page straight into the Excel table
                 autoExtractQueue();
-            }, 'image/jpeg', 0.6);
+            }, 'image/jpeg', 0.82);
         }
 
         // --- AUTO-EXTRACT: page photo -> AI -> row in table (no batch tap needed) ---
@@ -1936,6 +1936,21 @@ if (isIvCamActive) {
             // Post-process: handle ditto marks for article numbers (e.g., "SLIDER-418" then "-417" → "SLIDER-417")
             processDittoMarks(newRows);
 
+            // Verify extracted total against handwritten bottom total if present
+            if (result && result.pageTotal) {
+                const totalExtracted = newRows.reduce((sum, r) => sum + (parseInt(r.qty, 10) || 0), 0);
+                const pageTargetTotal = parseInt(result.pageTotal, 10);
+                if (pageTargetTotal && !isNaN(pageTargetTotal)) {
+                    if (totalExtracted === pageTargetTotal) {
+                        console.log(`✓ 100% Total Match for ${pageLabel}: Extracted ${totalExtracted} == Handwritten Page Total ${pageTargetTotal}`);
+                        showToast(`✓ ${pageLabel}: 100% Match! Extracted ${totalExtracted} matches page total (${pageTargetTotal})`);
+                    } else {
+                        console.warn(`Total mismatch for ${pageLabel}: Extracted ${totalExtracted} vs Handwritten Total ${pageTargetTotal}`);
+                        showToast(`ℹ️ ${pageLabel}: Extracted ${totalExtracted} qty (Sheet says ${pageTargetTotal})`);
+                    }
+                }
+            }
+
             masterRows = [...masterRows, ...newRows];
             renderTable(masterRows);
             updateStats();
@@ -1945,12 +1960,13 @@ if (isIvCamActive) {
         }
 
         // --- DITTO MARKS & ARTICLE FAMILY PREFIX RESOLUTION ---
-        // Resolves ditto marks (", "", ,, ,- ) and carries over article family names
-        // e.g. "SLIDER-418" followed by '" 420' or '420' → "SLIDER-420"
+        // Resolves ditto marks (", "", ,, ,-, ^, ✓) and carries over article family names
+        // e.g. "SLIDER-418" followed by '" 420' or '420' → "SLIDER-420", or ',' → full previous article
         function getArticlePrefix(article) {
             if (!article) return null;
-            // Match word prefix (must start with letter, followed by letters/spaces/dashes and ending in delimiter e.g. "Slider - ", "SPIDER-", "PUMA ")
-            const m = article.trim().match(/^([A-Za-z][A-Za-z0-9\s_.'-]*?(?:[-–—/]\s*|\s+))(\d.*)$/);
+            const clean = article.trim();
+            // Match word prefix (e.g. "Slider - ", "SPIDER-", "PUMA ", "USA - ", "Evg - ")
+            const m = clean.match(/^([A-Za-z][A-Za-z0-9\s_.'-]*?(?:[-–—/]\s*|\s+))(\d.*)$/);
             return m ? m[1] : null;
         }
 
@@ -1962,37 +1978,55 @@ if (isIvCamActive) {
             
             rows.forEach((row) => {
                 let art = (row.article || "").trim();
-                if (!art || art === "-" || art === "--") return;
+                
+                // 1. Pure ditto marks with NO number/suffix (e.g. '"', ',', '-do-', 'same', '-')
+                if (!art || /^["'“”„,\s\-_do|/]+$/i.test(art)) {
+                    if (lastValidArticle) {
+                        row.article = lastValidArticle;
+                        row.splitFlagReasons = row.splitFlagReasons || [];
+                        row.splitFlagReasons.push(`Ditto full article copied: ${lastValidArticle}`);
+                    }
+                    return;
+                }
 
-                // Detect explicit ditto/quote marks (e.g. '" 420', '", 420', '“420', ',, 420', '-420', '420"')
-                const hasDittoMark = /^["'“”„,\s\-_]+/.test(art) || /["'“”„,]$/.test(art);
-                const cleanSuffix = art.replace(/^["'“”„,\s\-_]+|["'“”„,\s\-_]+$/g, '').trim();
+                // 2. Expand common Indian footwear abbreviations at start of article
+                if (/^sl[\s\-]/i.test(art)) {
+                    art = art.replace(/^sl[\s\-]*/i, 'Slider - ');
+                } else if (/^evg[\s\-]/i.test(art)) {
+                    art = art.replace(/^evg[\s\-]*/i, 'Evg - ');
+                }
+
+                // 3. Detect ditto marks with trailing numbers/suffix (e.g. '" 420', ', 417', '^ 443', '-04', '"27"')
+                const hasDittoMark = /^["'“”„,\s\-–—^/]+/.test(art) || /["'“”„^]+$/.test(art);
+                const cleanSuffix = art.replace(/^["'“”„,\s\-–—^/]+|["'“”„^]+$/g, '').trim();
 
                 const curPrefix = getArticlePrefix(art);
                 if (curPrefix) {
-                    // Row has its own full prefix (e.g. "Spider - 418" or "Puma 01")
+                    // Row has its own brand prefix (e.g. "Spider - 418" or "USA - 02")
                     lastPrefix = curPrefix;
                     lastValidArticle = art;
+                    row.article = art;
                 } else if (hasDittoMark && cleanSuffix && lastPrefix) {
-                    // Explicit ditto mark with suffix (e.g. '" 420' under 'Slider - 418' → 'Slider - 420')
+                    // Explicit ditto mark with suffix (e.g. ', 417' under 'Spider - 418' -> 'Spider - 417')
                     const resolved = lastPrefix + cleanSuffix;
                     row.article = resolved;
                     lastValidArticle = resolved;
                     row.splitFlagReasons = row.splitFlagReasons || [];
                     row.splitFlagReasons.push(`Ditto prefix resolved: ${resolved}`);
                 } else if (/^\d+[a-zA-Z0-9\-_/]*$/.test(art) && lastPrefix) {
-                    // Row is purely a model number directly under an article family (e.g. '417' under 'Spider - 418' → 'Spider - 417')
+                    // Row is a number directly under a brand family (e.g. '405', '441', '402' under 'Spider - 418')
                     const resolved = lastPrefix + art;
                     row.article = resolved;
                     lastValidArticle = resolved;
                     row.splitFlagReasons = row.splitFlagReasons || [];
                     row.splitFlagReasons.push(`Family prefix inherited: ${resolved}`);
                 } else {
-                    // Check if it's a stand-alone brand word (e.g. "Hawai")
+                    // Standalone brand word or other format
                     if (!/^\d/.test(art) && art.length > 2) {
-                        lastPrefix = art + " ";
+                        lastPrefix = art + " - ";
                     }
                     lastValidArticle = art;
+                    row.article = art;
                 }
             });
         }
@@ -2160,8 +2194,8 @@ if (isIvCamActive) {
                     const canvas = document.getElementById('conversionCanvas');
                     const ctx = canvas.getContext('2d');
                     
-                    // Force max dimension to 800px to keep payload size extremely small (< 100kb usually)
-                    const maxDim = 800; 
+                    // High-resolution image scaling for crystal-clear handwriting OCR (1500px, 0.82 quality)
+                    const maxDim = 1500; 
                     let width = img.width;
                     let height = img.height;
                     
@@ -2180,8 +2214,8 @@ if (isIvCamActive) {
                     ctx.drawImage(img, 0, 0, width, height);
                     URL.revokeObjectURL(url);
                     
-                    // Compress JPEG heavily to 0.6 quality
-                    const dataUrl = canvas.toDataURL('image/jpeg', 0.6);
+                    // Compress JPEG cleanly with 0.82 quality for handwriting clarity
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
                     resolve(dataUrl.split(',')[1]);
                 };
                 img.onerror = (err) => {
@@ -2464,34 +2498,36 @@ if (isIvCamActive) {
             const base64Data = await fileToNormalizedBase64(fileObj.file);
             const topDealer = document.getElementById('topDealerInput').value.trim();
 
-            const prompt = `You are an expert handwriting OCR engine for footwear order pads.
-Analyze this order form page line-by-line and return a JSON object.
+            const prompt = `You are an expert handwriting OCR engine for Indian footwear order pads.
+Analyze this order form page line-by-line and return a JSON object with 100% accuracy.
 
 CRITICAL INSTRUCTIONS:
 1. "pageNo": "${pageLabel}"
 2. "dealerName": extracted dealer name written at the top header of the pad. (If blank/unclear, use "${topDealer || 'VENUS ENTERPRISES'}")
 3. "station": extracted station or town name (or "")
-4. "monthLabels": SOME order pads write month names (e.g. "JULY", "AUG", "SEP" or similar) as small column headers directly above the QTY column, meaning the numbers in that row are a dispatch schedule (one quantity per month), NOT one quantity per colour/size. Look carefully near the top of the QTY column for any such handwritten labels. If you find them, return them as an array in the order they appear left-to-right (e.g. ["July","August","September"]). If there are no such month labels visible anywhere, return an empty array [].
-5. COLUMN ORDER VARIES between pads — some list Colours before Size, others list Size before Colours. Always read the actual printed column headers on THIS page to know which is which; never assume a fixed order from memory.
-6. "items": array of item rows written on the sheet. Each item must contain:
-   - "article": article / model number. Be EXTREMELY careful with numbers. Double check 9s and 3s (e.g. 6999-04, not 6939-04).
-   - "colour": list of colors exactly as written, keep "+" or spaces between multiple colours on one line (e.g., "BK+BR+TAN" or "BK BRN TAN" or "BK/Red"). Some dealers write a generic label like "Mix" or "All" in this column and then write the ACTUAL colour breakdown as small handwritten notes directly above the quantity numbers (often in a different ink colour) — if you see this pattern, use those colour notes above the QTY column instead of the generic "Mix"/"All" label. If "monthLabels" is non-empty for this page, still write the colour(s) exactly as shown on that line — do not try to split them yourself.
-   - "size": size string exactly as written, keep multiple sizes space-separated if the line lists more than one (e.g. "6x10" or "6x9 7x10 8x10")
-   - "qty": the FULL quantity exactly as written INCLUDING every "+" sign and the "=" total if present (e.g. "5", "5+5+5=15", "3+3"). NEVER collapse this down to just the final total — the individual numbers are needed to split the row by colour, size, or month. This is the single most important field to get exactly right.
+4. "pageTotal": the handwritten number written inside the printed "TOTAL" box at the bottom right of the table (e.g. "206", "166", "51"). Cross-check that the sum of all valid item quantities matches this total!
+5. "monthLabels": SOME order pads write month names as small column headers above QTY. If present, return array; else [].
+6. COLUMN ORDER: Read the actual printed headers on THIS page (ARTICLE NO., COLOURS, SIZE, QTY).
 
-STRICT FIELD SEPARATION — "colour" and "qty" must never mix content: the "colour" field must contain ONLY colour codes/names — no digits, no "+" signs. The "qty" field must contain ONLY numbers, "+" signs, and "=" — no letters. On messy handwritten lines (colour notes squeezed in above the quantity numbers, corrections, cross-outs, different pen colours overlapping), it can be tempting to accidentally pull a stray digit into the colour field or a stray letter into the qty field — do not do this. Read the colour labels and the quantity digits as two completely separate pieces of information, even when they are physically close together or overlapping on the page, and place each into its correct field only.
+7. "items": array of item rows written on the sheet. Each item must contain:
+   - "article": FULL article / model number.
+     * BRAND PREFIX CARRY-OVER: Often an article family is written on the first row (e.g. "Spider - 418" or "Slider 434" or "USA - 02" or "Cross - 201").
+       Subsequent rows below it often write a ditto mark with a number (e.g. ', 417', '" 442', '- 04') OR write just the number (e.g. '405', '441', '402', '27', '29').
+       YOU MUST CARRY OVER THE FULL BRAND PREFIX:
+       - Row 1: "Spider - 418"
+       - Row 2: ', 417'  --> "Spider - 417"
+       - Row 3: '405'    --> "Spider - 405"
+       - Row 15: "USA - 02"
+       - Row 16: ', 04'  --> "USA - 04"
+     * PURE DITTO MARKS: If an Article row has only a quote '"' or comma ',' with no number, copy the full article name from the row directly above it!
+     * ABBREVIATIONS: Expand "Sl" or "Sl-" to "Slider -" (e.g. "Sl - 436" -> "Slider - 436"). "Evg" means "Evg - ".
+   - "colour": list of colors exactly as written. Dealers often write Hindi or mixed English/Hindi notes in parentheses like "(डाक नही)" (Dark nahi), "(Dk नही)", "(P. 405 नही)". Keep these notes in the "colour" column!
+   - "size": size string (e.g. "7x10", "11x12", "2x5", "4x5"). If a ditto mark is written in the size column, copy the size from above!
+   - "qty": the FULL quantity as written (e.g. "10", "12 ct", "1+1", "1+1+1+1", "6"). Preserve "+" formulas!
 
-TICK MARKS / CHECKMARKS (✓) ARE NOT DIGITS: Some dealers mark a quantity number with a small tick or checkmark (often in red ink) to show it's been verified/counted. This tick is NOT part of the number and must NEVER be read as a "1", "2", part of the number's shape, or an extra addend — it is purely a verification mark and should be ignored completely when reading the quantity.
+8. CANCELLED / STRUCK-THROUGH ROWS: If a horizontal pen line is drawn through an entire row (e.g. "Speed 13" or "Speed - 05" crossed out), that row is CANCELLED! DO NOT include cancelled rows in "items"!
 
-CROSS-OUTS / CORRECTIONS: If a number is struck through and a different number is written next to or above it, use ONLY the corrected (final) number — the struck-through one was replaced and should not appear in your output at all.
-
-DITTO MARKS & ARTICLE FAMILY NAME CARRY-OVER (CRITICAL FOR FOOTWEAR PADS):
-- If an article family name/word is written on a row (e.g. "Slider - 418" or "SLIDER-418" or "Spider - 418"), and subsequent rows use inverted commas / ditto marks (e.g. '" 420', '", 420', '- 420') OR write just numbers under that category (e.g. '417', '442', '440'), you MUST carry over the full brand/word prefix to each row!
-  Example:
-  Row 1: "Slider - 418"
-  Row 2: '" 420' -> extract "article": "Slider - 420" (NOT just "420")
-  Row 3: '422'   -> extract "article": "Slider - 422"
-- If you see ANY ditto mark or quotation mark (", "", ,, ,-, -do-, -||-, "11", / /, Do) in ANY column (Article, Colour, or Size), you MUST copy the exact value from the row immediately above it. Do NOT output raw ditto marks or quotation marks.`;
+9. VERIFY WITH BOTTOM TOTAL: Before completing, sum all the quantities in "items" and check against the "TOTAL" box at the bottom. If they do not match, re-read each row to ensure no row was skipped and every digit is correct!`;
 
             const payload = {
                 contents: [{
@@ -2509,6 +2545,7 @@ DITTO MARKS & ARTICLE FAMILY NAME CARRY-OVER (CRITICAL FOR FOOTWEAR PADS):
                             pageNo: { type: "STRING" },
                             dealerName: { type: "STRING" },
                             station: { type: "STRING" },
+                            pageTotal: { type: "STRING" },
                             monthLabels: { type: "ARRAY", items: { type: "STRING" } },
                             items: {
                                 type: "ARRAY",
