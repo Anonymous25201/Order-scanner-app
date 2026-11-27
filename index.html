@@ -926,7 +926,7 @@
                             <th class="py-3 px-4">Colour</th>
                             <th class="py-3 px-4">Size</th>
                             <th class="py-3 px-4 text-right">Qty</th>
-                            <th class="py-3 px-4 text-center">Action</th>
+                            <th class="py-3 px-4 text-center whitespace-nowrap min-w-[85px]">Action</th>
                         </tr>
                     </thead>
                     <tbody id="tableBody" class="divide-y divide-slate-700/60 text-slate-300 font-medium">
@@ -2364,6 +2364,52 @@ if (isIvCamActive) {
             }, 60);
         }
 
+        // Insert a new blank row immediately below a specific row
+        function insertRowAfter(targetRowId) {
+            const targetIdx = masterRows.findIndex(r => r.id === targetRowId);
+            if (targetIdx === -1) {
+                return addNewRow();
+            }
+            const targetRow = masterRows[targetIdx];
+            const newId = crypto.randomUUID();
+            const newRow = {
+                id: newId,
+                groupId: targetRow.groupId || crypto.randomUUID(),
+                page: targetRow.page || "Page 1",
+                dealer: targetRow.dealer || document.getElementById('topDealerInput').value.trim() || "",
+                station: targetRow.station || "",
+                article: "",
+                colour: "",
+                size: "",
+                qty: 0,
+                month: "",
+                splitFlagReasons: [],
+                masterFlagReasons: []
+            };
+
+            // Insert directly below the clicked row
+            masterRows.splice(targetIdx + 1, 0, newRow);
+            saveState();
+
+            // Clear filter if active so the user can immediately see the newly inserted row
+            const searchInput = document.getElementById('searchInput');
+            if (searchInput && searchInput.value) {
+                searchInput.value = '';
+            }
+
+            renderTable(masterRows);
+            updateStats();
+            showToast(`Inserted new row below ${targetRow.article ? '"' + targetRow.article + '"' : 'row'}.`);
+
+            setTimeout(() => {
+                const el = document.getElementById(`artInput-${newId}`);
+                if (el) {
+                    el.focus();
+                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            }, 60);
+        }
+
         function clearAll() {
             if (isScanning) {
                 showToast("Please wait — scanning is still running.");
@@ -3023,8 +3069,11 @@ CRITICAL INSTRUCTIONS:
                                 class="w-24 text-right bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-emerald-400 rounded-lg px-2.5 py-1.5 text-xs font-black text-emerald-400 focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-emerald-500 ml-auto"
                             />
                         </td>
-                        <td class="py-1 px-2 text-center">
-                            <button onclick="deleteRow('${r.id}')" class="text-slate-500 hover:text-red-400 p-1.5 rounded-lg hover:bg-red-500/10 transition" title="Delete Row">
+                        <td class="py-1 px-2 text-center whitespace-nowrap">
+                            <button onclick="insertRowAfter('${r.id}')" class="text-emerald-400 hover:text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900 border border-emerald-700/60 p-1.5 rounded-lg transition mr-1.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Add row below this row">
+                                <i class="fa-solid fa-plus text-xs"></i>
+                            </button>
+                            <button onclick="deleteRow('${r.id}')" class="text-slate-500 hover:text-red-400 p-1.5 rounded-lg hover:bg-red-500/10 transition active:scale-95 inline-flex items-center justify-center" title="Delete Row">
                                 <i class="fa-solid fa-trash text-xs"></i>
                             </button>
                         </td>
