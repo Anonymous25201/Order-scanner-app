@@ -592,77 +592,82 @@
         <!-- ==========================================
              1. HEADER BANNER & DEALER CONFIG
              ========================================== -->
-        <div class="bg-gradient-to-r from-indigo-950 via-slate-800 to-indigo-900 border border-slate-700 p-6 rounded-3xl shadow-2xl space-y-4">
+        <div class="bg-gradient-to-r from-indigo-950 via-slate-800 to-indigo-900 border border-slate-700 p-6 rounded-3xl shadow-2xl space-y-5">
             
-            <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 border-b border-slate-700/60 pb-4">
-                <div class="space-y-1 w-full lg:w-2/3">
-                    <div class="inline-flex items-center gap-2 bg-indigo-500/20 text-indigo-300 text-xs px-3 py-1 rounded-full font-semibold border border-indigo-500/30">
-                        <i class="fa-solid fa-store text-indigo-400"></i> Primary Dealer Focus
+            <!-- App Brand Header with Live AI Status -->
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-700/60 pb-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-emerald-500 flex items-center justify-center text-white text-xl shadow-lg shadow-indigo-500/20">
+                        <i class="fa-solid fa-shoe-prints"></i>
                     </div>
-                    
-                    <!-- TOP DEALER NAME DISPLAY / OVERRIDE INPUT -->
-                    <div class="pt-2">
-                        <label class="block text-[11px] uppercase tracking-wider font-bold text-slate-400 mb-1">
-                            Dealer Name / डीलर का नाम
-                        </label>
-                        <div class="relative">
-                            <i class="fa-solid fa-building absolute left-3.5 top-3.5 text-indigo-400 text-sm"></i>
-                            <input 
-                                type="text" 
-                                id="topDealerInput" 
-                                placeholder="e.g. VENUS ENTERPRISES / MAHALAXMI FOOTWEAR" 
-                                value="VENUS ENTERPRISES" 
-                                class="w-full pl-10 pr-4 py-2.5 bg-slate-950/90 border border-indigo-500/50 rounded-xl text-lg font-black text-white focus:outline-none focus:ring-2 focus:ring-indigo-400 tracking-wide shadow-inner"
-                            >
-                        </div>
+                    <div>
+                        <h1 class="text-xl md:text-2xl font-black text-white tracking-tight flex items-center gap-2">
+                            Indus Order Pad Scanner
+                        </h1>
+                        <p class="text-xs text-slate-300 font-medium">Footwear Handwriting AI Converter / जूता-चप्पल आर्डर स्कैनर</p>
                     </div>
                 </div>
 
-                <div class="flex flex-wrap gap-2.5 w-full lg:w-auto justify-start lg:justify-end">
+                <div class="flex items-center gap-2 self-end sm:self-auto">
+                    <!-- AI Status Pill (Safe, no key exposed) -->
+                    <div id="aiStatusBadge" class="bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 shadow-sm">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span>AI Ready / तैयार है</span>
+                    </div>
+                    <!-- Discrete Settings Cog for Backend Key Setup -->
+                    <button 
+                        onclick="openApiKeyModal()" 
+                        class="text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-700 p-2 rounded-xl transition border border-slate-700 text-xs shadow-sm"
+                        title="AI Backend Setup / सेटिंग्स"
+                    >
+                        <i class="fa-solid fa-gear text-sm"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Party/Dealer Name & Export Actions Row -->
+            <div class="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-4">
+                <!-- Dealer Name Input -->
+                <div class="flex-1">
+                    <label class="block text-xs font-bold text-indigo-300 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                        <i class="fa-solid fa-store text-indigo-400"></i> Dealer / Party Name (व्यापारी का नाम):
+                    </label>
+                    <div class="relative">
+                        <i class="fa-solid fa-building absolute left-3.5 top-3.5 text-indigo-400 text-sm"></i>
+                        <input 
+                            type="text" 
+                            id="topDealerInput" 
+                            placeholder="e.g. VENUS ENTERPRISES / MAHALAXMI FOOTWEAR" 
+                            value="VENUS ENTERPRISES" 
+                            class="w-full pl-10 pr-4 py-2.5 bg-slate-950/90 border border-indigo-500/50 rounded-xl text-base md:text-lg font-black text-white focus:outline-none focus:ring-2 focus:ring-indigo-400 tracking-wide shadow-inner"
+                        >
+                    </div>
+                </div>
+
+                <!-- Export & Clear Buttons -->
+                <div class="flex flex-wrap gap-2.5 items-end justify-start lg:justify-end pt-1">
                     <button 
                         onclick="downloadExcel()" 
                         id="btnExcel" 
-                        class="flex-1 lg:flex-none bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-3 px-5 rounded-xl shadow-lg transition active:scale-95 flex items-center justify-center gap-2 text-sm"
+                        class="flex-1 sm:flex-none bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black py-3 px-6 rounded-xl shadow-lg shadow-emerald-900/40 transition active:scale-95 flex items-center justify-center gap-2 text-sm"
                     >
-                        <i class="fa-solid fa-file-excel text-lg"></i>
-                        <span>Export Excel (.xlsx) / एक्सेल फाइल बनाएं</span>
+                        <i class="fa-solid fa-file-excel text-lg text-emerald-200"></i>
+                        <span>Export Excel (.xlsx) / एक्सेल बनाएं</span>
                     </button>
                     <button 
                         onclick="clearAll()" 
-                        class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium py-3 px-4 rounded-xl shadow transition text-sm"
-                        title="Reset & Clear All"
+                        class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium py-3 px-4 rounded-xl shadow transition text-sm active:scale-95"
+                        title="Reset & Clear All / सब साफ़ करें"
                     >
-                        <i class="fa-solid fa-rotate-left"></i>
+                        <i class="fa-solid fa-rotate-left mr-1"></i> Reset
                     </button>
                 </div>
             </div>
 
-            <!-- Gemini API Key Bar -->
-            <div class="bg-slate-950/80 border border-indigo-500/30 rounded-2xl p-3.5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 text-xs">
-                <div class="flex items-center gap-2 text-slate-300">
-                    <i class="fa-solid fa-key text-amber-400 text-sm"></i>
-                    <span class="font-bold">Gemini API Key:</span>
-                </div>
-                
-                <div class="flex flex-col sm:flex-row gap-2 flex-1 max-w-xl">
-                    <input 
-                        type="password" 
-                        id="apiKeyInput" 
-                        placeholder="Paste AIzaSy... API Key here" 
-                        class="flex-1 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-white font-mono focus:outline-none focus:ring-1 focus:ring-indigo-400 text-xs"
-                    >
-                    <button 
-                        onclick="saveApiKey()" 
-                        class="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-4 py-1.5 rounded-lg transition active:scale-95 flex items-center justify-center gap-1.5"
-                    >
-                        <i class="fa-solid fa-floppy-disk"></i> Save Key
-                    </button>
-                </div>
-            </div>
-
-            <p class="text-slate-400 text-xs flex items-center gap-1.5">
-                <i class="fa-solid fa-circle-info text-indigo-400"></i>
-                Open this page on your <b class="text-slate-200">phone</b> and tap <b class="text-emerald-400">Phone Camera Scan</b> — snap each order pad page and Gemini AI extracts article numbers, colors, sizes and quantities into the table instantly. No file transfer to PC needed. When finished, tap <b class="text-emerald-400">Export Excel (.xlsx)</b>.
+            <!-- Simple Friendly Tip -->
+            <p class="text-slate-400 text-xs flex items-center gap-2 pt-1">
+                <i class="fa-solid fa-circle-check text-emerald-400 text-sm shrink-0"></i>
+                <span>Direct AI Scanner is active. Scan order pad pages with your phone or upload photos below — extracted rows will appear in the table automatically.</span>
             </p>
         </div>
 
@@ -1148,6 +1153,51 @@
         </div>
     </div>
 
+    <!-- Backend API Key Setup Modal (Safe, Hidden from Daily Users) -->
+    <div id="apiKeyModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl relative">
+            <button onclick="closeApiKeyModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white text-lg">✕</button>
+            
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center text-lg">
+                    <i class="fa-solid fa-key"></i>
+                </div>
+                <div>
+                    <h3 class="text-base font-bold text-white">Google Gemini API Key Setup</h3>
+                    <p class="text-xs text-slate-400">Permanent Server Backend Integration</p>
+                </div>
+            </div>
+
+            <p class="text-xs text-slate-300 leading-relaxed">
+                Enter your Google Gemini API key once. It will be <b>permanently integrated into the server backend</b> so all users and connected phones can use the AI scanner directly without needing any technical configuration.
+            </p>
+
+            <div class="space-y-1.5">
+                <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider">Gemini API Key:</label>
+                <input 
+                    type="password" 
+                    id="serverApiKeyInput" 
+                    placeholder="AIzaSy..." 
+                    class="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+            </div>
+
+            <div class="flex items-center justify-between gap-3 pt-2 border-t border-slate-800">
+                <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-xs text-indigo-400 hover:underline flex items-center gap-1">
+                    <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i> Get Free Key
+                </a>
+                <div class="flex gap-2">
+                    <button onclick="closeApiKeyModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold transition">
+                        Cancel
+                    </button>
+                    <button onclick="saveServerApiKey()" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition shadow-lg flex items-center gap-1.5">
+                        <i class="fa-solid fa-floppy-disk"></i> Save Key
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Hidden Canvas for Image Resizing & Compression -->
     <canvas id="conversionCanvas" class="hidden"></canvas>
 
@@ -1188,11 +1238,13 @@
             const storedKey = localStorage.getItem('gemini_ocr_api_key');
             if (storedKey) {
                 userApiKey = storedKey;
-                document.getElementById('apiKeyInput').value = storedKey;
             }
 
             loadState();
             
+            // Check server backend AI configuration status
+            checkServerConfig();
+
             // Initialize Master Catalog autocomplete datalist & restore toggle
             initCatalogDatalist();
             const savedMatch = localStorage.getItem('order_scanner_match_catalog');
@@ -1231,7 +1283,6 @@
                 applyVideoOrientation();
                 const modal = document.getElementById('usbCamModal');
                 if (activeStream && modal && !modal.classList.contains('hidden')) {
-                    // Re-open the stream so the frame matches the new holding position
                     const sel = document.getElementById('cameraSourceSelect');
                     startCameraStream(sel && sel.value ? sel.value : null, false);
                 }
@@ -1243,19 +1294,81 @@
             }
         };
 
-        function getActiveApiKey() {
-            return apiKey || userApiKey || document.getElementById('apiKeyInput').value.trim();
+        function openApiKeyModal() {
+            const modal = document.getElementById('apiKeyModal');
+            if (modal) {
+                modal.classList.remove('hidden');
+                const inp = document.getElementById('serverApiKeyInput');
+                if (inp) {
+                    inp.value = userApiKey || localStorage.getItem('gemini_ocr_api_key') || '';
+                    setTimeout(() => inp.focus(), 50);
+                }
+            }
         }
 
-        function saveApiKey() {
-            const keyVal = document.getElementById('apiKeyInput').value.trim();
+        function closeApiKeyModal() {
+            const modal = document.getElementById('apiKeyModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        async function saveServerApiKey() {
+            const input = document.getElementById('serverApiKeyInput');
+            const keyVal = input ? input.value.trim() : '';
             if (!keyVal) {
-                showToast("Please enter a valid API key.");
+                showToast("Please enter a valid Gemini API Key.");
                 return;
             }
-            userApiKey = keyVal;
-            userStorage.setItem('ocr_api_key', keyVal);
-            showToast("Gemini API key saved successfully!");
+            try {
+                const resp = await fetch('/api/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ gemini_api_key: keyVal })
+                });
+                userApiKey = keyVal;
+                try { localStorage.setItem('gemini_ocr_api_key', keyVal); } catch(e){}
+                updateAiStatusBadge(true);
+                closeApiKeyModal();
+                showToast("✓ API Key permanently saved to backend!");
+            } catch (e) {
+                userApiKey = keyVal;
+                try { localStorage.setItem('gemini_ocr_api_key', keyVal); } catch(err){}
+                updateAiStatusBadge(true);
+                closeApiKeyModal();
+                showToast("✓ API Key saved.");
+            }
+        }
+
+        async function checkServerConfig() {
+            try {
+                const resp = await fetch('/api/config');
+                if (resp.ok) {
+                    const data = await resp.json();
+                    updateAiStatusBadge(Boolean(data.has_key || userApiKey));
+                    return data;
+                }
+            } catch (e) {
+                console.warn('Backend /api/config check failed:', e);
+            }
+            updateAiStatusBadge(Boolean(userApiKey));
+            return null;
+        }
+
+        function updateAiStatusBadge(isReady) {
+            const badge = document.getElementById('aiStatusBadge');
+            if (!badge) return;
+            if (isReady) {
+                badge.className = "bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 shadow-sm";
+                badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span><span>AI Ready / तैयार है</span>`;
+                badge.onclick = null;
+            } else {
+                badge.className = "bg-amber-500/15 border border-amber-500/40 text-amber-300 px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 shadow-sm cursor-pointer hover:bg-amber-500/25 transition";
+                badge.innerHTML = `<i class="fa-solid fa-key text-amber-400"></i><span>Setup AI Key / की दर्ज करें</span>`;
+                badge.onclick = openApiKeyModal;
+            }
+        }
+
+        function getActiveApiKey() {
+            return apiKey || userApiKey || localStorage.getItem('gemini_ocr_api_key') || "";
         }
 
         document.getElementById('topDealerInput').addEventListener('input', function(e) {
@@ -2641,7 +2754,42 @@ if (isIvCamActive) {
         }
 
         async function callGeminiApiWithFallback(payload, key) {
-            let lastError = null;
+            // 1. Primary: Use secure server backend proxy (API key permanently integrated into backend)
+            try {
+                const proxyResp = await fetch("/api/gemini/generate", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ payload: payload, api_key: key || "" })
+                });
+
+                if (proxyResp.ok) {
+                    const proxyData = await proxyResp.json();
+                    if (proxyData.success && proxyData.response) {
+                        return proxyData.response;
+                    }
+                } else {
+                    const errData = await proxyResp.json().catch(() => ({}));
+                    if (errData.code === "KEY_MISSING") {
+                        openApiKeyModal();
+                        throw new Error("Gemini API Key missing on backend server. Please click 'Setup AI Key' to save your key.");
+                    }
+                    if (errData.error && !key) {
+                        throw new Error(errData.error);
+                    }
+                }
+            } catch (err) {
+                if (err.message && (err.message.includes("missing on backend") || err.message.includes("API Error"))) {
+                    throw err;
+                }
+                console.warn("Backend AI proxy unreachable, trying direct browser request...", err);
+            }
+
+            // 2. Direct browser fallback (if client has explicit key or standalone mode)
+            const activeKey = key || getActiveApiKey();
+            if (!activeKey) {
+                openApiKeyModal();
+                throw new Error("Please configure your Gemini API Key in the server setup.");
+            }
 
             // Prioritize cached working model first to eliminate 404 fallback delays
             const modelsToTry = [
@@ -2649,8 +2797,9 @@ if (isIvCamActive) {
                 ...MODEL_SEQUENCE.filter(m => m !== cachedWorkingModel)
             ];
 
+            let lastError = null;
             for (const modelName of modelsToTry) {
-                const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${key}`;
+                const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${activeKey}`;
                 
                 try {
                     const response = await fetch(endpoint, {
@@ -2670,51 +2819,10 @@ if (isIvCamActive) {
 
                     const errJson = await response.json().catch(() => ({}));
                     const errMsg = errJson.error?.message || `HTTP ${response.status} ${response.statusText}`;
-                    const low = errMsg.toLowerCase();
-
-                    // Show detailed error in console for debugging
-                    console.error(`Model ${modelName} failed:`, { status: response.status, error: errJson.error, errMsg });
-
-                    // Model not found or doesn't support vision: try next
-                    const tryNext =
-                        response.status === 404 ||
-                        low.includes('not found') ||
-                        low.includes('not supported') ||
-                        low.includes('not support') ||
-                        low.includes('unsupported') ||
-                        low.includes('image') ||
-                        low.includes('media') ||
-                        low.includes('inline') ||
-                        low.includes('vision');
-
-                    if (tryNext) {
-                        console.warn(`Model ${modelName} can't take this request (${errMsg}), trying next...`);
-                        lastError = new Error(`${modelName}: ${errMsg}`);
-                        continue;
-                    }
-
-                    // Bad key / permission error (catches 400, 401, 403 with key-related messages)
-                    if ((response.status === 400 || response.status === 401 || response.status === 403) &&
-                        (low.includes('api key') || low.includes('unauthorized') || low.includes('permission') || low.includes('invalid'))) {
-                        throw new Error(`API Error (${response.status}): ${errMsg}`);
-                    }
-
-                    // Rate limit / quota exceeded - try next model
-                    if (response.status === 429 || low.includes('quota') || low.includes('rate limit') || low.includes('resource exhausted')) {
-                        console.warn(`Model ${modelName} rate limited (${errMsg}), trying next...`);
-                        lastError = new Error(`${modelName}: ${errMsg}`);
-                        continue;
-                    }
-
                     lastError = new Error(`API Error (${response.status}): ${errMsg}`);
-                    console.warn(`Model ${modelName} returned ${response.status}: ${errMsg}`);
-
                 } catch (err) {
                     lastError = err;
-                    console.error(`Model ${modelName} threw error:`, err);
-                    if (err.message.includes('API Error')) {
-                        throw err;
-                    }
+                    if (err.message.includes('API Error')) throw err;
                 }
             }
 
@@ -2941,11 +3049,6 @@ if (isIvCamActive) {
 
         // --- BATCH SCAN EXECUTION (manual button -> same auto-read engine) ---
         async function startBatchScan() {
-            const activeKey = getActiveApiKey();
-            if (!activeKey) {
-                alert("Please enter your Gemini API Key in the top bar.");
-                return;
-            }
             await autoExtractQueue();
         }
 

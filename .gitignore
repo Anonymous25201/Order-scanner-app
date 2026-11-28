@@ -1,3 +1,6 @@
 
 cloudflared.exe
+config.json
+.env
+__pycache__/
 

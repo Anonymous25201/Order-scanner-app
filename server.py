@@ -15,12 +15,40 @@ import json
 import time
 import threading
 import os
+import urllib.request
+import urllib.error
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 PORT      = 8080
 DIRECTORY = os.path.dirname(os.path.abspath(__file__))
 IDLE_TIMEOUT_S = 3600  # 1 hour – sessions auto-expire after this
+CONFIG_PATH = os.path.join(DIRECTORY, "config.json")
+
+
+def get_server_config() -> dict:
+    cfg = {"gemini_api_key": "", "default_model": "gemini-1.5-flash"}
+    if os.path.exists(CONFIG_PATH):
+        try:
+            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+                if isinstance(loaded, dict):
+                    cfg.update(loaded)
+        except Exception as e:
+            print(f"[CONFIG] Error loading {CONFIG_PATH}: {e}", flush=True)
+    env_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    if env_key:
+        cfg["gemini_api_key"] = env_key.strip()
+    return cfg
+
+
+def save_server_config(cfg: dict):
+    try:
+        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, indent=2)
+        print(f"[CONFIG] Saved config to {CONFIG_PATH}", flush=True)
+    except Exception as e:
+        print(f"[CONFIG] Error saving {CONFIG_PATH}: {e}", flush=True)
 
 sessions: dict[str, dict] = {}  # { session_id: { latest_event, last_seen } }
 sessions_lock = threading.Lock()
@@ -65,12 +93,14 @@ class ShutterHandler(SimpleHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         """Suppress noisy static-file and preview-frame lines; keep shutter/session API + errors."""
-        msg = str(args[0]) if args else ""
-        if "/api/preview/" in msg:
-            return
-        if "/api/" in msg:
-            super().log_message(fmt, *args)
-        # else: drop it
+        try:
+            msg = str(args[0]) if args else ""
+            if "/api/preview/" in msg:
+                return
+            if "/api/" in msg:
+                super().log_message(fmt, *args)
+        except Exception:
+            pass
 
     def _send_json(self, code: int, data: dict):
         body = json.dumps(data).encode("utf-8")
@@ -106,6 +136,15 @@ class ShutterHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlparse(self.path)
+
+        # --- server config status (safe, no secret key returned) ---
+        if parsed.path.rstrip("/") == "/api/config":
+            cfg = get_server_config()
+            self._send_json(200, {
+                "has_key": bool(cfg.get("gemini_api_key")),
+                "model": cfg.get("default_model", "gemini-1.5-flash")
+            })
+            return
 
         # --- list active sessions (admin / debug) ---
         if parsed.path.rstrip("/") == "/api/sessions":
@@ -189,6 +228,106 @@ class ShutterHandler(SimpleHTTPRequestHandler):
     # ------------------------------------------------------------------ POST
 
     def do_POST(self):
+        parsed = urlparse(self.path)
+
+        # --- save or update server config ---
+        if parsed.path.rstrip("/") == "/api/config":
+            content_length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(content_length) if content_length > 0 else b"{}"
+            try:
+                data = json.loads(body.decode("utf-8"))
+            except Exception:
+                data = {}
+            new_key = data.get("gemini_api_key", "").strip()
+            cfg = get_server_config()
+            if new_key:
+                cfg["gemini_api_key"] = new_key
+            if data.get("default_model"):
+                cfg["default_model"] = data.get("default_model")
+            save_server_config(cfg)
+            self._send_json(200, {
+                "status": "ok",
+                "has_key": bool(cfg.get("gemini_api_key")),
+                "model": cfg.get("default_model", "gemini-1.5-flash")
+            })
+            return
+
+        # --- proxy Gemini AI generation with hidden server API key ---
+        if parsed.path.rstrip("/") == "/api/gemini/generate":
+            content_length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(content_length) if content_length > 0 else b"{}"
+            try:
+                req_data = json.loads(body.decode("utf-8"))
+            except Exception as e:
+                self._send_json(400, {"error": f"Invalid JSON body: {e}"})
+                return
+
+            gemini_payload = req_data.get("payload")
+            client_override_key = req_data.get("api_key", "").strip()
+            
+            cfg = get_server_config()
+            api_key = client_override_key or cfg.get("gemini_api_key", "").strip()
+
+            if not api_key:
+                self._send_json(400, {
+                    "error": "Gemini API key is not configured on the backend server. Please configure it in server settings.",
+                    "code": "KEY_MISSING"
+                })
+                return
+
+            # Models to try in sequence for automatic fallback
+            requested_model = req_data.get("model") or cfg.get("default_model", "gemini-1.5-flash")
+            models_to_try = [
+                requested_model,
+                "gemini-1.5-flash",
+                "gemini-2.0-flash",
+                "gemini-1.5-flash-8b",
+                "gemini-2.0-flash-lite"
+            ]
+            # Deduplicate while preserving order
+            models_to_try = list(dict.fromkeys([m for m in models_to_try if m]))
+
+            last_error = None
+            payload_bytes = json.dumps(gemini_payload).encode("utf-8")
+
+            for model in models_to_try:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+                try:
+                    req = urllib.request.Request(
+                        url,
+                        data=payload_bytes,
+                        headers={"Content-Type": "application/json"}
+                    )
+                    with urllib.request.urlopen(req, timeout=50) as resp:
+                        resp_bytes = resp.read()
+                        resp_json = json.loads(resp_bytes.decode("utf-8"))
+                        self._send_json(200, {
+                            "success": True,
+                            "model_used": model,
+                            "response": resp_json
+                        })
+                        return
+                except urllib.error.HTTPError as he:
+                    err_body = he.read().decode("utf-8", errors="ignore")
+                    print(f"[GEMINI] HTTP {he.code} on model {model}: {err_body[:200]}", flush=True)
+                    last_error = f"HTTP {he.code} ({model}): {err_body}"
+                    # If quota/rate limit or model not found, try next model
+                    if he.code in (404, 429, 503):
+                        continue
+                    # If 400 or 403, don't keep trying others unless it's model specific
+                    if he.code == 403:
+                        break
+                except Exception as ex:
+                    print(f"[GEMINI] Exception on model {model}: {ex}", flush=True)
+                    last_error = str(ex)
+                    continue
+
+            self._send_json(500, {
+                "error": f"Failed to generate with Gemini AI: {last_error}",
+                "code": "GEMINI_ERROR"
+            })
+            return
+
         # --- receive live preview JPEG frame from PC ---
         prev_sid = self._session_id_from_path("preview")
         if prev_sid is not None:
