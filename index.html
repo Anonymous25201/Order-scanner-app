@@ -1225,11 +1225,11 @@
         // Using active models with vision support for OCR
         // Gemini 3.5 Flash Lite is preferred for OCR: lightning fast, reliable, full vision support
         const MODEL_SEQUENCE = [
-            "gemini-3.5-flash-lite",       // Stable, ultra-fast, modern Gemini 3.5 series (primary)
+            "gemini-3.5-flash-lite",       // Stable, ultra-fast (~3s), modern Gemini 3.5 series (primary)
+            "gemini-flash-lite-latest",    // Fast dynamic flash-lite alias (~2.8s)
+            "gemini-3.1-flash-lite",       // Reliable fallback (~3.4s)
             "gemini-3.5-flash",            // High-capacity Flash model
-            "gemini-3.8-flash",            // Gemini 3.8 Flash
-            "gemini-flash-lite-latest",    // Dynamic latest flash-lite alias
-            "gemini-flash-latest"          // Dynamic latest flash alias
+            "gemini-3.8-flash"             // Gemini 3.8 Flash
         ];
         let cachedWorkingModel = localStorage.getItem('order_scanner_working_model') || "gemini-3.5-flash-lite";
 

@@ -280,9 +280,10 @@ class ShutterHandler(SimpleHTTPRequestHandler):
             models_to_try = [
                 requested_model,
                 "gemini-3.5-flash-lite",
+                "gemini-flash-lite-latest",
+                "gemini-3.1-flash-lite",
                 "gemini-3.5-flash",
                 "gemini-3.8-flash",
-                "gemini-flash-lite-latest",
                 "gemini-flash-latest"
             ]
             # Deduplicate while preserving order
@@ -299,7 +300,7 @@ class ShutterHandler(SimpleHTTPRequestHandler):
                         data=payload_bytes,
                         headers={"Content-Type": "application/json"}
                     )
-                    with urllib.request.urlopen(req, timeout=50) as resp:
+                    with urllib.request.urlopen(req, timeout=25) as resp:
                         resp_bytes = resp.read()
                         resp_json = json.loads(resp_bytes.decode("utf-8"))
                         self._send_json(200, {
