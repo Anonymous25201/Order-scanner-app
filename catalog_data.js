@@ -7,23 +7,28 @@ window.MASTER_NORM_LOOKUP = {"10011":"10011","1003":"1003","1008":"1008","10088"
 
 
 // Utility function to match any raw scanned or typed article against the master catalog
+// Utility function to match any raw scanned or typed article against the master catalog
 window.matchCatalogArticle = function(raw) {
-    if (!raw) return '';
+    if (!raw) return null;
     const trimmed = String(raw).trim().toUpperCase();
-    if (!trimmed) return '';
+    if (!trimmed) return null;
     
-    // Exact match in catalog
+    // 1. Exact match in catalog
     if (window.MASTER_CATALOG_ITEMS && window.MASTER_CATALOG_ITEMS[trimmed]) {
         return trimmed;
     }
     
-    // Stripped alphanumeric match
+    // 2. Normalized stripped alphanumeric match (ignores spaces, hyphens, slashes, punctuation)
+    // E.g. "orthocare" -> "ORTHOCARE" -> "ORTHO CARE"
+    // "ortho care" -> "ORTHOCARE" -> "ORTHO CARE"
+    // "kig255" -> "KIG255" -> "K-IG-255"
+    // "magic 04" -> "MAGIC04" -> "MAGIC-04"
     const normKey = trimmed.replace(/[^A-Z0-9]/g, '');
     if (window.MASTER_NORM_LOOKUP && window.MASTER_NORM_LOOKUP[normKey]) {
         return window.MASTER_NORM_LOOKUP[normKey];
     }
     
-    // Fuzzy match for common prefixes
+    // 3. Fuzzy match for common prefixes (e.g. SL -> SLIDER)
     if (normKey.startsWith('SL') && !normKey.startsWith('SLIDES') && !normKey.startsWith('SLIDER')) {
         const potential = 'SLIDER' + normKey.slice(2);
         if (window.MASTER_NORM_LOOKUP && window.MASTER_NORM_LOOKUP[potential]) {
@@ -31,6 +36,88 @@ window.matchCatalogArticle = function(raw) {
         }
     }
     
-    // If not matched in catalog, return null (preserves user-typed articles without forcing dash bug)
+    // If not matched in catalog, return null (preserves user-typed articles)
     return null;
+};
+
+// XL size resolver: checks if an article has an XL variant in the catalog based on size
+window.resolveCatalogArticleWithSize = function(rawArticle, rawSize) {
+    if (!rawArticle) return '';
+    let art = window.matchCatalogArticle(rawArticle) || String(rawArticle).trim().toUpperCase();
+    if (!rawSize) return art;
+    
+    const szClean = String(rawSize).trim().toUpperCase().replace(/\s+/g, '');
+    const isXlSize = szClean === '11X12' || szClean === '11X13' || szClean === '11X11' || szClean === '12X12' || szClean === '9X10' || szClean === '10X11';
+    
+    // If it already starts with XL-, check if size is non-XL and can downgrade back to base
+    if (art.startsWith('XL-')) {
+        const baseArt = art.slice(3);
+        const isNonXlSize = szClean === '5X8' || szClean === '4X7' || szClean === '4X8' || szClean === '6X9' || szClean === '7X10' || szClean === '8X10' || szClean === '6X10' || szClean === '11X3';
+        if (isNonXlSize && window.MASTER_CATALOG_ITEMS && window.MASTER_CATALOG_ITEMS[baseArt]) {
+            return baseArt;
+        }
+        return art;
+    }
+    
+    // If size is an XL size, check if XL variant exists in catalog
+    if (isXlSize) {
+        const xlCandidate = 'XL-' + art;
+        if (window.MASTER_CATALOG_ITEMS && window.MASTER_CATALOG_ITEMS[xlCandidate]) {
+            return xlCandidate;
+        }
+        const normXl = ('XL' + art).replace(/[^A-Z0-9]/g, '');
+        if (window.MASTER_NORM_LOOKUP && window.MASTER_NORM_LOOKUP[normXl]) {
+            return window.MASTER_NORM_LOOKUP[normXl];
+        }
+    }
+    
+    return art;
+};
+
+// Match color against catalog item's valid colors
+window.matchCatalogColor = function(article, rawColor) {
+    if (!rawColor) return "";
+    let cleanColor = String(rawColor).trim().toUpperCase();
+    if (!article || !window.MASTER_CATALOG_ITEMS) return cleanColor;
+    
+    // If dual/multiple colors separated by slash (e.g. "BLACK/G.BLUE" or "BLACK/BROWN"):
+    // Resolve each individual color token against catalog colors
+    if (cleanColor.includes('/')) {
+        const parts = cleanColor.split('/').map(p => window.matchCatalogColor(article, p.trim()));
+        return parts.join('/');
+    }
+    
+    const artKey = article.trim().toUpperCase();
+    const item = window.MASTER_CATALOG_ITEMS[artKey];
+    if (!item || !item.co || item.co.length === 0) return cleanColor;
+    
+    // Direct exact match
+    if (item.co.includes(cleanColor)) return cleanColor;
+    
+    // Normalized stripped match (ignoring spaces, slashes, hyphens, periods)
+    const normClean = cleanColor.replace(/[^A-Z0-9]/g, '');
+    for (const catColor of item.co) {
+        const normCat = catColor.replace(/[^A-Z0-9]/g, '');
+        if (normCat === normClean) {
+            return catColor;
+        }
+        // Equivalence for N.BLUE / NAVY BLUE / N.BL
+        if ((normClean === 'NAVYBLUE' || normClean === 'NBL' || normClean === 'NBLUE') && (normCat === 'NBLUE' || normCat === 'NAVYBLUE')) {
+            return catColor;
+        }
+        // Equivalence for P.GREEN / PISTA GREEN
+        if ((normClean === 'PISTAGREEN' || normClean === 'PGRN' || normClean === 'PGREEN') && (normCat === 'PGREEN' || normCat === 'PISTAGREEN')) {
+            return catColor;
+        }
+    }
+    
+    // Substring match for single words (normClean not containing multiple words)
+    for (const catColor of item.co) {
+        const normCat = catColor.replace(/[^A-Z0-9]/g, '');
+        if (normClean.length >= 3 && (normCat.includes(normClean) || normClean.includes(normCat))) {
+            return catColor;
+        }
+    }
+    
+    return cleanColor;
 };

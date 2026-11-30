@@ -2148,7 +2148,13 @@ if (isIvCamActive) {
             if (!art) return "";
             let s = String(art).trim().toUpperCase();
             
-            // 1. Specific brand expansions & misread fixes
+            // 1. Direct Master Catalog Match (space/punctuation insensitive, handles "orthocare" -> "ORTHO CARE", "kig255" -> "K-IG-255", "slider611" -> "SLIDER-611", "magic04" -> "MAGIC-04")
+            if (isCatalogMatchEnabled() && window.matchCatalogArticle) {
+                const directMatch = window.matchCatalogArticle(s);
+                if (directMatch) return directMatch;
+            }
+
+            // 2. Specific brand expansions & misread fixes
             if (/^SLIDES[\s\-_]*/i.test(s)) {
                 s = s.replace(/^SLIDES[\s\-_]*/i, 'SLIDES-');
             } else if (/^(?:SPIDER|SLIDER|SL)[\s\-_]*/i.test(s)) {
@@ -2165,13 +2171,13 @@ if (isIvCamActive) {
                 s = s.replace(/^K[\s\-_]*I[NHG][\s\-_]*/i, 'K-IG-');
             }
 
-            // 2. Missing dash rule: brand letters followed by space or digits (e.g. "SLIDER 611", "SLIDER611", "ABC 10" -> "SLIDER-611", "ABC-10")
+            // 3. Missing dash rule: brand letters followed by space or digits (e.g. "SLIDER 611", "SLIDER611", "ABC 10" -> "SLIDER-611", "ABC-10")
             s = s.replace(/^([A-Z]+)[\s\-_]*(\d.*)$/, '$1-$2');
 
-            // 3. Normalize multiple dashes or spaces around dashes (e.g. "SLIDER - 418" -> "SLIDER-418")
+            // 4. Normalize multiple dashes or spaces around dashes (e.g. "SLIDER - 418" -> "SLIDER-418")
             s = s.replace(/\s*[-–—_]+\s*/g, '-');
 
-            // 4. Optional Master Catalog Match (if enabled)
+            // 5. Final fallback catalog match
             if (isCatalogMatchEnabled() && window.matchCatalogArticle) {
                 const matched = window.matchCatalogArticle(s);
                 if (matched) return matched;
@@ -2314,6 +2320,15 @@ if (isIvCamActive) {
                     item.size = sz;
                     lastValidSize = sz;
                 }
+
+                // Check XL article auto-detection based on size (e.g. "11X12" -> "XL-ORTHO CARE", "9X10" -> "XL-19001", "XL-33151")
+                if (window.resolveCatalogArticleWithSize && item.article && item.size) {
+                    const xlResolved = window.resolveCatalogArticleWithSize(item.article, item.size);
+                    if (xlResolved) {
+                        item.article = xlResolved;
+                        lastValidArticle = xlResolved;
+                    }
+                }
             });
         }
 
@@ -2397,6 +2412,14 @@ if (isIvCamActive) {
                 } else {
                     row.size = sz;
                     lastValidSize = sz;
+                }
+
+                // Check XL article auto-detection based on size
+                if (window.resolveCatalogArticleWithSize && row.article && row.size) {
+                    const xlResolved = window.resolveCatalogArticleWithSize(row.article, row.size);
+                    if (xlResolved) {
+                        row.article = xlResolved;
+                    }
                 }
             });
         }
@@ -2931,6 +2954,29 @@ if (isIvCamActive) {
             return [str];
         }
 
+        function evalQtyString(rawQty) {
+            if (rawQty === null || rawQty === undefined) return 0;
+            let str = String(rawQty).trim();
+            if (!str) return 0;
+            
+            // If contains equals like "2+2=4" or "6+6 = 12"
+            if (str.includes('=')) {
+                const totalPart = str.split('=')[1].trim();
+                const n = parseInt(totalPart.replace(/[^\d]/g, ''), 10);
+                if (!isNaN(n) && n > 0) return n;
+                str = str.split('=')[0].trim();
+            }
+
+            // Check if it's an addition formula like "6+6" or "6+6+6" or "1+1" or "2+2+2"
+            if (str.includes('+')) {
+                const parts = str.split('+').map(p => parseInt(p.trim().replace(/[^\d]/g, ''), 10) || 0);
+                return parts.reduce((sum, n) => sum + n, 0);
+            }
+            
+            const n = parseInt(str.replace(/[^\d]/g, ''), 10);
+            return isNaN(n) ? 0 : n;
+        }
+
         function qtyAddends(val) {
             if (!val) return [];
             let withoutTotal = String(val).split("=")[0];
@@ -2942,11 +2988,16 @@ if (isIvCamActive) {
         }
 
         function splitItem(item, pageLabel, dealer, station, mode, monthLabels, detectedMonthLabels) {
+            // Check XL article auto-detection based on size (e.g. 11X12 -> XL-ORTHO CARE, 9X10 -> XL-19001)
+            if (window.resolveCatalogArticleWithSize && item.article && item.size) {
+                item.article = window.resolveCatalogArticleWithSize(item.article, item.size);
+            }
+
             const sizes = sizeTokens(item.size);
             const out = [];
             const groupId = crypto.randomUUID();
 
-            const push = (colour, size, qty, month, note) => out.push({
+            const push = (colour, size, qty, month, note, rawQtyStr) => out.push({
                 id: crypto.randomUUID(),
                 groupId,
                 page: pageLabel,
@@ -2954,7 +3005,8 @@ if (isIvCamActive) {
                 article: item.article || "-",
                 colour: colour || item.colour || "-",
                 size: size || item.size || "-",
-                qty: parseInt(qty, 10) || 0,
+                qty: evalQtyString(qty),
+                rawQty: rawQtyStr || String(qty || ""),
                 month: month || "",
                 splitFlagReasons: note ? [note] : [],
                 masterFlagReasons: []
@@ -3020,11 +3072,22 @@ if (isIvCamActive) {
                 sizes.forEach((s, idx) => push(item.colour, s, qtys[idx]));
             } else if (qtys.length > 1 && colours.length > 1) {
                 const note = `${colours.length} colours vs ${qtys.length} qty numbers — kept combined, check "${item.colour}" / "${item.qty}".`;
-                push(item.colour, item.size, qtys.reduce((s, q) => s + (parseInt(q, 10) || 0), 0), null, note);
+                push(item.colour, item.size, qtys.reduce((s, q) => s + (parseInt(q, 10) || 0), 0), null, note, String(item.qty || ""));
             } else if (qtys.length > 1) {
-                qtys.forEach(q => push(item.colour, item.size, q));
+                // If dual colors are separated by slash (e.g. "BLACK/G.BLUE") and mode is 'colour', split them:
+                let dualColours = [];
+                if (item.colour && item.colour.includes('/')) {
+                    dualColours = item.colour.split('/').map(c => c.trim()).filter(Boolean);
+                }
+                if (effectiveMode === 'colour' && dualColours.length === qtys.length) {
+                    dualColours.forEach((c, idx) => push(c, item.size, qtys[idx], null, null, String(qtys[idx])));
+                } else {
+                    // In auto mode, preserve the single row matching the pad with its formula (e.g. "6+6") and computed total
+                    const sumQ = qtys.reduce((s, q) => s + (parseInt(q, 10) || 0), 0);
+                    push(item.colour, item.size, sumQ, null, null, String(item.qty || ""));
+                }
             } else {
-                push(item.colour, item.size, item.qty);
+                push(item.colour, item.size, item.qty, null, null, String(item.qty || ""));
             }
 
             return out;
@@ -3123,6 +3186,7 @@ CRITICAL INSTRUCTIONS:
 7. "items": array of item rows written on the sheet. Each item must contain:
    - "article": FULL article / model number in UPPERCASE WITH DASH (e.g. "SLIDER-418", "USA-02", "CROSS-201", "EVG-15", "K-IG-255").
      * ALL ARTICLES MUST BE UPPERCASE WITH A DASH: e.g. "SLIDER-611", "SLIDER-418", "USA-02", "CROSS-201", "EVG-15", "K-IG-255".
+     * XL ARTICLES AUTO-PREFIX: If the size is "11X12" or "11X13" (Gents XL) or "9X10" (Ladies XL) and the article model has an XL variant (e.g. "XL-19001", "XL-33151", "XL-ORTHO CARE", "XL-SWISS-02"), or if "XL" is written, ensure the article is prefixed with "XL-".
       * BRAND PREFIX CARRY-OVER (ONLY FOR DITTO OR 2/3 DIGIT MODEL SUFFIXES):
         - When an article series starts (e.g. "Spider - 418" or "USA - 02") and subsequent rows write a ditto mark with a number (e.g. ', 417', '" 442', '- 04') or 2/3 digit model suffix (e.g. '405', '27'), carry over the brand prefix ("SLIDER-417", "USA-04").
       * CRITICAL - DO NOT PREPEND BRAND PREFIX TO STANDALONE 4-DIGIT OR 5-DIGIT NUMBERS:
@@ -3137,8 +3201,8 @@ CRITICAL INSTRUCTIONS:
      * EXCLUSION NOTES REMOVAL: Do NOT include packing exclusion notes like "(P. 405 नही)", "(P.405 nahi)", "(डाक नही)", "(Dk नही)", "(P.407 नही)", "P.900 नही" in the colour! Omit them completely.
      * NO "M/P": There is no colour named "M/P", "Mip", or "M.P" — it is always "MIX".
      * DITTO IN COLOUR: If a row has ditto marks (", ,, -, ---, -------) or only an exclusion note in the colour column, copy the colour from the row directly above it (usually "MIX")!
-   - "size": size string in UPPERCASE (e.g. "7X10", "11X12", "2X5", "4X5", "6X8, 9X1"). If a ditto mark is written in the size column, copy the size from above!
-   - "qty": the FULL quantity as written (e.g. "10", "12 ct", "1+1", "2+2 , 2+2+2", "6"). Preserve "+" formulas!
+   - "size": size string in UPPERCASE (e.g. "7X10", "11X12", "9X10", "2X5", "4X5", "5X8", "11X3"). If a ditto mark is written in the size column, copy the size from above!
+   - "qty": the FULL quantity as written (e.g. "10", "12", "18", "6+6", "6+6+6", "1+1", "2+2 , 2+2+2", "6"). Preserve "+" formulas! Footwear cartons are packed in half-dozens (6s), so "6+6" (= 12) and "6+6+6" (= 18) are standard packaging breakdowns.
 
 8. 2-STORY FRACTION COMPACT ORDERS (e.g. "K-IG-255-" over "2x5", and "BR/TN" over "3"):
    When items are written in numerator / denominator fraction format with horizontal divider lines:
@@ -3228,47 +3292,245 @@ CRITICAL INSTRUCTIONS:
             return groups;
         }
 
-        // --- DIRECT INLINE ROW EDITING ---
+        // --- DIRECT INLINE ROW EDITING (FOCUS PRESERVING) ---
         function updateCell(id, field, val) {
             const row = masterRows.find(r => r.id === id);
-            if (row) {
-                let cleanVal = (val || "").trim();
-                if (field === 'article') {
-                    cleanVal = normalizeArticleName(cleanVal);
-                } else if (field === 'colour') {
-                    cleanVal = expandColourValue(cleanVal).toUpperCase().trim();
-                } else if (field === 'size') {
-                    cleanVal = cleanVal.toUpperCase().trim();
+            if (!row) return;
+
+            let cleanVal = (val || "").trim();
+            if (field === 'article') {
+                cleanVal = normalizeArticleName(cleanVal);
+                // Auto-upgrade to XL variant if row's size is an XL size
+                if (window.resolveCatalogArticleWithSize && row.size) {
+                    cleanVal = window.resolveCatalogArticleWithSize(cleanVal, row.size);
                 }
-                row[field] = cleanVal;
-                saveState();
-                if (field === 'article' || field === 'colour') {
-                    renderTable(masterRows);
+            } else if (field === 'colour') {
+                cleanVal = expandColourValue(cleanVal).toUpperCase().trim();
+                if (window.matchCatalogColor && row.article) {
+                    cleanVal = window.matchCatalogColor(row.article, cleanVal);
                 }
+            } else if (field === 'size') {
+                cleanVal = cleanVal.toUpperCase().trim();
+                // Check if changing size turns article into XL or downgrades
+                if (window.resolveCatalogArticleWithSize && row.article) {
+                    const resolvedArt = window.resolveCatalogArticleWithSize(row.article, cleanVal);
+                    if (resolvedArt !== row.article) {
+                        row.article = resolvedArt;
+                        const artInp = document.getElementById(`artInput-${id}`);
+                        if (artInp) artInp.value = resolvedArt;
+                        updateArticleBadge(id, resolvedArt);
+                    }
+                }
+            }
+            
+            row[field] = cleanVal;
+
+            // In-place update of current input value without destroying focus
+            const currentInp = document.getElementById(`${field === 'article' ? 'art' : field}Input-${id}`);
+            if (currentInp && currentInp.value !== cleanVal) {
+                currentInp.value = cleanVal;
+            }
+
+            if (field === 'article') {
+                updateArticleBadge(id, cleanVal);
+                updateColorDatalistForRow(id, cleanVal);
+            }
+
+            saveState();
+            // CRITICAL: DO NOT call renderTable() here so focus and keyboard tab navigation are preserved!
+        }
+
+        function updateArticleBadge(id, articleName) {
+            const badgeContainer = document.getElementById(`artBadge-${id}`);
+            if (!badgeContainer) return;
+            const isCatalogActive = isCatalogMatchEnabled();
+            if (!isCatalogActive || !articleName) {
+                badgeContainer.innerHTML = '';
+                return;
+            }
+            const artKey = articleName.trim().toUpperCase();
+            if (window.MASTER_CATALOG_ITEMS && window.MASTER_CATALOG_ITEMS[artKey]) {
+                const itemInfo = window.MASTER_CATALOG_ITEMS[artKey];
+                const catDesc = itemInfo.c ? `${itemInfo.c} / ${itemInfo.sc}` : 'Master Catalog Item';
+                badgeContainer.innerHTML = `<span class="absolute right-2 text-emerald-400 text-xs pointer-events-none" title="✓ Verified in Master Catalog (${catDesc})"><i class="fa-solid fa-circle-check"></i></span>`;
+            } else {
+                badgeContainer.innerHTML = `<span class="absolute right-2 text-amber-400/80 text-xs pointer-events-none" title="Custom / Not in Master Catalog"><i class="fa-solid fa-circle-question"></i></span>`;
+            }
+        }
+
+        function updateColorDatalistForRow(id, articleName) {
+            const dl = document.getElementById(`colorList-${id}`);
+            if (!dl) return;
+            dl.innerHTML = '';
+            const artKey = (articleName || "").trim().toUpperCase();
+            if (window.MASTER_CATALOG_ITEMS && window.MASTER_CATALOG_ITEMS[artKey]) {
+                const colors = window.MASTER_CATALOG_ITEMS[artKey].co || [];
+                colors.forEach(c => {
+                    const opt = document.createElement('option');
+                    opt.value = c;
+                    dl.appendChild(opt);
+                });
             }
         }
 
         function updateCellQty(id, val) {
-            const num = parseInt(val, 10);
             const row = masterRows.find(r => r.id === id);
-            if (row) {
-                row.qty = isNaN(num) || num < 0 ? 0 : num;
-                saveState();
+            if (!row) return;
 
-                // Recalculate Page Subtotal live without losing input focus
-                const pageKey = row.page || "Page 1";
-                const pageSafeId = pageKey.replace(/[^a-zA-Z0-9_-]/g, '_');
-                const pageRows = masterRows.filter(r => (r.page || "Page 1") === pageKey);
-                const pageTotal = pageRows.reduce((sum, r) => sum + (parseInt(r.qty, 10) || 0), 0);
-                const pageBadge = document.getElementById(`pageTotalBadge-${pageSafeId}`);
-                if (pageBadge) {
-                    pageBadge.innerText = `${pageTotal.toLocaleString()} Pairs`;
+            row.rawQty = (val || "").trim();
+            row.qty = evalQtyString(val);
+            saveState();
+
+            // Recalculate Page Subtotal live without losing input focus
+            const pageKey = row.page || "Page 1";
+            const pageSafeId = pageKey.replace(/[^a-zA-Z0-9_-]/g, '_');
+            const pageRows = masterRows.filter(r => (r.page || "Page 1") === pageKey);
+            const pageTotal = pageRows.reduce((sum, r) => sum + (parseInt(r.qty, 10) || 0), 0);
+            const pageBadge = document.getElementById(`pageTotalBadge-${pageSafeId}`);
+            if (pageBadge) {
+                pageBadge.innerText = `${pageTotal.toLocaleString()} Pairs`;
+            }
+
+            // Recalculate Grand Total live
+            const grandTotal = masterRows.reduce((sum, r) => sum + (parseInt(r.qty, 10) || 0), 0);
+            const footEl = document.getElementById('footGrandTotal');
+            if (footEl) footEl.innerText = `${grandTotal.toLocaleString()} Pairs`;
+            const statEl = document.getElementById('statTotalQty');
+            if (statEl) statEl.innerText = `${grandTotal.toLocaleString()} Pairs`;
+
+            // Update split button visibility on the row if quantity becomes 12/18 or 6+6
+            const splitBtnContainer = document.getElementById(`splitBtnWrap-${id}`);
+            if (splitBtnContainer) {
+                const qNum = row.qty;
+                const canSplit = qNum === 12 || qNum === 18 || String(row.rawQty).includes('6+6');
+                if (canSplit) {
+                    const label = (qNum === 18 || String(row.rawQty).includes('6+6+6')) ? '6+6+6' : '6+6';
+                    splitBtnContainer.innerHTML = `
+                        <button type="button" tabindex="-1" onclick="splitRowCarton('${id}')" class="text-[10px] bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 hover:text-amber-200 border border-amber-500/30 px-1.5 py-1 rounded font-mono font-bold transition active:scale-95 whitespace-nowrap shadow-sm" title="Split into individual 6-pack cartons">
+                            ${label}
+                        </button>
+                    `;
+                } else {
+                    splitBtnContainer.innerHTML = '';
                 }
+            }
+        }
 
-                // Recalculate Grand Total live
-                const grandTotal = masterRows.reduce((sum, r) => sum + (parseInt(r.qty, 10) || 0), 0);
-                document.getElementById('footGrandTotal').innerText = `${grandTotal.toLocaleString()} Pairs`;
-                document.getElementById('statTotalQty').innerText = `${grandTotal.toLocaleString()} Pairs`;
+        // Split quantity 12 (6+6) or 18 (6+6+6) into packaging cartons
+        function splitRowCarton(rowId) {
+            const idx = masterRows.findIndex(r => r.id === rowId);
+            if (idx === -1) return;
+            const src = masterRows[idx];
+            const currentQty = evalQtyString(src.rawQty || src.qty);
+            
+            let parts = [];
+            if (currentQty === 12 || String(src.rawQty).includes('6+6')) {
+                parts = [6, 6];
+            } else if (currentQty === 18 || String(src.rawQty).includes('6+6+6')) {
+                parts = [6, 6, 6];
+            } else if (currentQty > 6) {
+                const half = Math.floor(currentQty / 2);
+                parts = [half, currentQty - half];
+            } else {
+                return showToast("Quantity is already 6 or less.");
+            }
+
+            let colorTokens = [];
+            if (src.colour && src.colour.includes('/')) {
+                colorTokens = src.colour.split('/').map(c => c.trim()).filter(Boolean);
+            }
+
+            src.qty = parts[0];
+            src.rawQty = String(parts[0]);
+            if (colorTokens.length >= 2) {
+                src.colour = colorTokens[0];
+            }
+
+            for (let i = 1; i < parts.length; i++) {
+                const newRow = {
+                    id: crypto.randomUUID(),
+                    groupId: src.groupId || crypto.randomUUID(),
+                    page: src.page || "Page 1",
+                    dealer: src.dealer || "",
+                    station: src.station || "",
+                    article: src.article || "",
+                    colour: colorTokens[i] || src.colour || "",
+                    size: src.size || "",
+                    qty: parts[i],
+                    rawQty: String(parts[i]),
+                    month: src.month || "",
+                    splitFlagReasons: [`Split from ${currentQty} pc carton`],
+                    masterFlagReasons: []
+                };
+                masterRows.splice(idx + i, 0, newRow);
+            }
+
+            saveState();
+            renderTable(masterRows);
+            updateStats();
+            showToast(`✓ Split row into ${parts.map(p => p + ' pairs').join(' + ')}`);
+        }
+
+        function setupTableKeyboardNav() {
+            const tbody = document.getElementById('tableBody');
+            if (!tbody || tbody._keyboardNavBound) return;
+            tbody._keyboardNavBound = true;
+
+            tbody.addEventListener('keydown', (e) => {
+                const target = e.target;
+                if (!target || !target.dataset || !target.dataset.col) return;
+
+                const col = target.dataset.col;
+                const rowId = target.dataset.rowId;
+
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (target.onchange) target.onchange();
+
+                    if (col === 'article') {
+                        focusRowCell(rowId, 'colour');
+                    } else if (col === 'colour') {
+                        focusRowCell(rowId, 'size');
+                    } else if (col === 'size') {
+                        focusRowCell(rowId, 'qty');
+                    } else if (col === 'qty') {
+                        const currentIdx = masterRows.findIndex(r => r.id === rowId);
+                        if (currentIdx !== -1 && currentIdx < masterRows.length - 1) {
+                            const nextRow = masterRows[currentIdx + 1];
+                            focusRowCell(nextRow.id, 'article');
+                        } else if (currentIdx === masterRows.length - 1) {
+                            addNewRow(masterRows[currentIdx].page);
+                        }
+                    }
+                } else if (e.key === 'Tab' && !e.shiftKey) {
+                    if (col === 'qty') {
+                        const currentIdx = masterRows.findIndex(r => r.id === rowId);
+                        if (currentIdx !== -1 && currentIdx < masterRows.length - 1) {
+                            e.preventDefault();
+                            if (target.onchange) target.onchange();
+                            const nextRow = masterRows[currentIdx + 1];
+                            focusRowCell(nextRow.id, 'article');
+                        }
+                    }
+                } else if (e.key === 'Tab' && e.shiftKey) {
+                    if (col === 'article') {
+                        const currentIdx = masterRows.findIndex(r => r.id === rowId);
+                        if (currentIdx > 0) {
+                            e.preventDefault();
+                            if (target.onchange) target.onchange();
+                            const prevRow = masterRows[currentIdx - 1];
+                            focusRowCell(prevRow.id, 'qty');
+                        }
+                    }
+                }
+            });
+        }
+
+        function focusRowCell(rowId, col) {
+            const el = document.getElementById(`${col === 'article' ? 'art' : col}Input-${rowId}`);
+            if (el) {
+                el.focus();
+                if (el.select) el.select();
             }
         }
 
@@ -3325,10 +3587,10 @@ CRITICAL INSTRUCTIONS:
                             <span class="text-slate-400 font-normal">(${group.items.length} line items)</span>
                         </span>
                         <div class="flex items-center gap-2">
-                            <button onclick="addNewRow('${escapeHtml(group.page)}')" class="text-xs text-emerald-400 hover:text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-800/80 rounded-lg px-2.5 py-1 flex items-center gap-1.5 transition active:scale-95" title="Add row to ${escapeHtml(group.page)}">
+                            <button tabindex="-1" onclick="addNewRow('${escapeHtml(group.page)}')" class="text-xs text-emerald-400 hover:text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-800/80 rounded-lg px-2.5 py-1 flex items-center gap-1.5 transition active:scale-95" title="Add row to ${escapeHtml(group.page)}">
                                 <i class="fa-solid fa-plus text-emerald-400"></i> Add Row
                             </button>
-                            <button onclick="deletePage('${escapeHtml(group.page)}')" class="text-xs text-red-400 hover:text-red-300 bg-red-950/60 hover:bg-red-900/60 border border-red-800/80 rounded-lg px-2.5 py-1 flex items-center gap-1.5 transition active:scale-95" title="Delete ${escapeHtml(group.page)} and its rows">
+                            <button tabindex="-1" onclick="deletePage('${escapeHtml(group.page)}')" class="text-xs text-red-400 hover:text-red-300 bg-red-950/60 hover:bg-red-900/60 border border-red-800/80 rounded-lg px-2.5 py-1 flex items-center gap-1.5 transition active:scale-95" title="Delete ${escapeHtml(group.page)} and its rows">
                                 <i class="fa-solid fa-trash-can text-red-400"></i> Delete Page
                             </button>
                         </div>
@@ -3356,6 +3618,19 @@ CRITICAL INSTRUCTIONS:
                         }
                     }
 
+                    // Check available catalog colors for datalist
+                    let itemColorsOptions = '';
+                    if (r.article && window.MASTER_CATALOG_ITEMS) {
+                        const itemInfo = window.MASTER_CATALOG_ITEMS[r.article.trim().toUpperCase()];
+                        if (itemInfo && itemInfo.co) {
+                            itemColorsOptions = itemInfo.co.map(c => `<option value="${escapeHtml(c)}"></option>`).join('');
+                        }
+                    }
+
+                    // Check carton split capability (12 or 18 pc, or 6+6)
+                    const parsedQ = evalQtyString(r.rawQty || r.qty);
+                    const canSplitCarton = parsedQ === 12 || parsedQ === 18 || String(r.rawQty).includes('6+6');
+
                     tr.innerHTML = `
                         <td class="py-1.5 px-4 font-mono text-slate-400 text-xs whitespace-nowrap">
                             <span class="bg-slate-800 border border-slate-700/80 text-slate-300 px-2 py-0.5 rounded text-[10px] font-semibold">
@@ -3367,27 +3642,41 @@ CRITICAL INSTRUCTIONS:
                                 <input 
                                     type="text" 
                                     id="artInput-${r.id}"
+                                    data-row-id="${r.id}"
+                                    data-col="article"
                                     list="articleCatalogList"
                                     value="${escapeHtml(r.article)}" 
                                     onchange="updateCell('${r.id}', 'article', this.value)"
                                     placeholder="ARTICLE NO."
                                     class="w-full bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-400 rounded-lg pl-2.5 ${catalogBadgeHtml ? 'pr-7' : 'pr-2.5'} py-1.5 text-xs text-white font-bold uppercase focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-indigo-500"
                                 />
-                                ${catalogBadgeHtml}
+                                <span id="artBadge-${r.id}">${catalogBadgeHtml}</span>
+                            </div>
+                        </td>
+                        <td class="py-1 px-2">
+                            <div class="relative flex items-center">
+                                <input 
+                                    type="text" 
+                                    id="colourInput-${r.id}"
+                                    data-row-id="${r.id}"
+                                    data-col="colour"
+                                    list="colorList-${r.id}"
+                                    value="${escapeHtml(r.colour)}" 
+                                    onchange="updateCell('${r.id}', 'colour', this.value)"
+                                    placeholder="COLOUR"
+                                    class="w-full bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-400 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 uppercase font-semibold focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-indigo-500"
+                                />
+                                <datalist id="colorList-${r.id}">
+                                    ${itemColorsOptions}
+                                </datalist>
                             </div>
                         </td>
                         <td class="py-1 px-2">
                             <input 
                                 type="text" 
-                                value="${escapeHtml(r.colour)}" 
-                                onchange="updateCell('${r.id}', 'colour', this.value)"
-                                placeholder="COLOUR"
-                                class="w-full bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-400 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 uppercase font-semibold focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-indigo-500"
-                            />
-                        </td>
-                        <td class="py-1 px-2">
-                            <input 
-                                type="text" 
+                                id="sizeInput-${r.id}"
+                                data-row-id="${r.id}"
+                                data-col="size"
                                 value="${escapeHtml(r.size)}" 
                                 onchange="updateCell('${r.id}', 'size', this.value)"
                                 placeholder="SIZE"
@@ -3395,22 +3684,35 @@ CRITICAL INSTRUCTIONS:
                             />
                         </td>
                         <td class="py-1 px-2 text-right">
-                            <input 
-                                type="number" 
-                                min="0"
-                                value="${parseInt(r.qty, 10) || 0}" 
-                                oninput="updateCellQty('${r.id}', this.value)"
-                                class="w-24 text-right bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-emerald-400 rounded-lg px-2.5 py-1.5 text-xs font-black text-emerald-400 focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-emerald-500 ml-auto"
-                            />
+                            <div class="flex items-center justify-end gap-1.5">
+                                <span id="splitBtnWrap-${r.id}">
+                                    ${canSplitCarton ? `
+                                        <button type="button" tabindex="-1" onclick="splitRowCarton('${r.id}')" class="text-[10px] bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 hover:text-amber-200 border border-amber-500/30 px-1.5 py-1 rounded font-mono font-bold transition active:scale-95 whitespace-nowrap shadow-sm" title="Split into individual 6-pack cartons">
+                                            ${(parsedQ === 18 || String(r.rawQty).includes('6+6+6')) ? '6+6+6' : '6+6'}
+                                        </button>
+                                    ` : ''}
+                                </span>
+                                <input 
+                                    type="text" 
+                                    inputmode="numeric"
+                                    id="qtyInput-${r.id}"
+                                    data-row-id="${r.id}"
+                                    data-col="qty"
+                                    value="${escapeHtml(r.rawQty || String(r.qty || 0))}" 
+                                    oninput="updateCellQty('${r.id}', this.value)"
+                                    onchange="updateCellQty('${r.id}', this.value)"
+                                    class="w-20 text-right bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-emerald-400 rounded-lg px-2.5 py-1.5 text-xs font-black text-emerald-400 focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-emerald-500"
+                                />
+                            </div>
                         </td>
                         <td class="py-1 px-2 text-center whitespace-nowrap">
-                            <button onclick="insertRowAfter('${r.id}')" class="text-emerald-400 hover:text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900 border border-emerald-700/60 p-1.5 rounded-lg transition mr-1 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Add blank row below this row">
+                            <button type="button" tabindex="-1" onclick="insertRowAfter('${r.id}')" class="text-emerald-400 hover:text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900 border border-emerald-700/60 p-1.5 rounded-lg transition mr-1 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Add blank row below this row">
                                 <i class="fa-solid fa-plus text-xs"></i>
                             </button>
-                            <button onclick="duplicateRow('${r.id}')" class="text-indigo-400 hover:text-indigo-300 bg-indigo-950/60 hover:bg-indigo-900 border border-indigo-700/60 p-1.5 rounded-lg transition mr-1 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Duplicate this row below">
+                            <button type="button" tabindex="-1" onclick="duplicateRow('${r.id}')" class="text-indigo-400 hover:text-indigo-300 bg-indigo-950/60 hover:bg-indigo-900 border border-indigo-700/60 p-1.5 rounded-lg transition mr-1 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Duplicate this row below">
                                 <i class="fa-solid fa-copy text-xs"></i>
                             </button>
-                            <button onclick="deleteRow('${r.id}')" class="text-slate-500 hover:text-red-400 p-1.5 rounded-lg hover:bg-red-500/10 transition active:scale-95 inline-flex items-center justify-center" title="Delete Row">
+                            <button type="button" tabindex="-1" onclick="deleteRow('${r.id}')" class="text-slate-500 hover:text-red-400 p-1.5 rounded-lg hover:bg-red-500/10 transition active:scale-95 inline-flex items-center justify-center" title="Delete Row">
                                 <i class="fa-solid fa-trash text-xs"></i>
                             </button>
                         </td>
@@ -3443,6 +3745,9 @@ CRITICAL INSTRUCTIONS:
             document.getElementById('footGrandTotal').innerText = `${grandTotal.toLocaleString()} Pairs`;
             document.getElementById('statTotalQty').innerText = `${grandTotal.toLocaleString()} Pairs`;
             document.getElementById('statRowsCount').innerText = `${rows.length} Rows`;
+
+            // Wire up keyboard tab & enter navigation on table body
+            setupTableKeyboardNav();
         }
 
         function deleteRow(id) {
