@@ -1221,18 +1221,17 @@
         let isScanning = false;
         let orientationHintShown = false;
 
-        // Correct Gemini v1beta API model names (as of 2025) - verified from official docs
-        // Using stable models with vision support for OCR
-        // Flash models are preferred for OCR: faster, cheaper, full vision support
+        // Correct Gemini v1beta API model names - verified from official docs & live API check
+        // Using active models with vision support for OCR
+        // Gemini 3.5 Flash Lite is preferred for OCR: lightning fast, reliable, full vision support
         const MODEL_SEQUENCE = [
-            "gemini-1.5-flash",            // Stable, fast, cost-effective, vision support (primary)
-            "gemini-1.5-flash-8b",         // Smaller, faster variant (stable)
-            "gemini-2.0-flash",            // Stable 2.0 Flash (stable)
-            "gemini-2.0-flash-lite",       // Stable 2.0 Flash Lite (stable)
-            "gemini-3.1-flash-lite",       // Stable 3.1 Flash Lite (stable, vision support)
-            "gemini-2.5-flash-preview-04-17", // Preview 2.5 Flash (if available)
+            "gemini-3.5-flash-lite",       // Stable, ultra-fast, modern Gemini 3.5 series (primary)
+            "gemini-3.5-flash",            // High-capacity Flash model
+            "gemini-3.8-flash",            // Gemini 3.8 Flash
+            "gemini-flash-lite-latest",    // Dynamic latest flash-lite alias
+            "gemini-flash-latest"          // Dynamic latest flash alias
         ];
-        let cachedWorkingModel = localStorage.getItem('order_scanner_working_model') || "gemini-1.5-flash";
+        let cachedWorkingModel = localStorage.getItem('order_scanner_working_model') || "gemini-3.5-flash-lite";
 
         window.onload = function() {
             const storedKey = localStorage.getItem('gemini_ocr_api_key');
@@ -1484,7 +1483,7 @@
         
         // Override cached model storage
         function getCachedWorkingModel() {
-            return userStorage.getItem('working_model') || "gemini-1.5-flash";
+            return userStorage.getItem('working_model') || "gemini-3.5-flash-lite";
         }
         
         function setCachedWorkingModel(model) {

@@ -27,7 +27,7 @@ CONFIG_PATH = os.path.join(DIRECTORY, "config.json")
 
 
 def get_server_config() -> dict:
-    cfg = {"gemini_api_key": "", "default_model": "gemini-1.5-flash"}
+    cfg = {"gemini_api_key": "", "default_model": "gemini-3.5-flash-lite"}
     if os.path.exists(CONFIG_PATH):
         try:
             with open(CONFIG_PATH, "r", encoding="utf-8") as f:
@@ -142,7 +142,7 @@ class ShutterHandler(SimpleHTTPRequestHandler):
             cfg = get_server_config()
             self._send_json(200, {
                 "has_key": bool(cfg.get("gemini_api_key")),
-                "model": cfg.get("default_model", "gemini-1.5-flash")
+                "model": cfg.get("default_model", "gemini-3.5-flash-lite")
             })
             return
 
@@ -248,7 +248,7 @@ class ShutterHandler(SimpleHTTPRequestHandler):
             self._send_json(200, {
                 "status": "ok",
                 "has_key": bool(cfg.get("gemini_api_key")),
-                "model": cfg.get("default_model", "gemini-1.5-flash")
+                "model": cfg.get("default_model", "gemini-3.5-flash-lite")
             })
             return
 
@@ -276,13 +276,14 @@ class ShutterHandler(SimpleHTTPRequestHandler):
                 return
 
             # Models to try in sequence for automatic fallback
-            requested_model = req_data.get("model") or cfg.get("default_model", "gemini-1.5-flash")
+            requested_model = req_data.get("model") or cfg.get("default_model", "gemini-3.5-flash-lite")
             models_to_try = [
                 requested_model,
-                "gemini-1.5-flash",
-                "gemini-2.0-flash",
-                "gemini-1.5-flash-8b",
-                "gemini-2.0-flash-lite"
+                "gemini-3.5-flash-lite",
+                "gemini-3.5-flash",
+                "gemini-3.8-flash",
+                "gemini-flash-lite-latest",
+                "gemini-flash-latest"
             ]
             # Deduplicate while preserving order
             models_to_try = list(dict.fromkeys([m for m in models_to_try if m]))
