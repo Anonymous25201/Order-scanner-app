@@ -31,6 +31,6 @@ window.matchCatalogArticle = function(raw) {
         }
     }
     
-    // Return uppercase with dash if brand+num pattern
-    return trimmed.replace(/^([A-Z]+)[\s_-]+(\d.*)$/, '-');
+    // If not matched in catalog, return null (preserves user-typed articles without forcing dash bug)
+    return null;
 };

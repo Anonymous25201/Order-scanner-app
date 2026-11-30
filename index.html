@@ -10,7 +10,7 @@
     <!-- SheetJS for Full Excel .xlsx Import and Export -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <!-- Master Datasheet Catalog (7,580+ official models) -->
-    <script src="catalog_data.js"></script>
+    <script src="catalog_data.js?v=20261130_2"></script>
     <!-- FontAwesome 6 Icons -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
 
@@ -2161,12 +2161,12 @@ if (isIvCamActive) {
                 s = s.replace(/^CROSS[\s\-_]*/i, 'CROSS-');
             } else if (/^IV[\s\-_]*/i.test(s)) {
                 s = s.replace(/^IV[\s\-_]*/i, 'IV-');
-            } else if (/^K[\-_]I[NHG][\-_]*/i.test(s)) {
-                s = s.replace(/^K[\-_]I[NHG][\-_]*/i, 'K-IG-');
+            } else if (/^K[\s\-_]*I[NHG][\s\-_]*/i.test(s)) {
+                s = s.replace(/^K[\s\-_]*I[NHG][\s\-_]*/i, 'K-IG-');
             }
 
-            // 2. Missing dash rule: brand letters followed by space then numbers/code (e.g. "SLIDER 611" -> "SLIDER-611")
-            s = s.replace(/^([A-Z]+)\s+(\d.*)$/, '$1-$2');
+            // 2. Missing dash rule: brand letters followed by space or digits (e.g. "SLIDER 611", "SLIDER611", "ABC 10" -> "SLIDER-611", "ABC-10")
+            s = s.replace(/^([A-Z]+)[\s\-_]*(\d.*)$/, '$1-$2');
 
             // 3. Normalize multiple dashes or spaces around dashes (e.g. "SLIDER - 418" -> "SLIDER-418")
             s = s.replace(/\s*[-–—_]+\s*/g, '-');
