@@ -3032,7 +3032,7 @@ if (isIvCamActive) {
 
         // --- COLOR DICTIONARY ---
         const COLOR_ABBREV = {
-            "BK": "BLACK", "DK": "BLACK", "BLK": "BLACK",
+            "BK": "BLACK", "DK": "BLACK", "BLK": "BLACK", "BLAK": "BLACK",
             "BR": "BROWN", "BRN": "BROWN", "DRN": "BROWN", "BRW": "BROWN",
             "TAN": "TAN", "TN": "TAN", "BG": "BEIGE", "DG": "BEIGE", "BEG": "BEIGE",
             "FIG": "FIG", "FN": "FAWN", "FAWN": "FAWN", "CHOC": "CHOCOLATE",
@@ -3048,11 +3048,12 @@ if (isIvCamActive) {
             "CHR": "CHERRY", "CHRY": "CHERRY", "MRN": "MAROON", "WNE": "WINE",
             "RST": "RUST", "CRL": "CORAL",
             "GRN": "GREEN", "P.GRN": "PISTA GREEN", "PISTA": "PISTA GREEN",
-            "OLV": "OLIVE", "MNT": "MINT",
+            "OLV": "OLIVE", "MNT": "MINT", "MT": "MINT",
             "YLW": "YELLOW", "YEL": "YELLOW", "OR": "ORANGE", "ORG": "ORANGE",
             "GLD": "GOLD", "R.GOLD": "ROSE GOLD", "MST": "MUSTARD",
             "SLV": "SILVER", "BRZ": "BRONZE", "CPR": "COPPER",
             "CRM": "CREAM", "KHK": "KHAKI", "IND": "INDIGO", "MHD": "MEHANDI",
+            "G.BL": "G.BLUE", "G.BLUE": "G.BLUE", "L.GRAPE": "GRAPE",
             "ONION": "ONION", "MIX": "MIX", "ASSORTED": "MIX",
             "M/P": "MIX", "MIP": "MIX", "M.P": "MIX", "M P": "MIX"
         };
@@ -3063,7 +3064,17 @@ if (isIvCamActive) {
         }
 
         function expandColourValue(value) {
-            return String(value || "")
+            if (!value) return "";
+            let s = String(value).trim().toUpperCase();
+
+            // 1. Convert hyphen between color words to slash (e.g. "BLACK-BROWN" -> "BLACK/BROWN", "BLAK-G.BL" -> "BLAK/G.BL", "N.BL-BK" -> "N.BL/BK")
+            // Preserve OFF-WHITE
+            if (!/\bOFF[\s_-]*WHITE\b/i.test(s)) {
+                s = s.replace(/([A-Z0-9\.]+)\s*[-–—]+\s*([A-Z0-9\.]+)/g, '$1/$2');
+            }
+
+            // 2. Split on slash, expand each token, and join with "/"
+            return s
                 .split("/")
                 .map(part => expandOneColourWord(part))
                 .join("/")
@@ -3121,10 +3132,11 @@ CRITICAL INSTRUCTIONS:
      * ABBREVIATIONS: Expand "Sl" or "Sl-" to "SLIDER-" (e.g. "Sl - 436" -> "SLIDER-436", "Slider 434" -> "SLIDER-434"). "Evg" means "EVG-".
    - "colour":
      * ALL COLOURS IN UPPERCASE: e.g. "MIX", "BLACK", "CHERRY", "BROWN", "TAN", "BROWN/TAN", "FIG", "WHITE", "NAVY BLUE".
+     * DUAL COLOURS WITH SLASH (/): Dual tone colors written with hyphen or dash (e.g. "Black-Brown", "Blak-G.BL", "N.BL-BK") MUST ALWAYS BE FORMATTED WITH A SLASH: "BLACK/BROWN", "BLACK/G.BLUE", "NAVY BLUE/BLACK", "BROWN/TAN".
+     * ABBREVIATIONS: Expand abbreviations: "MT" -> "MINT", "BG" -> "BEIGE", "PCH" -> "PEACH", "CHR" -> "CHERRY", "BK"/"BLK"/"BLAK" -> "BLACK", "BR"/"BRN" -> "BROWN", "TN" -> "TAN", "G.BL" -> "G.BLUE".
      * EXCLUSION NOTES REMOVAL: Do NOT include packing exclusion notes like "(P. 405 नही)", "(P.405 nahi)", "(डाक नही)", "(Dk नही)", "(P.407 नही)", "P.900 नही" in the colour! Omit them completely.
      * NO "M/P": There is no colour named "M/P", "Mip", or "M.P" — it is always "MIX".
      * DITTO IN COLOUR: If a row has ditto marks (", ,, -, ---, -------) or only an exclusion note in the colour column, copy the colour from the row directly above it (usually "MIX")!
-     * DUAL COLOURS: Dual tone colors like "BR/TN" (BROWN/TAN) or "DK/GRY" represent a single 2-color shoe — keep them combined as "BR/TN".
    - "size": size string in UPPERCASE (e.g. "7X10", "11X12", "2X5", "4X5", "6X8, 9X1"). If a ditto mark is written in the size column, copy the size from above!
    - "qty": the FULL quantity as written (e.g. "10", "12 ct", "1+1", "2+2 , 2+2+2", "6"). Preserve "+" formulas!
 
