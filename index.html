@@ -2205,6 +2205,16 @@ if (isIvCamActive) {
             return /^["'“”„,\s\-–—_~^|/]+$/i.test(s) || /^(?:do|-do-|same)$/i.test(s);
         }
 
+        function isCatalogArticle(str) {
+            if (!str) return false;
+            const clean = String(str).trim().toUpperCase();
+            if (!clean) return false;
+            if (window.MASTER_CATALOG_ITEMS && window.MASTER_CATALOG_ITEMS[clean]) return true;
+            const norm = clean.replace(/[^A-Z0-9]/g, '');
+            if (window.MASTER_NORM_LOOKUP && window.MASTER_NORM_LOOKUP[norm]) return true;
+            return false;
+        }
+
         function getArticlePrefix(article) {
             if (!article) return null;
             const clean = article.trim().toUpperCase();
@@ -2246,23 +2256,41 @@ if (isIvCamActive) {
                     const cleanSuffix = art.replace(/^["'“”„,\s\-–—^/]+|["'“”„^]+$/g, '').trim();
                     const curPrefix = getArticlePrefix(art);
 
+                    // Check if art or cleanSuffix is a standalone catalog article (e.g. 33567, 3324, 19001)
+                    // or a standalone 4/5-digit numeric article (which should NEVER inherit a brand prefix)
+                    const isStandaloneCatalog = isCatalogArticle(art) || isCatalogArticle(cleanSuffix);
+                    const isLongNumeric = /^\d{4,5}[A-Z0-9\-_/]*$/i.test(art) || /^\d{4,5}[A-Z0-9\-_/]*$/i.test(cleanSuffix);
+
                     if (curPrefix && /\d/.test(art)) {
                         lastPrefix = curPrefix;
                         const normalized = normalizeArticleName(art);
                         lastValidArticle = normalized;
                         item.article = normalized;
-                    } else if (hasDittoMark && cleanSuffix && lastPrefix) {
+                    } else if (hasDittoMark && cleanSuffix && lastPrefix && !isStandaloneCatalog && !isLongNumeric) {
                         const resolved = normalizeArticleName(lastPrefix + cleanSuffix);
                         item.article = resolved;
                         lastValidArticle = resolved;
-                    } else if (/^\d+[A-Z0-9\-_/]*$/i.test(art) && lastPrefix) {
-                        const resolved = normalizeArticleName(lastPrefix + art);
-                        item.article = resolved;
-                        lastValidArticle = resolved;
+                    } else if (/^\d{1,3}[A-Z0-9\-_/]*$/i.test(art) && lastPrefix && !isStandaloneCatalog && !isLongNumeric) {
+                        // Short 1-3 digit series suffix (e.g. "417", "442", "04") where prefix+art exists in catalog
+                        const candidate = normalizeArticleName(lastPrefix + art);
+                        if (isCatalogArticle(candidate) || !isCatalogArticle(art)) {
+                            item.article = candidate;
+                            lastValidArticle = candidate;
+                        } else {
+                            const normalized = normalizeArticleName(art);
+                            item.article = normalized;
+                            lastValidArticle = normalized;
+                            lastPrefix = null;
+                        }
                     } else {
                         const normalized = normalizeArticleName(art);
                         const newPrefix = getArticlePrefix(normalized);
-                        if (newPrefix) lastPrefix = newPrefix;
+                        if (newPrefix) {
+                            lastPrefix = newPrefix;
+                        } else if (isStandaloneCatalog || isLongNumeric) {
+                            // Standalone article resets lastPrefix so previous brand doesn't leak into subsequent rows!
+                            lastPrefix = null;
+                        }
                         lastValidArticle = normalized;
                         item.article = normalized;
                     }
@@ -2312,27 +2340,41 @@ if (isIvCamActive) {
                     const cleanSuffix = art.replace(/^["'“”„,\s\-–—^/]+|["'“”„^]+$/g, '').trim();
                     const curPrefix = getArticlePrefix(art);
 
+                    const isStandaloneCatalog = isCatalogArticle(art) || isCatalogArticle(cleanSuffix);
+                    const isLongNumeric = /^\d{4,5}[A-Z0-9\-_/]*$/i.test(art) || /^\d{4,5}[A-Z0-9\-_/]*$/i.test(cleanSuffix);
+
                     if (curPrefix && /\d/.test(art)) {
                         lastPrefix = curPrefix;
                         const normalized = normalizeArticleName(art);
                         lastValidArticle = normalized;
                         row.article = normalized;
-                    } else if (hasDittoMark && cleanSuffix && lastPrefix) {
+                    } else if (hasDittoMark && cleanSuffix && lastPrefix && !isStandaloneCatalog && !isLongNumeric) {
                         const resolved = normalizeArticleName(lastPrefix + cleanSuffix);
                         row.article = resolved;
                         lastValidArticle = resolved;
                         row.splitFlagReasons = row.splitFlagReasons || [];
                         row.splitFlagReasons.push(`Ditto prefix resolved: ${resolved}`);
-                    } else if (/^\d+[A-Z0-9\-_/]*$/i.test(art) && lastPrefix) {
-                        const resolved = normalizeArticleName(lastPrefix + art);
-                        row.article = resolved;
-                        lastValidArticle = resolved;
-                        row.splitFlagReasons = row.splitFlagReasons || [];
-                        row.splitFlagReasons.push(`Family prefix inherited: ${resolved}`);
+                    } else if (/^\d{1,3}[A-Z0-9\-_/]*$/i.test(art) && lastPrefix && !isStandaloneCatalog && !isLongNumeric) {
+                        const candidate = normalizeArticleName(lastPrefix + art);
+                        if (isCatalogArticle(candidate) || !isCatalogArticle(art)) {
+                            row.article = candidate;
+                            lastValidArticle = candidate;
+                            row.splitFlagReasons = row.splitFlagReasons || [];
+                            row.splitFlagReasons.push(`Family prefix inherited: ${candidate}`);
+                        } else {
+                            const normalized = normalizeArticleName(art);
+                            row.article = normalized;
+                            lastValidArticle = normalized;
+                            lastPrefix = null;
+                        }
                     } else {
                         const normalized = normalizeArticleName(art);
                         const newPrefix = getArticlePrefix(normalized);
-                        if (newPrefix) lastPrefix = newPrefix;
+                        if (newPrefix) {
+                            lastPrefix = newPrefix;
+                        } else if (isStandaloneCatalog || isLongNumeric) {
+                            lastPrefix = null;
+                        }
                         lastValidArticle = normalized;
                         row.article = normalized;
                     }
@@ -3070,14 +3112,11 @@ CRITICAL INSTRUCTIONS:
 7. "items": array of item rows written on the sheet. Each item must contain:
    - "article": FULL article / model number in UPPERCASE WITH DASH (e.g. "SLIDER-418", "USA-02", "CROSS-201", "EVG-15", "K-IG-255").
      * ALL ARTICLES MUST BE UPPERCASE WITH A DASH: e.g. "SLIDER-611", "SLIDER-418", "USA-02", "CROSS-201", "EVG-15", "K-IG-255".
-     * BRAND PREFIX CARRY-OVER: Often an article family is written on the first row (e.g. "Spider - 418" or "Slider 434" or "USA - 02" or "Cross - 201").
-       Subsequent rows below it often write a ditto mark with a number (e.g. ', 417', '" 442', '- 04') OR write just the number (e.g. '405', '441', '402', '27', '29').
-       YOU MUST CARRY OVER THE FULL BRAND PREFIX IN UPPERCASE WITH DASH:
-       - Row 1: "Spider - 418" / "Slider 418" --> "SLIDER-418"
-       - Row 2: ', 417'  --> "SLIDER-417"
-       - Row 3: '405'    --> "SLIDER-405"
-       - Row 15: "USA - 02" --> "USA-02"
-       - Row 16: ', 04'  --> "USA-04"
+      * BRAND PREFIX CARRY-OVER (ONLY FOR DITTO OR 2/3 DIGIT MODEL SUFFIXES):
+        - When an article series starts (e.g. "Spider - 418" or "USA - 02") and subsequent rows write a ditto mark with a number (e.g. ', 417', '" 442', '- 04') or 2/3 digit model suffix (e.g. '405', '27'), carry over the brand prefix ("SLIDER-417", "USA-04").
+      * CRITICAL - DO NOT PREPEND BRAND PREFIX TO STANDALONE 4-DIGIT OR 5-DIGIT NUMBERS:
+        - Numbers with 4 or 5 digits (e.g. "33567", "3324", "29945", "22239", "33645", "22186", "34344", "1911", "19001", "33152") are INDEPENDENT standalone article numbers!
+        - NEVER prepend previous brand names (like "MAGIC-" or "S-") to standalone 4-digit or 5-digit numbers! Keep them exactly as written: "33567", "3324", "29945", "1911", "19001", "33152".
      * PURE DITTO MARKS: If an Article row has only a quote '"' or comma ',' with no number, copy the full uppercase article name from the row directly above it!
      * ABBREVIATIONS: Expand "Sl" or "Sl-" to "SLIDER-" (e.g. "Sl - 436" -> "SLIDER-436", "Slider 434" -> "SLIDER-434"). "Evg" means "EVG-".
    - "colour":
