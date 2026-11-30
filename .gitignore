@@ -1,6 +1,9 @@
-
 cloudflared.exe
 config.json
 .env
+.env*.local
 __pycache__/
-
+node_modules/
+.vercel/
+test_vercel_api.js
+run_validation_tests.js

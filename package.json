@@ -1,0 +1,18 @@
+{
+  "name": "indus-order-scanner",
+  "version": "1.0.0",
+  "description": "Indus Footwear AI Order Booking Pad Scanner",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node test_vercel_api.js"
+  },
+  "keywords": [
+    "footwear",
+    "order-scanner",
+    "gemini-ai",
+    "ocr"
+  ],
+  "author": "Indus Footwear",
+  "license": "UNLICENSED"
+}
