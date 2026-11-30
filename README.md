@@ -1,6 +1,52 @@
-# AI Order Pad Scanner - Master Converter (USB Phone Scanner Ready)
+# AI Order Pad Scanner - Master Converter (USB Phone Scanner & Vercel Cloud Ready)
 
 Standalone web application for scanning handwritten footwear dealer order sheets, extracting order line-items using Gemini Vision AI, and downloading clean, formatted Excel (`.xlsx`) files directly tagged with the Dealer / Party Name.
+
+---
+
+## ☁️ How to Deploy & Host Permanently on Vercel
+
+Hosting on Vercel allows you and your staff to access the scanner from any phone, tablet, or PC worldwide 24/7 without needing a local PC or tunnel running. The backend serverless function protects your **Gemini API Key** securely on the server.
+
+### Option A: Deploy via GitHub (Recommended)
+1. **Push to GitHub**:
+   - Create a repository on your GitHub account (e.g. `indus-order-scanner`).
+   - Run in this project folder:
+     ```bash
+     git remote add origin https://github.com/<your-username>/<repo-name>.git
+     git branch -M main
+     git push -u origin main
+     ```
+2. **Import into Vercel**:
+   - Go to [vercel.com](https://vercel.com) and log in.
+   - Click **"Add New..."** → **"Project"**.
+   - Select your GitHub repository and click **"Import"**.
+3. **Add Gemini API Key (Secure Backend Integration)**:
+   - Before clicking Deploy, expand **"Environment Variables"**.
+   - **Key**: `GEMINI_API_KEY`
+   - **Value**: Your Google Gemini API Key
+   - Click **"Add"**.
+4. **Deploy**:
+   - Click **"Deploy"**. Within ~30 seconds, Vercel gives you a live permanent production URL (e.g. `https://indus-order-scanner.vercel.app`).
+
+### Option B: Deploy directly using Vercel CLI
+If you prefer deploying directly from your terminal:
+1. Open PowerShell / Command Prompt in this folder.
+2. Run:
+   ```bash
+   npx vercel
+   ```
+3. Follow the one-time interactive login prompt in your browser.
+4. Add your API key:
+   ```bash
+   npx vercel env add GEMINI_API_KEY
+   ```
+5. Deploy to production:
+   ```bash
+   npx vercel --prod
+   ```
+
+---
 
 ## 🚀 Key Features
 
