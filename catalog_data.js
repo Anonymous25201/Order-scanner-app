@@ -274,7 +274,7 @@ window.matchCatalogColor = function(article, rawColor) {
         ['GREY', 'GRY', 'GRAY', 'GRE'],
         ['GRAPE', 'GRP', 'GRPE', 'L.GRAPE'],
         ['R.GOLD', 'ROSE GOLD', 'RGOLD'],
-        ['MHD', 'MEHANDI', 'MEHNDI', 'MEHENDI'],
+        ['MEHANDI', 'MHD', 'MEHNDI', 'MEHENDI'],
         ['CHERRY', 'CHR', 'CHRY'],
         ['MINT', 'MT', 'MNT'],
         ['BEIGE', 'BG', 'BEG', 'DG'],
