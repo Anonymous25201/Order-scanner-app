@@ -2958,6 +2958,9 @@ if (isIvCamActive) {
             if (rawQty === null || rawQty === undefined) return 0;
             let str = String(rawQty).trim();
             if (!str) return 0;
+
+            // Remove parenthesized size notes like "(9x10)" or "(7,8)" before extracting pair counts
+            str = str.replace(/\([^)]*\)/g, ' ').trim();
             
             // If contains equals like "2+2=4" or "6+6 = 12"
             if (str.includes('=')) {
@@ -2967,13 +2970,14 @@ if (isIvCamActive) {
                 str = str.split('=')[0].trim();
             }
 
-            // Check if it's an addition formula like "6+6" or "6+6+6" or "1+1" or "2+2+2"
-            if (str.includes('+')) {
-                const parts = str.split('+').map(p => parseInt(p.trim().replace(/[^\d]/g, ''), 10) || 0);
-                return parts.reduce((sum, n) => sum + n, 0);
+            // Sum addition formulas or multiple pair tokens like "6+6", "6P + 6P", "6P 2P"
+            const numTokens = str.match(/\d+/g);
+            if (!numTokens || numTokens.length === 0) return 0;
+            if (str.includes('+') || numTokens.length > 1) {
+                return numTokens.reduce((sum, t) => sum + (parseInt(t, 10) || 0), 0);
             }
             
-            const n = parseInt(str.replace(/[^\d]/g, ''), 10);
+            const n = parseInt(numTokens[0], 10);
             return isNaN(n) ? 0 : n;
         }
 
@@ -3115,21 +3119,24 @@ if (isIvCamActive) {
             "WT": "WHITE", "WHT": "WHITE", "WHI": "WHITE",
             "RD": "RED", "RED": "RED",
             "GRY": "GREY", "GREY": "GREY", "GRE": "GREY", "GRAY": "GREY",
-            "D.GRY": "DARK GREY", "D.GREY": "DARK GREY", "L.GRY": "LIGHT GREY", "L.GREY": "LIGHT GREY", "S.GRY": "STEEL GREY",
+            "D.GRY": "D.GREY", "D.GREY": "D.GREY", "D.GRAY": "D.GREY", "DARK GREY": "D.GREY", "DARK GRAY": "D.GREY",
+            "L.GRY": "L.GREY", "L.GREY": "L.GREY", "L.GRAY": "L.GREY", "LIGHT GREY": "L.GREY", "LIGHT GRAY": "L.GREY",
+            "S.GRY": "STL. GREY", "S.GREY": "STL. GREY",
             "BL": "BLUE", "BLU": "BLUE", "BLUE": "BLUE",
-            "N.BL": "NAVY BLUE", "N.BLUE": "NAVY BLUE", "N.B": "NAVY BLUE", "NVY": "NAVY BLUE", "NAVY": "NAVY BLUE",
-            "SKY": "SKY BLUE", "S.BL": "SKY BLUE", "TRQ": "TURQUOISE",
+            "N.BL": "N.BLUE", "N.BLUE": "N.BLUE", "N.B": "N.BLUE", "NVY": "N.BLUE", "NAVY": "N.BLUE", "NAVY BLUE": "N.BLUE",
+            "SKY": "S.BLUE", "S.BL": "S.BLUE", "S.BLUE": "S.BLUE", "SKY BLUE": "S.BLUE", "TRQ": "TURQUOISE",
             "PCH": "PEACH", "PNK": "PINK", "PINK": "PINK",
+            "GRP": "GRAPE", "GRPE": "GRAPE", "GRAPE": "GRAPE", "L.GRAPE": "GRAPE",
             "PUR": "PURPLE", "PRPL": "PURPLE", "MGN": "MAGENTA", "LAV": "LAVENDER",
             "CHR": "CHERRY", "CHRY": "CHERRY", "MRN": "MAROON", "WNE": "WINE",
             "RST": "RUST", "CRL": "CORAL",
-            "GRN": "GREEN", "P.GRN": "PISTA GREEN", "P.GREEN": "PISTA GREEN", "PISTA": "PISTA GREEN",
+            "GRN": "GREEN", "P.GRN": "P.GREEN", "P.GREEN": "P.GREEN", "PISTA": "P.GREEN", "PISTA GREEN": "P.GREEN",
             "OLV": "OLIVE", "MNT": "MINT", "MT": "MINT",
             "YLW": "YELLOW", "YEL": "YELLOW", "OR": "ORANGE", "ORG": "ORANGE",
-            "GLD": "GOLD", "R.GOLD": "ROSE GOLD", "MST": "MUSTARD",
+            "GLD": "GOLD", "R.GOLD": "R.GOLD", "ROSE GOLD": "R.GOLD", "MST": "MUSTARD",
             "SLV": "SILVER", "BRZ": "BRONZE", "CPR": "COPPER",
-            "CRM": "CREAM", "KHK": "KHAKI", "IND": "INDIGO", "MHD": "MEHANDI",
-            "G.BL": "G.BLUE", "G.BLUE": "G.BLUE", "L.GRAPE": "GRAPE",
+            "CRM": "CREAM", "KHK": "KHAKI", "IND": "INDIGO", "MHD": "MHD",
+            "G.BL": "G.BLUE", "G.BLUE": "G.BLUE",
             "ONION": "ONION", "MIX": "MIX", "ASSORTED": "MIX",
             "M/P": "MIX", "MIP": "MIX", "M.P": "MIX", "M P": "MIX"
         };
@@ -3218,14 +3225,14 @@ CRITICAL INSTRUCTIONS:
        - Watch out for handwritten digits: "5" can look like "S" and "4" is often written open like "h" or "u" (e.g. "I 5404" can look like "I Shou" or "I Show", "04" like "oh"). Always prefer matching numeric model codes like "5404", "44216", "4259" over unrelated English words like "SHOW".
        - Read small cursive names carefully against Indus Footwear models such as "ORTHO FRESH", "ORTHO CARE", "HEALTH PLUS", "KGF-04", "BLUFF-01", "VIRAT-22", "WM-88", "YAHOO-172", "5404". Never guess "ACUPRESS" when "Ortho fresh" is written.
    - "colour":
-     * ALL COLOURS IN UPPERCASE: e.g. "MIX", "BLACK", "CHERRY", "BROWN", "TAN", "BROWN/TAN", "FIG", "WHITE", "NAVY BLUE".
-     * DUAL COLOURS WITH SLASH (/): Dual tone colors written with hyphen or dash (e.g. "Black-Brown", "Blak-G.BL", "N.BL-BK") MUST ALWAYS BE FORMATTED WITH A SLASH: "BLACK/BROWN", "BLACK/G.BLUE", "NAVY BLUE/BLACK", "BROWN/TAN".
-     * ABBREVIATIONS: Expand abbreviations: "MT" -> "MINT", "BG" -> "BEIGE", "PCH" -> "PEACH", "CHR" -> "CHERRY", "BK"/"BLK"/"BLAK" -> "BLACK", "BR"/"BRN" -> "BROWN", "TN" -> "TAN", "G.BL" -> "G.BLUE".
+     * ALL COLOURS IN UPPERCASE SHORT FORMS: e.g. "MIX", "BLACK", "CHERRY", "BROWN", "TAN", "BROWN/TAN", "FIG", "WHITE", "N.BLUE", "D.GREY", "L.GREY", "MHD", "GRAPE".
+     * DUAL COLOURS WITH SLASH (/): Dual tone colors written with hyphen, plus, or dash (e.g. "Black-Brown", "Blak-G.BL", "N.BL-BK", "BR+BK") MUST ALWAYS BE FORMATTED WITH A SLASH: "BLACK/BROWN", "BLACK/G.BLUE", "N.BLUE/BLACK", "BROWN/BLACK", "BROWN/TAN".
+     * ABBREVIATIONS: Use short forms: "N.BL"/"NAVY BLUE" -> "N.BLUE", "D.GRY"/"DARK GREY" -> "D.GREY", "L.GRY"/"LIGHT GREY" -> "L.GREY", "MHD" -> "MHD", "GRP" -> "GRAPE" (NOT GREY), "MT" -> "MINT", "BG" -> "BEIGE", "PCH" -> "PEACH", "CHR" -> "CHERRY", "BK"/"B.K"/"BLK"/"BLAK" -> "BLACK", "BR"/"BRN" -> "BROWN", "TN" -> "TAN", "G.BL" -> "G.BLUE".
      * EXCLUSION NOTES REMOVAL: Do NOT include packing exclusion notes like "(P. 405 नही)", "(P.405 nahi)", "(डाक नही)", "(Dk नही)", "(P.407 नही)", "P.900 नही" in the colour! Omit them completely.
      * NO "M/P": There is no colour named "M/P", "Mip", or "M.P" — it is always "MIX".
      * DITTO IN COLOUR: If a row has ditto marks (", ,, -, ---, -------) or only an exclusion note in the colour column, copy the colour from the row directly above it (usually "MIX")!
    - "size": size string in UPPERCASE (e.g. "7X10", "11X12", "9X10", "2X5", "4X5", "5X8", "11X3"). If a ditto mark is written in the size column, copy the size from above!
-   - "qty": the FULL quantity as written (e.g. "10", "12", "18", "6+6", "6+6+6", "1+1", "2+2 , 2+2+2", "6"). Preserve "+" formulas! Footwear cartons are packed in half-dozens (6s), so "6+6" (= 12) and "6+6+6" (= 18) are standard packaging breakdowns.
+   - "qty": NUMERIC ONLY (e.g. "10", "12", "18", "6", "8", "4") or pure "+" formula ("6+6", "6+6+6"). NEVER include units like "P", "PC", "PCS" or size notes like "(9x10)" inside "qty"! If written "6P (9x10) 2P", return "6+2" or "8". If written "6P + 6P", return "6+6".
 
 8. 2-STORY FRACTION COMPACT ORDERS (e.g. "K-IG-255-" over "2x5", and "BR/TN" over "3"):
    When items are written in numerator / denominator fraction format with horizontal divider lines:
@@ -3416,12 +3423,23 @@ CRITICAL INSTRUCTIONS:
             }
         }
 
-        function updateCellQty(id, val) {
+        function updateCellQty(id, val, finalize = false) {
             const row = masterRows.find(r => r.id === id);
             if (!row) return;
 
-            row.rawQty = (val || "").trim();
-            row.qty = evalQtyString(val);
+            // Keep quantity input strictly numeric (allow '+' while typing, resolve to pure number on change)
+            const sanitized = String(val || "").replace(/[^0-9+]/g, '');
+            const qtyInp = document.getElementById(`qtyInput-${id}`);
+            if (qtyInp && !finalize && qtyInp.value !== sanitized) {
+                qtyInp.value = sanitized;
+            }
+
+            const evaluated = evalQtyString(sanitized);
+            row.qty = evaluated;
+            row.rawQty = finalize ? String(evaluated) : sanitized;
+            if (finalize && qtyInp) {
+                qtyInp.value = String(evaluated);
+            }
             saveState();
 
             // Recalculate Page Subtotal live without losing input focus
@@ -3514,6 +3532,32 @@ CRITICAL INSTRUCTIONS:
             showToast(`✓ Split row into ${parts.map(p => p + ' pairs').join(' + ')}`);
         }
 
+        function moveRowUp(id) {
+            const idx = masterRows.findIndex(r => r.id === id);
+            if (idx <= 0) return;
+            const prev = masterRows[idx - 1];
+            const curr = masterRows[idx];
+            if ((prev.page || "Page 1") !== (curr.page || "Page 1")) return;
+            masterRows[idx - 1] = curr;
+            masterRows[idx] = prev;
+            saveState();
+            renderTable(masterRows);
+            updateStats();
+        }
+
+        function moveRowDown(id) {
+            const idx = masterRows.findIndex(r => r.id === id);
+            if (idx === -1 || idx >= masterRows.length - 1) return;
+            const curr = masterRows[idx];
+            const next = masterRows[idx + 1];
+            if ((curr.page || "Page 1") !== (next.page || "Page 1")) return;
+            masterRows[idx] = next;
+            masterRows[idx + 1] = curr;
+            saveState();
+            renderTable(masterRows);
+            updateStats();
+        }
+
         function setupTableKeyboardNav() {
             const tbody = document.getElementById('tableBody');
             if (!tbody || tbody._keyboardNavBound) return;
@@ -3544,6 +3588,20 @@ CRITICAL INSTRUCTIONS:
                         } else if (currentIdx === masterRows.length - 1) {
                             addNewRow(masterRows[currentIdx].page);
                         }
+                    }
+                } else if (e.key === 'ArrowUp') {
+                    const currentIdx = masterRows.findIndex(r => r.id === rowId);
+                    if (currentIdx > 0) {
+                        e.preventDefault();
+                        if (target.onchange) target.onchange();
+                        focusRowCell(masterRows[currentIdx - 1].id, col);
+                    }
+                } else if (e.key === 'ArrowDown') {
+                    const currentIdx = masterRows.findIndex(r => r.id === rowId);
+                    if (currentIdx !== -1 && currentIdx < masterRows.length - 1) {
+                        e.preventDefault();
+                        if (target.onchange) target.onchange();
+                        focusRowCell(masterRows[currentIdx + 1].id, col);
                     }
                 } else if (e.key === 'Tab' && !e.shiftKey) {
                     if (col === 'qty') {
@@ -3741,14 +3799,20 @@ CRITICAL INSTRUCTIONS:
                                     id="qtyInput-${r.id}"
                                     data-row-id="${r.id}"
                                     data-col="qty"
-                                    value="${escapeHtml(r.rawQty || String(r.qty || 0))}" 
-                                    oninput="updateCellQty('${r.id}', this.value)"
-                                    onchange="updateCellQty('${r.id}', this.value)"
+                                    value="${escapeHtml(String(r.qty || 0))}" 
+                                    oninput="updateCellQty('${r.id}', this.value, false)"
+                                    onchange="updateCellQty('${r.id}', this.value, true)"
                                     class="w-20 text-right bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-emerald-400 rounded-lg px-2.5 py-1.5 text-xs font-black text-emerald-400 focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-emerald-500"
                                 />
                             </div>
                         </td>
                         <td class="py-1 px-2 text-center whitespace-nowrap">
+                            <button type="button" tabindex="-1" onclick="moveRowUp('${r.id}')" class="text-sky-400 hover:text-sky-300 bg-sky-950/60 hover:bg-sky-900 border border-sky-700/60 p-1.5 rounded-lg transition mr-1 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Move row up">
+                                <i class="fa-solid fa-arrow-up text-xs"></i>
+                            </button>
+                            <button type="button" tabindex="-1" onclick="moveRowDown('${r.id}')" class="text-sky-400 hover:text-sky-300 bg-sky-950/60 hover:bg-sky-900 border border-sky-700/60 p-1.5 rounded-lg transition mr-1 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Move row down">
+                                <i class="fa-solid fa-arrow-down text-xs"></i>
+                            </button>
                             <button type="button" tabindex="-1" onclick="insertRowAfter('${r.id}')" class="text-emerald-400 hover:text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900 border border-emerald-700/60 p-1.5 rounded-lg transition mr-1 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Add blank row below this row">
                                 <i class="fa-solid fa-plus text-xs"></i>
                             </button>
