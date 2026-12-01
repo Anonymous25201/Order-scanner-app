@@ -3160,9 +3160,13 @@ if (isIvCamActive) {
         }
 
         function globalExpandColours(rows) {
+            const catalogOn = isCatalogMatchEnabled() && typeof window.matchCatalogColor === 'function';
             rows.forEach(r => {
-                const expanded = expandColourValue(r.colour);
-                r.colour = (expanded || "").toUpperCase().trim();
+                let expanded = (expandColourValue(r.colour) || "").toUpperCase().trim();
+                if (catalogOn && r.article && expanded && expanded !== '-') {
+                    expanded = window.matchCatalogColor(r.article, expanded);
+                }
+                r.colour = expanded;
             });
         }
 

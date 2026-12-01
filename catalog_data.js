@@ -154,45 +154,120 @@ window.matchCatalogColor = function(article, rawColor) {
     if (!rawColor) return "";
     let cleanColor = String(rawColor).trim().toUpperCase();
     if (!article || !window.MASTER_CATALOG_ITEMS) return cleanColor;
-    
-    // If dual/multiple colors separated by slash (e.g. "BLACK/G.BLUE" or "BLACK/BROWN"):
-    // Resolve each individual color token against catalog colors
-    if (cleanColor.includes('/')) {
-        const parts = cleanColor.split('/').map(p => window.matchCatalogColor(article, p.trim()));
-        return parts.join('/');
+
+    const artKey = String(article).trim().toUpperCase();
+    let item = window.MASTER_CATALOG_ITEMS[artKey];
+    if (!item && window.matchCatalogArticle) {
+        const resolvedArt = window.matchCatalogArticle(artKey);
+        if (resolvedArt) item = window.MASTER_CATALOG_ITEMS[resolvedArt];
     }
-    
-    const artKey = article.trim().toUpperCase();
-    const item = window.MASTER_CATALOG_ITEMS[artKey];
     if (!item || !item.co || item.co.length === 0) return cleanColor;
-    
-    // Direct exact match
+
+    // 1. Direct exact match against item.co (including dual colors like "BLACK/TAN" or "BLACK/RED")
     if (item.co.includes(cleanColor)) return cleanColor;
-    
-    // Normalized stripped match (ignoring spaces, slashes, hyphens, periods)
+
+    // 2. Normalized stripped match on full string (e.g. "BLACK-RED" or "BLACK/C.GRN" -> "BLACK/C.GREEN")
     const normClean = cleanColor.replace(/[^A-Z0-9]/g, '');
     for (const catColor of item.co) {
         const normCat = catColor.replace(/[^A-Z0-9]/g, '');
         if (normCat === normClean) {
             return catColor;
         }
-        // Equivalence for N.BLUE / NAVY BLUE / N.BL
-        if ((normClean === 'NAVYBLUE' || normClean === 'NBL' || normClean === 'NBLUE') && (normCat === 'NBLUE' || normCat === 'NAVYBLUE')) {
-            return catColor;
-        }
-        // Equivalence for P.GREEN / PISTA GREEN
-        if ((normClean === 'PISTAGREEN' || normClean === 'PGRN' || normClean === 'PGREEN') && (normCat === 'PGREEN' || normCat === 'PISTAGREEN')) {
-            return catColor;
+    }
+
+    // 3. If dual/multiple colors separated by '/' or '+', resolve each token independently
+    if (cleanColor.includes('/') || cleanColor.includes('+')) {
+        const sepParts = cleanColor.split(/[\/+]+/).map(p => p.trim()).filter(Boolean);
+        if (sepParts.length > 1) {
+            const resolved = sepParts.map(p => window.matchCatalogColor(article, p)).join('/');
+            // Check if the resolved dual-color matches an entry in item.co
+            const normResolved = resolved.replace(/[^A-Z0-9]/g, '');
+            for (const catColor of item.co) {
+                if (catColor.replace(/[^A-Z0-9]/g, '') === normResolved) {
+                    return catColor;
+                }
+            }
+            return resolved;
         }
     }
-    
-    // Substring match for single words (normClean not containing multiple words)
+
+    // Build flat list of single color tokens from item.co (splitting composite "A/B" entries too)
+    const singleCatColors = [];
     for (const catColor of item.co) {
-        const normCat = catColor.replace(/[^A-Z0-9]/g, '');
-        if (normClean.length >= 3 && (normCat.includes(normClean) || normClean.includes(normCat))) {
-            return catColor;
+        if (catColor.includes('/')) {
+            catColor.split('/').forEach(part => {
+                const t = part.trim();
+                if (t && !singleCatColors.includes(t)) singleCatColors.push(t);
+            });
+        } else {
+            if (!singleCatColors.includes(catColor)) singleCatColors.push(catColor);
         }
     }
-    
+
+    // 4. Known color alias / abbreviation equivalences against this article's catalog colors
+    const ALIAS_GROUPS = [
+        ['BLACK', 'BK', 'B.K', 'BLK', 'BLAK'],
+        ['BROWN', 'BRN', 'BR', 'BRA', 'DRN', 'BRW'],
+        ['NAVY BLUE', 'N.BLUE', 'N.BL', 'N.B', 'NVY', 'NAVY'],
+        ['G.BLUE', 'G.BL', 'GBLUE'],
+        ['SKY BLUE', 'S.BLUE', 'S.BL', 'SKY'],
+        ['PISTA GREEN', 'P.GREEN', 'P.GRN', 'PISTA'],
+        ['C.GREEN', 'C.GRN', 'CGREEN'],
+        ['DARK GREY', 'D.GREY', 'D.GRY', 'DGREY'],
+        ['LIGHT GREY', 'L.GREY', 'L.GRY', 'LGREY'],
+        ['GREY', 'GRY', 'GRAY', 'GRE'],
+        ['ROSE GOLD', 'R.GOLD', 'RGOLD'],
+        ['MEHANDI', 'MHD', 'MEHNDI', 'MEHENDI'],
+        ['CHERRY', 'CHR', 'CHRY'],
+        ['MINT', 'MT', 'MNT'],
+        ['BEIGE', 'BG', 'BEG', 'DG'],
+        ['PEACH', 'PCH'],
+        ['PINK', 'PNK'],
+        ['WHITE', 'WT', 'WHT', 'WHI'],
+        ['RED', 'RD'],
+        ['BLUE', 'BL', 'BLU'],
+        ['GREEN', 'GRN'],
+        ['KHAKI', 'KHK'],
+        ['COPPER', 'CPR'],
+        ['TAN', 'TN']
+    ];
+    for (const group of ALIAS_GROUPS) {
+        const groupNorms = group.map(g => g.replace(/[^A-Z0-9]/g, ''));
+        if (groupNorms.includes(normClean)) {
+            for (const catColor of singleCatColors) {
+                const normCat = catColor.replace(/[^A-Z0-9]/g, '');
+                if (groupNorms.includes(normCat)) {
+                    return catColor;
+                }
+            }
+        }
+    }
+
+    // 5. Substring match for single words (e.g. "BROW" -> "BROWN")
+    if (normClean.length >= 3) {
+        for (const catColor of singleCatColors) {
+            const normCat = catColor.replace(/[^A-Z0-9]/g, '');
+            if (normCat.includes(normClean) || normClean.includes(normCat)) {
+                return catColor;
+            }
+        }
+    }
+
+    // 6. Fuzzy edit distance match against this article's catalog colors (e.g. "BROOM" -> "BROWN", "GRPE" -> "GRAPE")
+    if (normClean.length >= 4) {
+        const maxDist = normClean.length >= 5 ? 2 : 1;
+        let bestColor = null;
+        let bestDist = maxDist + 1;
+        for (const catColor of singleCatColors) {
+            const normCat = catColor.replace(/[^A-Z0-9]/g, '');
+            const dist = _editDistance(normClean, normCat);
+            if (dist < bestDist && (dist <= 1 || normClean[0] === normCat[0])) {
+                bestDist = dist;
+                bestColor = catColor;
+            }
+        }
+        if (bestColor) return bestColor;
+    }
+
     return cleanColor;
 };
