@@ -55,13 +55,25 @@ window.matchCatalogArticle = function(raw) {
         }
     }
 
+    // 3b. Known handwriting OCR misread corrections (only when not in catalog)
+    const OCR_ALIAS_MAP = {
+        'ACUPRESS': 'ORTHO FRESH',
+        'ACUPRESSURE': 'ORTHO FRESH',
+        'ACUFRESH': 'ORTHO FRESH',
+        'ORTHOFRESH': 'ORTHO FRESH',
+        'ORTHOCARE': 'ORTHO CARE'
+    };
+    if (OCR_ALIAS_MAP[normKey] && window.MASTER_CATALOG_ITEMS && window.MASTER_CATALOG_ITEMS[OCR_ALIAS_MAP[normKey]]) {
+        return OCR_ALIAS_MAP[normKey];
+    }
+
     // 4. Order-pad brand/category prefix stripping
     // Handles: "I-K.G.F-04" -> "KGF-04", "I-4259" -> "4259", "I-Ortho-Care" -> "ORTHO CARE",
-    // "I-Ortho-06" -> "ORTHO-06", "G-2655" -> "2655", "SLIDE FINE-53" -> "FINE-53"
+    // "I-Ortho-06" -> "ORTHO-06", "G-2655" -> "2655", "SLIDE FINE-53" / "SLIDER-FINE-53" -> "FINE-53"
     const prefixPatterns = [
         /^(?:INDUSLITE|INDUS)[\s.\-_]+/,
         /^I[\s.\-_]+/,
-        /^(?:SLIDES|SLIDE)[\s.\-_]+/,
+        /^(?:SLIDER|SLIDES|SLIDE)[\s.\-_]+/,
         /^[GLKS][\s.\-_]+/
     ];
     for (const pat of prefixPatterns) {

@@ -2785,8 +2785,8 @@ if (isIvCamActive) {
                     const canvas = document.getElementById('conversionCanvas');
                     const ctx = canvas.getContext('2d');
                     
-                    // High-resolution image scaling for crystal-clear handwriting OCR (1500px, 0.82 quality)
-                    const maxDim = 1500; 
+                    // High-resolution image scaling for crystal-clear handwriting OCR (1800px, 0.85 quality)
+                    const maxDim = 1800; 
                     let width = img.width;
                     let height = img.height;
                     
@@ -2805,8 +2805,8 @@ if (isIvCamActive) {
                     ctx.drawImage(img, 0, 0, width, height);
                     URL.revokeObjectURL(url);
                     
-                    // Compress JPEG cleanly with 0.82 quality for handwriting clarity
-                    const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+                    // Compress JPEG cleanly with 0.85 quality for handwriting clarity
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
                     resolve(dataUrl.split(',')[1]);
                 };
                 img.onerror = (err) => {
@@ -3211,7 +3211,11 @@ CRITICAL INSTRUCTIONS:
         - Numbers with 4 or 5 digits (e.g. "33567", "3324", "29945", "22239", "33645", "22186", "34344", "1911", "19001", "33152") are INDEPENDENT standalone article numbers!
         - NEVER prepend previous brand names (like "MAGIC-" or "S-") to standalone 4-digit or 5-digit numbers! Keep them exactly as written: "33567", "3324", "29945", "1911", "19001", "33152".
      * PURE DITTO MARKS: If an Article row has only a quote '"' or comma ',' with no number, copy the full uppercase article name from the row directly above it!
-     * ABBREVIATIONS: Expand "Sl" or "Sl-" to "SLIDER-" (e.g. "Sl - 436" -> "SLIDER-436", "Slider 434" -> "SLIDER-434"). "Evg" means "EVG-".
+     * ABBREVIATIONS & CURSIVE ACCURACY:
+       - Expand "Sl" or "Sl-" + number ONLY to "SLIDER-" (e.g. "Sl - 436" -> "SLIDER-436", "Slider 434" -> "SLIDER-434"). Do NOT prepend "SLIDER-" when "SLIDE" / "SLIDES" is followed by another named model like "FINE-53" ("SLIDE FINE-53" -> "FINE-53").
+       - "Evg" means "EVG-".
+       - Strip leading "I-" / "I." brand prefix (except "I-PLUS-..."), e.g. "I-K.G.F-04" -> "KGF-04", "I-4259" -> "4259", "I-Ortho-Care" -> "ORTHO CARE", "I-Ortho-06" -> "ORTHO-06".
+       - Read small cursive names carefully against Indus Footwear models such as "ORTHO FRESH", "ORTHO CARE", "HEALTH PLUS", "KGF-04", "BLUFF-01", "VIRAT-22", "WM-88", "YAHOO-172". Never guess "ACUPRESS" when "Ortho fresh" is written.
    - "colour":
      * ALL COLOURS IN UPPERCASE: e.g. "MIX", "BLACK", "CHERRY", "BROWN", "TAN", "BROWN/TAN", "FIG", "WHITE", "NAVY BLUE".
      * DUAL COLOURS WITH SLASH (/): Dual tone colors written with hyphen or dash (e.g. "Black-Brown", "Blak-G.BL", "N.BL-BK") MUST ALWAYS BE FORMATTED WITH A SLASH: "BLACK/BROWN", "BLACK/G.BLUE", "NAVY BLUE/BLACK", "BROWN/TAN".
@@ -3243,6 +3247,7 @@ CRITICAL INSTRUCTIONS:
                     ]
                 }],
                 generationConfig: {
+                    temperature: 0,
                     responseMimeType: "application/json",
                     responseSchema: {
                         type: "OBJECT",
