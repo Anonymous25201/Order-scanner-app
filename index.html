@@ -897,6 +897,9 @@
                     <button onclick="duplicateLastRow()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition shadow active:scale-95" title="Duplicate row above (copies Article, Color, Size, Qty)">
                         <i class="fa-solid fa-copy"></i> Duplicate Above
                     </button>
+                    <button id="btnUndo" onclick="undoLastChange()" disabled class="bg-amber-600/80 hover:bg-amber-500 disabled:opacity-35 disabled:cursor-not-allowed text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition shadow active:scale-95" title="Revert / Undo last change (Ctrl + Z)">
+                        <i class="fa-solid fa-rotate-left"></i> Revert (Ctrl+Z)
+                    </button>
                     <!-- Master Datasheet Match Toggle (Optional Feature) -->
                     <label class="flex items-center gap-1.5 text-xs text-indigo-300 bg-indigo-950/70 border border-indigo-700/60 px-2.5 py-1.5 rounded-lg cursor-pointer hover:bg-indigo-900/60 transition shadow-sm select-none" title="Match and validate scanned articles against official master catalog of 7,580+ models">
                         <input type="checkbox" id="matchCatalogToggle" checked onchange="onToggleCatalogMatch(this.checked)" class="accent-indigo-400 rounded">
@@ -2555,11 +2558,59 @@ if (isIvCamActive) {
             document.getElementById('btnStartScan').disabled = uploadedFiles.length === 0;
         }
 
+        // --- UNDO / REVERT HISTORY STACK (Ctrl + Z) ---
+        const undoStack = [];
+        const MAX_UNDO_STEPS = 30;
+
+        function updateUndoButton() {
+            const btn = document.getElementById('btnUndo');
+            if (!btn) return;
+            btn.disabled = undoStack.length === 0;
+            btn.innerHTML = undoStack.length > 0
+                ? `<i class="fa-solid fa-rotate-left"></i> Revert (${undoStack.length})`
+                : `<i class="fa-solid fa-rotate-left"></i> Revert (Ctrl+Z)`;
+        }
+
+        function pushUndoState() {
+            try {
+                undoStack.push(JSON.parse(JSON.stringify(masterRows)));
+                if (undoStack.length > MAX_UNDO_STEPS) undoStack.shift();
+                updateUndoButton();
+            } catch (e) {}
+        }
+
+        function undoLastChange() {
+            if (undoStack.length === 0) {
+                showToast("Nothing to revert.");
+                return;
+            }
+            masterRows = undoStack.pop();
+            saveState();
+            renderTable(masterRows);
+            updateStats();
+            updateUndoButton();
+            showToast("↺ Reverted last change");
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+                const active = document.activeElement;
+                const isTableCell = active && active.dataset && active.dataset.col;
+                const isOtherInput = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') && !isTableCell;
+                if (isOtherInput) return;
+                if (undoStack.length > 0) {
+                    e.preventDefault();
+                    undoLastChange();
+                }
+            }
+        });
+
         function deletePage(pageLabel) {
             if (!pageLabel) return;
             if (!confirm(`Are you sure you want to delete ${pageLabel} and all its scanned rows?`)) {
                 return;
             }
+            pushUndoState();
             const beforeCount = masterRows.length;
             masterRows = masterRows.filter(r => r.page !== pageLabel);
             const removedRows = beforeCount - masterRows.length;
@@ -2585,6 +2636,7 @@ if (isIvCamActive) {
         }
 
         function addNewRow(targetPage) {
+            pushUndoState();
             let page = targetPage;
             if (!page) {
                 if (masterRows.length > 0) {
@@ -2649,6 +2701,7 @@ if (isIvCamActive) {
             if (targetIdx === -1) {
                 return addNewRow();
             }
+            pushUndoState();
             const targetRow = masterRows[targetIdx];
             const newId = crypto.randomUUID();
             const newRow = {
@@ -2693,6 +2746,7 @@ if (isIvCamActive) {
         function duplicateRow(targetRowId) {
             const targetIdx = masterRows.findIndex(r => r.id === targetRowId);
             if (targetIdx === -1) return;
+            pushUndoState();
             const src = masterRows[targetIdx];
             const newId = crypto.randomUUID();
             const newRow = {
@@ -3327,6 +3381,7 @@ CRITICAL INSTRUCTIONS:
         function updateCell(id, field, val) {
             const row = masterRows.find(r => r.id === id);
             if (!row) return;
+            pushUndoState();
 
             let cleanVal = (val || "").trim();
             if (field === 'article') {
@@ -3426,6 +3481,7 @@ CRITICAL INSTRUCTIONS:
         function updateCellQty(id, val, finalize = false) {
             const row = masterRows.find(r => r.id === id);
             if (!row) return;
+            if (finalize) pushUndoState();
 
             // Keep quantity input strictly numeric (allow '+' while typing, resolve to pure number on change)
             const sanitized = String(val || "").replace(/[^0-9+]/g, '');
@@ -3459,13 +3515,14 @@ CRITICAL INSTRUCTIONS:
             const statEl = document.getElementById('statTotalQty');
             if (statEl) statEl.innerText = `${grandTotal.toLocaleString()} Pairs`;
 
-            // Update split button visibility on the row if quantity becomes 12/18 or 6+6
+            // Update split button visibility only if multi-color (12/18 with '/' or MIX), keep single-color 12/18 unsplit
             const splitBtnContainer = document.getElementById(`splitBtnWrap-${id}`);
             if (splitBtnContainer) {
                 const qNum = row.qty;
-                const canSplit = qNum === 12 || qNum === 18 || String(row.rawQty).includes('6+6');
+                const isMultiColor = (row.colour && (row.colour.includes('/') || /\bMIX\b/i.test(row.colour)));
+                const canSplit = (qNum === 12 || qNum === 18) && isMultiColor;
                 if (canSplit) {
-                    const label = (qNum === 18 || String(row.rawQty).includes('6+6+6')) ? '6+6+6' : '6+6';
+                    const label = qNum === 18 ? '6+6+6' : '6+6';
                     splitBtnContainer.innerHTML = `
                         <button type="button" tabindex="-1" onclick="splitRowCarton('${id}')" class="text-[10px] bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 hover:text-amber-200 border border-amber-500/30 px-1.5 py-1 rounded font-mono font-bold transition active:scale-95 whitespace-nowrap shadow-sm" title="Split into individual 6-pack cartons">
                             ${label}
@@ -3483,6 +3540,7 @@ CRITICAL INSTRUCTIONS:
             if (idx === -1) return;
             const src = masterRows[idx];
             const currentQty = evalQtyString(src.rawQty || src.qty);
+            pushUndoState();
             
             let parts = [];
             if (currentQty === 12 || String(src.rawQty).includes('6+6')) {
@@ -3538,6 +3596,7 @@ CRITICAL INSTRUCTIONS:
             const prev = masterRows[idx - 1];
             const curr = masterRows[idx];
             if ((prev.page || "Page 1") !== (curr.page || "Page 1")) return;
+            pushUndoState();
             masterRows[idx - 1] = curr;
             masterRows[idx] = prev;
             saveState();
@@ -3551,6 +3610,7 @@ CRITICAL INSTRUCTIONS:
             const curr = masterRows[idx];
             const next = masterRows[idx + 1];
             if ((curr.page || "Page 1") !== (next.page || "Page 1")) return;
+            pushUndoState();
             masterRows[idx] = next;
             masterRows[idx + 1] = curr;
             saveState();
@@ -3728,9 +3788,10 @@ CRITICAL INSTRUCTIONS:
                         }
                     }
 
-                    // Check carton split capability (12 or 18 pc, or 6+6)
+                    // Check carton split capability (only for multi-color 12 or 18 pc, keep single-color 12/18 as single row)
                     const parsedQ = evalQtyString(r.rawQty || r.qty);
-                    const canSplitCarton = parsedQ === 12 || parsedQ === 18 || String(r.rawQty).includes('6+6');
+                    const isMultiColor = (r.colour && (r.colour.includes('/') || /\bMIX\b/i.test(r.colour)));
+                    const canSplitCarton = (parsedQ === 12 || parsedQ === 18) && isMultiColor;
 
                     tr.innerHTML = `
                         <td class="py-1.5 px-4 font-mono text-slate-400 text-xs whitespace-nowrap">
@@ -3858,6 +3919,7 @@ CRITICAL INSTRUCTIONS:
         }
 
         function deleteRow(id) {
+            pushUndoState();
             masterRows = masterRows.filter(r => r.id !== id);
             saveState();
             renderTable(masterRows);

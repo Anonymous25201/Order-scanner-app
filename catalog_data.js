@@ -135,26 +135,42 @@ window.matchCatalogArticle = function(raw) {
     return null;
 };
 
-// XL size resolver: checks if an article has an XL variant in the catalog based on size
+// XL & Kids (-K) size resolver: upgrades/downgrades article variant in catalog based on size
 window.resolveCatalogArticleWithSize = function(rawArticle, rawSize) {
     if (!rawArticle) return '';
     let art = window.matchCatalogArticle(rawArticle) || String(rawArticle).trim().toUpperCase();
     if (!rawSize) return art;
     
-    const szClean = String(rawSize).trim().toUpperCase().replace(/\s+/g, '');
+    const szClean = String(rawSize).trim().toUpperCase().replace(/\*/g, 'X').replace(/\s+/g, '');
     const isXlSize = szClean === '11X12' || szClean === '11X13' || szClean === '11X11' || szClean === '12X12' || szClean === '9X10' || szClean === '10X11';
+    const isKidsSize = szClean === '11X1' || szClean === '2X5' || szClean === '11X3' || szClean === '8X10K' || szClean === '7X10K' || szClean === '4X5';
     
     // If it already starts with XL-, check if size is non-XL and can downgrade back to base
     if (art.startsWith('XL-')) {
         const baseArt = art.slice(3);
-        const isNonXlSize = szClean === '5X8' || szClean === '4X7' || szClean === '4X8' || szClean === '6X9' || szClean === '7X10' || szClean === '8X10' || szClean === '6X10' || szClean === '11X3';
+        const isNonXlSize = szClean === '5X8' || szClean === '4X7' || szClean === '4X8' || szClean === '6X9' || szClean === '7X10' || szClean === '8X10' || szClean === '6X10' || szClean === '11X3' || szClean === '11X1' || szClean === '2X5';
         if (isNonXlSize && window.MASTER_CATALOG_ITEMS && window.MASTER_CATALOG_ITEMS[baseArt]) {
-            return baseArt;
+            art = baseArt;
+        } else {
+            return art;
         }
-        return art;
+    }
+
+    // If it already ends with -K, check if size is adult non-kids and can downgrade back to base
+    if (art.endsWith('-K')) {
+        const baseArt = art.slice(0, -2);
+        const baseItem = window.MASTER_CATALOG_ITEMS && window.MASTER_CATALOG_ITEMS[baseArt];
+        const kItem = window.MASTER_CATALOG_ITEMS && window.MASTER_CATALOG_ITEMS[art];
+        const kHasSize = kItem && kItem.sz && kItem.sz.some(s => s.replace(/\s+/g, '') === szClean);
+        const baseHasSize = baseItem && baseItem.sz && baseItem.sz.some(s => s.replace(/\s+/g, '') === szClean);
+        if (!kHasSize && baseHasSize) {
+            art = baseArt;
+        } else {
+            return art;
+        }
     }
     
-    // If size is an XL size, check if XL variant exists in catalog
+    // 1. Check XL variant first if size is an XL size (e.g. 11X12 -> XL-KGF-04, 9X10 -> XL-19001)
     if (isXlSize) {
         const xlCandidate = 'XL-' + art;
         if (window.MASTER_CATALOG_ITEMS && window.MASTER_CATALOG_ITEMS[xlCandidate]) {
@@ -163,6 +179,26 @@ window.resolveCatalogArticleWithSize = function(rawArticle, rawSize) {
         const normXl = ('XL' + art).replace(/[^A-Z0-9]/g, '');
         if (window.MASTER_NORM_LOOKUP && window.MASTER_NORM_LOOKUP[normXl]) {
             return window.MASTER_NORM_LOOKUP[normXl];
+        }
+    }
+
+    // 2. Check Kids (-K) variant if size is a Kids size (e.g. CUSHION-12 + 2X5/11X1 -> CUSHION-12-K)
+    //    or if the -K variant explicitly lists szClean while the base article does not
+    if (window.MASTER_CATALOG_ITEMS && !art.endsWith('-K')) {
+        const baseItem = window.MASTER_CATALOG_ITEMS[art];
+        const baseHasSize = baseItem && baseItem.sz && baseItem.sz.some(s => s.replace(/\s+/g, '') === szClean);
+        const kCandidate = art + '-K';
+        const kNorm = (art + 'K').replace(/[^A-Z0-9]/g, '');
+        const resolvedK = window.MASTER_CATALOG_ITEMS[kCandidate]
+            ? kCandidate
+            : (window.MASTER_NORM_LOOKUP && window.MASTER_NORM_LOOKUP[kNorm]);
+
+        if (resolvedK && window.MASTER_CATALOG_ITEMS[resolvedK]) {
+            const kItem = window.MASTER_CATALOG_ITEMS[resolvedK];
+            const kHasSize = kItem.sz && kItem.sz.some(s => s.replace(/\s+/g, '') === szClean);
+            if (kHasSize || (isKidsSize && !baseHasSize) || (szClean === '9X10' && !baseHasSize)) {
+                return resolvedK;
+            }
         }
     }
     
