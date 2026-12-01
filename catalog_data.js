@@ -302,11 +302,12 @@ window.matchCatalogColor = function(article, rawColor) {
         }
     }
 
-    // 5. Substring match for single words (e.g. "BROW" -> "BROWN")
+    // 5. Prefix-safe substring match (e.g. "BROW" -> "BROWN", "CHOC" -> "CHOCOLATE")
+    // Never strip modifier prefixes like D.GREY -> GREY or C.GREEN -> GREEN
     if (normClean.length >= 3) {
         for (const catColor of singleCatColors) {
             const normCat = catColor.replace(/[^A-Z0-9]/g, '');
-            if (normCat.includes(normClean) || normClean.includes(normCat)) {
+            if (normCat.startsWith(normClean) || (!cleanColor.includes('.') && !cleanColor.includes(' ') && normClean.startsWith(normCat) && normCat.length >= 4)) {
                 return catColor;
             }
         }
@@ -320,7 +321,7 @@ window.matchCatalogColor = function(article, rawColor) {
         for (const catColor of singleCatColors) {
             const normCat = catColor.replace(/[^A-Z0-9]/g, '');
             const dist = _editDistance(normClean, normCat);
-            if (dist < bestDist && (dist <= 1 || normClean[0] === normCat[0])) {
+            if (dist < bestDist && normClean[0] === normCat[0]) {
                 bestDist = dist;
                 bestColor = catColor;
             }
@@ -329,4 +330,42 @@ window.matchCatalogColor = function(article, rawColor) {
     }
 
     return cleanColor;
+};
+
+// Check whether rawColor is valid in the catalog for this article
+window.isCatalogColorValid = function(article, rawColor) {
+    if (!article || !rawColor || !window.MASTER_CATALOG_ITEMS) return null;
+    const artKey = String(article).trim().toUpperCase();
+    let item = window.MASTER_CATALOG_ITEMS[artKey];
+    if (!item && window.matchCatalogArticle) {
+        const resolved = window.matchCatalogArticle(artKey);
+        if (resolved) item = window.MASTER_CATALOG_ITEMS[resolved];
+    }
+    if (!item || !item.co || item.co.length === 0) return null;
+
+    const clean = String(rawColor).trim().toUpperCase();
+    if (!clean || clean === '-' || clean === 'MIX') return { valid: true, available: item.co };
+
+    const normFull = clean.replace(/[^A-Z0-9]/g, '');
+    if (item.co.some(c => c === clean || c.replace(/[^A-Z0-9]/g, '') === normFull)) {
+        return { valid: true, available: item.co };
+    }
+
+    const singleCatNorms = new Set();
+    for (const c of item.co) {
+        c.split('/').forEach(p => {
+            const n = p.trim().replace(/[^A-Z0-9]/g, '');
+            if (n) singleCatNorms.add(n);
+        });
+    }
+
+    const tokens = clean.split(/[\/+]+/).map(t => t.trim()).filter(Boolean);
+    const allValid = tokens.every(tok => {
+        if (tok === 'MIX') return true;
+        const matched = window.matchCatalogColor(item.a, tok);
+        const normMatched = matched.replace(/[^A-Z0-9]/g, '');
+        return singleCatNorms.has(normMatched) || item.co.some(c => c.replace(/[^A-Z0-9]/g, '') === normMatched);
+    });
+
+    return { valid: allValid, available: item.co };
 };

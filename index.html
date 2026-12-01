@@ -3403,7 +3403,7 @@ CRITICAL INSTRUCTIONS:
                             const matchedCol = window.matchCatalogColor(cleanVal, expandColourValue(row.colour));
                             if (matchedCol && matchedCol !== row.colour) {
                                 row.colour = matchedCol;
-                                const colInp = document.getElementById(`colInput-${id}`);
+                                const colInp = document.getElementById(`colourInput-${id}`);
                                 if (colInp) colInp.value = matchedCol;
                             }
                         }
@@ -3439,6 +3439,11 @@ CRITICAL INSTRUCTIONS:
             if (field === 'article') {
                 updateArticleBadge(id, cleanVal);
                 updateColorDatalistForRow(id, cleanVal);
+                updateColorBadge(id, cleanVal, row.colour);
+            } else if (field === 'colour') {
+                updateColorBadge(id, row.article, cleanVal);
+            } else if (field === 'size') {
+                updateColorBadge(id, row.article, row.colour);
             }
 
             saveState();
@@ -3461,6 +3466,23 @@ CRITICAL INSTRUCTIONS:
             } else {
                 badgeContainer.innerHTML = `<span class="absolute right-2 text-amber-400/80 text-xs pointer-events-none" title="Custom / Not in Master Catalog"><i class="fa-solid fa-circle-question"></i></span>`;
             }
+        }
+
+        function getColorBadgeHtml(articleName, colourName) {
+            if (!isCatalogMatchEnabled() || !articleName || !colourName || !window.isCatalogColorValid) return '';
+            const check = window.isCatalogColorValid(articleName, colourName);
+            if (!check) return '';
+            const avail = (check.available || []).join(', ');
+            if (check.valid) {
+                return `<span class="text-emerald-400 text-xs pointer-events-none" title="✓ Color matches ${escapeHtml(articleName)} datasheet (${escapeHtml(avail)})"><i class="fa-solid fa-circle-check"></i></span>`;
+            }
+            return `<span class="text-amber-400 text-xs pointer-events-none" title="⚠ Color not listed for ${escapeHtml(articleName)}. Datasheet colors: ${escapeHtml(avail)}"><i class="fa-solid fa-triangle-exclamation"></i></span>`;
+        }
+
+        function updateColorBadge(id, articleName, colourName) {
+            const badgeContainer = document.getElementById(`colBadge-${id}`);
+            if (!badgeContainer) return;
+            badgeContainer.innerHTML = getColorBadgeHtml(articleName, colourName);
         }
 
         function updateColorDatalistForRow(id, articleName) {
@@ -3779,7 +3801,7 @@ CRITICAL INSTRUCTIONS:
                         }
                     }
 
-                    // Check available catalog colors for datalist
+                    // Check available catalog colors for datalist & color verification badge
                     let itemColorsOptions = '';
                     if (r.article && window.MASTER_CATALOG_ITEMS) {
                         const itemInfo = window.MASTER_CATALOG_ITEMS[r.article.trim().toUpperCase()];
@@ -3787,6 +3809,7 @@ CRITICAL INSTRUCTIONS:
                             itemColorsOptions = itemInfo.co.map(c => `<option value="${escapeHtml(c)}"></option>`).join('');
                         }
                     }
+                    const colorBadgeHtml = getColorBadgeHtml(r.article, r.colour);
 
                     // Check carton split capability (only for multi-color 12 or 18 pc, keep single-color 12/18 as single row)
                     const parsedQ = evalQtyString(r.rawQty || r.qty);
@@ -3826,8 +3849,9 @@ CRITICAL INSTRUCTIONS:
                                     value="${escapeHtml(r.colour)}" 
                                     onchange="updateCell('${r.id}', 'colour', this.value)"
                                     placeholder="COLOUR"
-                                    class="w-full bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-400 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 uppercase font-semibold focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-indigo-500"
+                                    class="w-full bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-400 rounded-lg pl-2.5 ${colorBadgeHtml ? 'pr-7' : 'pr-2.5'} py-1.5 text-xs text-slate-200 uppercase font-semibold focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-indigo-500"
                                 />
+                                <span id="colBadge-${r.id}" class="absolute right-2 flex items-center">${colorBadgeHtml}</span>
                                 <datalist id="colorList-${r.id}">
                                     ${itemColorsOptions}
                                 </datalist>
