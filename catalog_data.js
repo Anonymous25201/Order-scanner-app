@@ -61,7 +61,15 @@ window.matchCatalogArticle = function(raw) {
         'ACUPRESSURE': 'ORTHO FRESH',
         'ACUFRESH': 'ORTHO FRESH',
         'ORTHOFRESH': 'ORTHO FRESH',
-        'ORTHOCARE': 'ORTHO CARE'
+        'ORTHOCARE': 'ORTHO CARE',
+        'SHOW': '5404',
+        'SHON': '5404',
+        'SHOU': '5404',
+        'SHOK': '5404',
+        'ISHOW': '5404',
+        'ISHON': '5404',
+        'ISHOU': '5404',
+        'ISHOK': '5404'
     };
     if (OCR_ALIAS_MAP[normKey] && window.MASTER_CATALOG_ITEMS && window.MASTER_CATALOG_ITEMS[OCR_ALIAS_MAP[normKey]]) {
         return OCR_ALIAS_MAP[normKey];
