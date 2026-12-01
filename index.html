@@ -2993,6 +2993,19 @@ if (isIvCamActive) {
                 item.article = window.resolveCatalogArticleWithSize(item.article, item.size);
             }
 
+            // Auto-fill missing size if matched catalog item has a single fixed size (e.g. XL-KGF-04 -> 11X12)
+            if (isCatalogMatchEnabled() && window.MASTER_CATALOG_ITEMS && item.article) {
+                const catInfo = window.MASTER_CATALOG_ITEMS[String(item.article).trim().toUpperCase()];
+                if (catInfo) {
+                    if ((!item.size || item.size === '-') && catInfo.sz && catInfo.sz.length === 1) {
+                        item.size = catInfo.sz[0];
+                    }
+                    if (window.matchCatalogColor && item.colour) {
+                        item.colour = window.matchCatalogColor(item.article, item.colour);
+                    }
+                }
+            }
+
             const sizes = sizeTokens(item.size);
             const out = [];
             const groupId = crypto.randomUUID();
@@ -3095,22 +3108,22 @@ if (isIvCamActive) {
 
         // --- COLOR DICTIONARY ---
         const COLOR_ABBREV = {
-            "BK": "BLACK", "DK": "BLACK", "BLK": "BLACK", "BLAK": "BLACK",
-            "BR": "BROWN", "BRN": "BROWN", "DRN": "BROWN", "BRW": "BROWN",
+            "BK": "BLACK", "B.K": "BLACK", "DK": "BLACK", "BLK": "BLACK", "BLAK": "BLACK",
+            "BR": "BROWN", "BRN": "BROWN", "DRN": "BROWN", "BRW": "BROWN", "BRA": "BROWN",
             "TAN": "TAN", "TN": "TAN", "BG": "BEIGE", "DG": "BEIGE", "BEG": "BEIGE",
             "FIG": "FIG", "FN": "FAWN", "FAWN": "FAWN", "CHOC": "CHOCOLATE",
             "WT": "WHITE", "WHT": "WHITE", "WHI": "WHITE",
             "RD": "RED", "RED": "RED",
             "GRY": "GREY", "GREY": "GREY", "GRE": "GREY", "GRAY": "GREY",
-            "D.GRY": "DARK GREY", "L.GRY": "LIGHT GREY", "S.GRY": "STEEL GREY",
+            "D.GRY": "DARK GREY", "D.GREY": "DARK GREY", "L.GRY": "LIGHT GREY", "L.GREY": "LIGHT GREY", "S.GRY": "STEEL GREY",
             "BL": "BLUE", "BLU": "BLUE", "BLUE": "BLUE",
-            "N.BL": "NAVY BLUE", "N.B": "NAVY BLUE", "NVY": "NAVY BLUE", "NAVY": "NAVY BLUE",
+            "N.BL": "NAVY BLUE", "N.BLUE": "NAVY BLUE", "N.B": "NAVY BLUE", "NVY": "NAVY BLUE", "NAVY": "NAVY BLUE",
             "SKY": "SKY BLUE", "S.BL": "SKY BLUE", "TRQ": "TURQUOISE",
             "PCH": "PEACH", "PNK": "PINK", "PINK": "PINK",
             "PUR": "PURPLE", "PRPL": "PURPLE", "MGN": "MAGENTA", "LAV": "LAVENDER",
             "CHR": "CHERRY", "CHRY": "CHERRY", "MRN": "MAROON", "WNE": "WINE",
             "RST": "RUST", "CRL": "CORAL",
-            "GRN": "GREEN", "P.GRN": "PISTA GREEN", "PISTA": "PISTA GREEN",
+            "GRN": "GREEN", "P.GRN": "PISTA GREEN", "P.GREEN": "PISTA GREEN", "PISTA": "PISTA GREEN",
             "OLV": "OLIVE", "MNT": "MINT", "MT": "MINT",
             "YLW": "YELLOW", "YEL": "YELLOW", "OR": "ORANGE", "ORG": "ORANGE",
             "GLD": "GOLD", "R.GOLD": "ROSE GOLD", "MST": "MUSTARD",
@@ -3130,7 +3143,8 @@ if (isIvCamActive) {
             if (!value) return "";
             let s = String(value).trim().toUpperCase();
 
-            // 1. Convert hyphen between color words to slash (e.g. "BLACK-BROWN" -> "BLACK/BROWN", "BLAK-G.BL" -> "BLAK/G.BL", "N.BL-BK" -> "N.BL/BK")
+            // 1. Convert '+' or hyphen between color words to slash (e.g. "BLACK-BROWN" -> "BLACK/BROWN", "BLACK + MHD" -> "BLACK/MHD")
+            s = s.replace(/\s*\+\s*/g, '/');
             // Preserve OFF-WHITE
             if (!/\bOFF[\s_-]*WHITE\b/i.test(s)) {
                 s = s.replace(/([A-Z0-9\.]+)\s*[-–—]+\s*([A-Z0-9\.]+)/g, '$1/$2');
@@ -3304,9 +3318,28 @@ CRITICAL INSTRUCTIONS:
                 if (window.resolveCatalogArticleWithSize && row.size) {
                     cleanVal = window.resolveCatalogArticleWithSize(cleanVal, row.size);
                 }
+                // Re-match colour & auto-fill single-size from matched catalog data
+                if (isCatalogMatchEnabled() && window.MASTER_CATALOG_ITEMS) {
+                    const catInfo = window.MASTER_CATALOG_ITEMS[cleanVal.toUpperCase()];
+                    if (catInfo) {
+                        if ((!row.size || row.size === '-') && catInfo.sz && catInfo.sz.length === 1) {
+                            row.size = catInfo.sz[0];
+                            const sizeInp = document.getElementById(`sizeInput-${id}`);
+                            if (sizeInp) sizeInp.value = row.size;
+                        }
+                        if (window.matchCatalogColor && row.colour && row.colour !== '-') {
+                            const matchedCol = window.matchCatalogColor(cleanVal, expandColourValue(row.colour));
+                            if (matchedCol && matchedCol !== row.colour) {
+                                row.colour = matchedCol;
+                                const colInp = document.getElementById(`colInput-${id}`);
+                                if (colInp) colInp.value = matchedCol;
+                            }
+                        }
+                    }
+                }
             } else if (field === 'colour') {
                 cleanVal = expandColourValue(cleanVal).toUpperCase().trim();
-                if (window.matchCatalogColor && row.article) {
+                if (isCatalogMatchEnabled() && window.matchCatalogColor && row.article) {
                     cleanVal = window.matchCatalogColor(row.article, cleanVal);
                 }
             } else if (field === 'size') {
