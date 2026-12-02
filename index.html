@@ -2931,6 +2931,32 @@ if (isIvCamActive) {
             uploadedFiles = [];
             masterRows = [];
             pageSeq = 0;
+            undoStack.length = 0;
+            updateUndoButton();
+
+            // Revoke & clear all comparison / thumbnail image URLs
+            try {
+                Object.values(thumbUrlById || {}).forEach(url => {
+                    if (url) URL.revokeObjectURL(url);
+                });
+            } catch (e) {}
+            thumbUrlById = {};
+
+            // Clear and close Side-by-Side Image Preview
+            sidePreviewPage = 'Page 1';
+            sidePreviewZoom = 1.0;
+            sidePreviewRotation = 0;
+            const prevImg = document.getElementById('sidePreviewImg');
+            const prevEmpty = document.getElementById('sidePreviewEmpty');
+            const prevPills = document.getElementById('sidePreviewPagePills');
+            if (prevImg) {
+                prevImg.src = '';
+                prevImg.classList.add('hidden');
+            }
+            if (prevEmpty) prevEmpty.classList.remove('hidden');
+            if (prevPills) prevPills.innerHTML = '';
+            toggleSidePreview(false);
+
             try {
                 localStorage.removeItem(STORAGE_ROWS);
                 localStorage.removeItem(STORAGE_DEALER);
@@ -2946,7 +2972,7 @@ if (isIvCamActive) {
             if (pdfInp) pdfInp.value = '';
             setStatus('Idle', 'text-slate-400');
             document.getElementById('progressText').innerHTML = '';
-            showToast("Cleared all data.");
+            showToast("Cleared all data & comparison images.");
         }
 
         function updateStats() {
