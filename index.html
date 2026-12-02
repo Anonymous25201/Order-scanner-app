@@ -235,7 +235,7 @@
     <script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
 </head>
 <body class="bg-slate-900 text-slate-100 font-sans min-h-screen pb-16 antialiased selection:bg-indigo-500 selection:text-white">
-    <div class="max-w-7xl mx-auto p-4 md:p-8 space-y-6">
+    <div id="mainAppContainer" class="max-w-7xl mx-auto p-4 md:p-8 space-y-6 transition-all duration-200">
 
         <!-- ==========================================
              MOBILE FLOATING CAPTURE BUTTON (Always visible on phone)
@@ -917,6 +917,9 @@
                     <button id="btnUndo" onclick="undoLastChange()" disabled class="bg-amber-600/80 hover:bg-amber-500 disabled:opacity-35 disabled:cursor-not-allowed text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition shadow active:scale-95" title="Revert / Undo last change (Ctrl + Z)">
                         <i class="fa-solid fa-rotate-left"></i> Revert (Ctrl+Z)
                     </button>
+                    <button id="btnCrossCheckToggle" onclick="toggleSidePreview()" class="bg-cyan-600/90 hover:bg-cyan-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition shadow active:scale-95" title="Open Side-by-Side Image Preview to cross-check scanned order pad with table">
+                        <i class="fa-solid fa-table-columns"></i> Cross-Check Image
+                    </button>
                     <!-- Master Datasheet Match Toggle (Optional Feature) -->
                     <label class="flex items-center gap-1.5 text-xs text-indigo-300 bg-indigo-950/70 border border-indigo-700/60 px-2.5 py-1.5 rounded-lg cursor-pointer hover:bg-indigo-900/60 transition shadow-sm select-none" title="Match and validate scanned articles against official master catalog of 7,580+ models">
                         <input type="checkbox" id="matchCatalogToggle" checked onchange="onToggleCatalogMatch(this.checked)" class="accent-indigo-400 rounded">
@@ -956,8 +959,48 @@
                 </button>
             </div>
 
-            <!-- Main Table View -->
-            <div class="overflow-x-auto max-h-[550px] custom-scrollbar">
+            <!-- Main Table + Side-by-Side Image Cross-Check Container -->
+            <div id="tableSplitContainer" class="flex flex-col lg:flex-row">
+                <!-- Side-by-Side Image Preview Pane (Hidden until Cross-Check is opened) -->
+                <div id="sidePreviewPane" class="hidden w-full lg:w-[42%] lg:max-w-[640px] bg-slate-950/90 border-b lg:border-b-0 lg:border-r border-slate-700 flex flex-col">
+                    <div class="p-2.5 bg-slate-900 border-b border-slate-700 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="stepSidePreviewPage(-1)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700 transition" title="Previous page">
+                                <i class="fa-solid fa-chevron-left"></i>
+                            </button>
+                            <span id="sidePreviewPageLabel" class="text-xs font-bold text-cyan-300 bg-cyan-950/60 border border-cyan-700/50 px-2.5 py-1 rounded font-mono">Page 1</span>
+                            <button type="button" onclick="stepSidePreviewPage(1)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700 transition" title="Next page">
+                                <i class="fa-solid fa-chevron-right"></i>
+                            </button>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <button type="button" onclick="adjustSidePreviewZoom(-0.25)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700" title="Zoom Out">
+                                <i class="fa-solid fa-magnifying-glass-minus"></i>
+                            </button>
+                            <button type="button" id="sidePreviewZoomLabel" onclick="resetSidePreviewZoom()" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-mono border border-slate-700" title="Reset Zoom">100%</button>
+                            <button type="button" onclick="adjustSidePreviewZoom(0.25)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700" title="Zoom In">
+                                <i class="fa-solid fa-magnifying-glass-plus"></i>
+                            </button>
+                            <button type="button" onclick="rotateSidePreview()" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700" title="Rotate 90°">
+                                <i class="fa-solid fa-rotate-right"></i>
+                            </button>
+                            <button type="button" onclick="toggleSidePreview(false)" class="px-2 py-1 rounded bg-red-950/60 hover:bg-red-900 text-red-300 text-xs border border-red-800/60 ml-1" title="Close Image Preview">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="sidePreviewPagePills" class="px-2.5 py-1.5 bg-slate-900/60 border-b border-slate-800 flex items-center gap-1.5 overflow-x-auto custom-scrollbar"></div>
+                    <div id="sidePreviewViewport" class="flex-1 overflow-auto max-h-[620px] min-h-[320px] p-3 flex items-start justify-center bg-slate-950 custom-scrollbar">
+                        <img id="sidePreviewImg" src="" alt="Scanned Page Preview" onclick="toggleClickZoomSidePreview()" class="hidden max-w-none rounded-lg shadow-xl border border-slate-800 cursor-zoom-in transition-transform duration-150 origin-top-left" />
+                        <div id="sidePreviewEmpty" class="text-center text-slate-500 text-xs py-16 px-4">
+                            <i class="fa-regular fa-image text-3xl mb-2 block text-slate-600"></i>
+                            No image found for this page yet.<br>Upload a photo or PDF to preview it side-by-side.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Main Table View -->
+                <div class="flex-1 overflow-x-auto max-h-[680px] custom-scrollbar">
                 <table class="w-full text-left text-xs border-collapse" id="masterTable">
                     <thead class="bg-slate-950 text-slate-300 sticky top-0 z-10 uppercase tracking-wider font-semibold border-b border-slate-700">
                         <tr>
@@ -985,6 +1028,7 @@
                         </tr>
                     </tfoot>
                 </table>
+                </div>
             </div>
         </div>
 
@@ -3699,6 +3743,156 @@ CRITICAL INSTRUCTIONS:
             showToast(`✓ Split row into ${parts.map(p => p + ' pairs').join(' + ')}`);
         }
 
+        // --- SIDE-BY-SIDE IMAGE PREVIEW & CROSS-CHECK ---
+        let sidePreviewOpen = false;
+        let sidePreviewPage = 'Page 1';
+        let sidePreviewZoom = 1.0;
+        let sidePreviewRotation = 0;
+
+        function getAvailablePreviewPages() {
+            const pages = [];
+            const seen = new Set();
+            uploadedFiles.forEach(f => {
+                const label = `Page ${f.seq}`;
+                if (!seen.has(label)) {
+                    seen.add(label);
+                    pages.push(label);
+                }
+            });
+            masterRows.forEach(r => {
+                const label = r.page || 'Page 1';
+                if (!seen.has(label)) {
+                    seen.add(label);
+                    pages.push(label);
+                }
+            });
+            pages.sort((a, b) => (parseInt(a.replace(/[^\d]/g, ''), 10) || 0) - (parseInt(b.replace(/[^\d]/g, ''), 10) || 0));
+            return pages;
+        }
+
+        function getPagePreviewImageUrl(pageLabel) {
+            const seqNum = parseInt(String(pageLabel || '').replace(/[^\d]/g, ''), 10);
+            let fileObj = uploadedFiles.find(f => `Page ${f.seq}` === pageLabel || f.seq === seqNum);
+            if (!fileObj && uploadedFiles.length === 1) {
+                fileObj = uploadedFiles[0];
+            }
+            if (!fileObj || !fileObj.file) return null;
+            if (!thumbUrlById[fileObj.id]) {
+                thumbUrlById[fileObj.id] = URL.createObjectURL(fileObj.file);
+            }
+            return thumbUrlById[fileObj.id];
+        }
+
+        function toggleSidePreview(forceState, targetPage) {
+            sidePreviewOpen = typeof forceState === 'boolean' ? forceState : !sidePreviewOpen;
+            const pane = document.getElementById('sidePreviewPane');
+            const container = document.getElementById('mainAppContainer');
+            const btn = document.getElementById('btnCrossCheckToggle');
+
+            if (targetPage) {
+                sidePreviewPage = targetPage;
+            } else if (sidePreviewOpen) {
+                const pages = getAvailablePreviewPages();
+                if (pages.length > 0 && !pages.includes(sidePreviewPage)) {
+                    sidePreviewPage = pages[0];
+                }
+            }
+
+            if (pane) pane.classList.toggle('hidden', !sidePreviewOpen);
+            if (container) {
+                container.classList.toggle('max-w-7xl', !sidePreviewOpen);
+                container.classList.toggle('max-w-[1600px]', sidePreviewOpen);
+            }
+            if (btn) {
+                btn.classList.toggle('ring-2', sidePreviewOpen);
+                btn.classList.toggle('ring-cyan-300', sidePreviewOpen);
+            }
+
+            if (sidePreviewOpen) {
+                renderSidePreview();
+            }
+        }
+
+        function openSidePreview(pageLabel) {
+            sidePreviewPage = pageLabel || 'Page 1';
+            sidePreviewZoom = 1.0;
+            sidePreviewRotation = 0;
+            toggleSidePreview(true, sidePreviewPage);
+            const pane = document.getElementById('sidePreviewPane');
+            if (pane) pane.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        function stepSidePreviewPage(delta) {
+            const pages = getAvailablePreviewPages();
+            if (pages.length === 0) return;
+            const idx = pages.indexOf(sidePreviewPage);
+            const nextIdx = idx === -1 ? 0 : (idx + delta + pages.length) % pages.length;
+            sidePreviewPage = pages[nextIdx];
+            renderSidePreview();
+        }
+
+        function adjustSidePreviewZoom(delta) {
+            sidePreviewZoom = Math.max(0.5, Math.min(3.5, +(sidePreviewZoom + delta).toFixed(2)));
+            applySidePreviewTransform();
+        }
+
+        function resetSidePreviewZoom() {
+            sidePreviewZoom = 1.0;
+            sidePreviewRotation = 0;
+            applySidePreviewTransform();
+        }
+
+        function toggleClickZoomSidePreview() {
+            sidePreviewZoom = sidePreviewZoom > 1.2 ? 1.0 : 1.8;
+            applySidePreviewTransform();
+        }
+
+        function rotateSidePreview() {
+            sidePreviewRotation = (sidePreviewRotation + 90) % 360;
+            applySidePreviewTransform();
+        }
+
+        function applySidePreviewTransform() {
+            const img = document.getElementById('sidePreviewImg');
+            const lbl = document.getElementById('sidePreviewZoomLabel');
+            if (lbl) lbl.innerText = `${Math.round(sidePreviewZoom * 100)}%`;
+            if (!img) return;
+            img.style.width = `${Math.round(sidePreviewZoom * 100)}%`;
+            img.style.transform = sidePreviewRotation ? `rotate(${sidePreviewRotation}deg)` : '';
+            img.classList.toggle('cursor-zoom-in', sidePreviewZoom <= 1.2);
+            img.classList.toggle('cursor-zoom-out', sidePreviewZoom > 1.2);
+        }
+
+        function renderSidePreview() {
+            const labelEl = document.getElementById('sidePreviewPageLabel');
+            const pillsEl = document.getElementById('sidePreviewPagePills');
+            const imgEl = document.getElementById('sidePreviewImg');
+            const emptyEl = document.getElementById('sidePreviewEmpty');
+
+            if (labelEl) labelEl.innerText = sidePreviewPage || 'Page 1';
+
+            const pages = getAvailablePreviewPages();
+            if (pillsEl) {
+                pillsEl.innerHTML = pages.map(p => {
+                    const active = p === sidePreviewPage;
+                    return `<button type="button" onclick="openSidePreview('${escapeHtml(p)}')" class="px-2 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap transition ${active ? 'bg-cyan-600 text-white shadow' : 'bg-slate-800 text-slate-400 hover:text-white border border-slate-700'}">${escapeHtml(p)}</button>`;
+                }).join('');
+            }
+
+            const imgUrl = getPagePreviewImageUrl(sidePreviewPage);
+            if (imgEl && emptyEl) {
+                if (imgUrl) {
+                    imgEl.src = imgUrl;
+                    imgEl.classList.remove('hidden');
+                    emptyEl.classList.add('hidden');
+                    applySidePreviewTransform();
+                } else {
+                    imgEl.classList.add('hidden');
+                    emptyEl.classList.remove('hidden');
+                }
+            }
+        }
+
         function moveRowUp(id) {
             const idx = masterRows.findIndex(r => r.id === id);
             if (idx <= 0) return;
@@ -3731,6 +3925,19 @@ CRITICAL INSTRUCTIONS:
             const tbody = document.getElementById('tableBody');
             if (!tbody || tbody._keyboardNavBound) return;
             tbody._keyboardNavBound = true;
+
+            // Auto-sync Side-by-Side Image Preview when user focuses any row in the table
+            tbody.addEventListener('focusin', (e) => {
+                if (!sidePreviewOpen) return;
+                const target = e.target;
+                const rowId = target && target.dataset && target.dataset.rowId;
+                if (!rowId) return;
+                const row = masterRows.find(r => r.id === rowId);
+                if (row && row.page && row.page !== sidePreviewPage) {
+                    sidePreviewPage = row.page;
+                    renderSidePreview();
+                }
+            });
 
             tbody.addEventListener('keydown', (e) => {
                 const target = e.target;
@@ -3857,6 +4064,9 @@ CRITICAL INSTRUCTIONS:
                             <span class="text-slate-400 font-normal">(${group.items.length} line items)</span>
                         </span>
                         <div class="flex items-center gap-2">
+                            <button tabindex="-1" onclick="openSidePreview('${escapeHtml(group.page)}')" class="text-xs text-cyan-300 hover:text-cyan-200 bg-cyan-950/60 hover:bg-cyan-900/60 border border-cyan-800/80 rounded-lg px-2.5 py-1 flex items-center gap-1.5 transition active:scale-95" title="View ${escapeHtml(group.page)} image side-by-side">
+                                <i class="fa-regular fa-image text-cyan-400"></i> Check Image
+                            </button>
                             <button tabindex="-1" onclick="addNewRow('${escapeHtml(group.page)}')" class="text-xs text-emerald-400 hover:text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-800/80 rounded-lg px-2.5 py-1 flex items-center gap-1.5 transition active:scale-95" title="Add row to ${escapeHtml(group.page)}">
                                 <i class="fa-solid fa-plus text-emerald-400"></i> Add Row
                             </button>
