@@ -9,6 +9,13 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- SheetJS for Full Excel .xlsx Import and Export -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- PDF.js for Client-Side PDF Page & Embedded Scanned Image Extraction -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>
+        if (window.pdfjsLib) {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+    </script>
     <!-- Master Datasheet Catalog (7,580+ official models) -->
     <script src="catalog_data.js?v=20261130_2"></script>
     <!-- FontAwesome 6 Icons -->
@@ -788,18 +795,28 @@
 
             <label for="imageInput" class="border-2 border-dashed border-indigo-500/40 hover:border-indigo-400 bg-slate-900/50 hover:bg-slate-900 transition rounded-xl p-4 sm:p-6 flex flex-col items-center justify-center cursor-pointer text-center group">
                 <i class="fa-solid fa-cloud-arrow-up text-3xl text-indigo-400 group-hover:scale-110 transition mb-2"></i>
-                <span class="text-sm font-semibold text-slate-200">Click or Drag & Drop Order Pad Photos Here / फोटो यहाँ डालें</span>
-                <span class="text-[11px] text-slate-500 mt-0.5">Select multiple photos at once (JPG, PNG, HEIC) from your gallery</span>
-                <input type="file" id="imageInput" multiple accept="image/*" class="hidden" onchange="handleFilesSelect(event)">
+                <span class="text-sm font-semibold text-slate-200">Click or Drag & Drop Order Pad Photos / PDF Here / फोटो या PDF डालें</span>
+                <span class="text-[11px] text-slate-500 mt-0.5">Select multiple photos (JPG, PNG, HEIC) or PDF files at once</span>
+                <input type="file" id="imageInput" multiple accept="image/*,.pdf,application/pdf" class="hidden" onchange="handleFilesSelect(event)">
             </label>
 
-            <!-- DIRECT PHONE CAMERA BUTTON (opens rear camera instantly on phones) -->
-            <label for="cameraInput" class="border-2 border-emerald-500/40 hover:border-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/15 transition rounded-xl p-4 flex flex-col items-center justify-center cursor-pointer text-center group">
-                <i class="fa-solid fa-camera text-2xl text-emerald-400 group-hover:scale-110 transition mb-1.5"></i>
-                <span class="text-sm font-bold text-emerald-200">Take Photo / फोटो खींचें <span class="text-[11px] font-semibold text-emerald-400/80">(opens phone camera directly)</span></span>
-                <span class="text-[11px] text-emerald-500/70 mt-0.5">Best for 1 page at a time — reads it into the table automatically</span>
-                <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden" onchange="handleFilesSelect(event)">
-            </label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <!-- DIRECT PHONE CAMERA BUTTON (opens rear camera instantly on phones) -->
+                <label for="cameraInput" class="border-2 border-emerald-500/40 hover:border-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/15 transition rounded-xl p-4 flex flex-col items-center justify-center cursor-pointer text-center group">
+                    <i class="fa-solid fa-camera text-2xl text-emerald-400 group-hover:scale-110 transition mb-1.5"></i>
+                    <span class="text-sm font-bold text-emerald-200">Take Photo / फोटो खींचें</span>
+                    <span class="text-[11px] text-emerald-500/70 mt-0.5">Opens phone camera — reads into table automatically</span>
+                    <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden" onchange="handleFilesSelect(event)">
+                </label>
+
+                <!-- IMPORT PDF BUTTON (extracts pages & embedded scanned images from PDF) -->
+                <label for="pdfInput" class="border-2 border-rose-500/40 hover:border-rose-400 bg-rose-500/10 hover:bg-rose-500/15 transition rounded-xl p-4 flex flex-col items-center justify-center cursor-pointer text-center group">
+                    <i class="fa-solid fa-file-pdf text-2xl text-rose-400 group-hover:scale-110 transition mb-1.5"></i>
+                    <span class="text-sm font-bold text-rose-200">Import PDF / PDF फ़ाइल चुनें</span>
+                    <span class="text-[11px] text-rose-400/75 mt-0.5">Extracts all pages &amp; embedded scanned order images</span>
+                    <input type="file" id="pdfInput" multiple accept=".pdf,application/pdf" class="hidden" onchange="handleFilesSelect(event)">
+                </label>
+            </div>
 
             <!-- Thumbnail Reel -->
             <div id="thumbContainer" class="flex flex-wrap gap-2 max-h-28 overflow-y-auto p-1 custom-scrollbar"></div>
@@ -2427,18 +2444,84 @@ if (isIvCamActive) {
             });
         }
 
-        // --- FILE SELECTION & THUMBNAILS ---
+        // --- FILE SELECTION, PDF EXTRACTION & THUMBNAILS ---
         function handleFilesSelect(event) {
             const files = Array.from(event.target.files || []);
-            // Reset so the same photo / camera can be used again immediately
+            // Reset so the same photo / camera / PDF can be used again immediately
             event.target.value = '';
             addFiles(files);
         }
 
-        function addFiles(files) {
+        async function extractImagesFromPdf(pdfFile) {
+            if (!window.pdfjsLib) {
+                throw new Error("PDF.js library failed to load. Please check your internet connection.");
+            }
+            if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
+                pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+            }
+
+            const arrayBuffer = await pdfFile.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            const baseName = pdfFile.name.replace(/\.pdf$/i, '') || 'pdf_page';
+            const extractedFiles = [];
+
+            for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+                setStatus(`Extracting PDF (${pageNum}/${pdf.numPages})...`, 'text-rose-400 animate-pulse');
+                const page = await pdf.getPage(pageNum);
+                const baseViewport = page.getViewport({ scale: 1.0 });
+                const maxDim = Math.max(baseViewport.width, baseViewport.height) || 1000;
+                // Render at high resolution (~1800px max dim, min 2.0x) so embedded scanned handwriting is crystal clear
+                const scale = Math.max(2.0, Math.min(3.5, 1800 / maxDim));
+                const viewport = page.getViewport({ scale });
+
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.round(viewport.width);
+                canvas.height = Math.round(viewport.height);
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                await page.render({ canvasContext: ctx, viewport }).promise;
+
+                const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.90));
+                if (blob) {
+                    const imgFile = new File([blob], `${baseName}_page_${pageNum}.jpg`, { type: 'image/jpeg' });
+                    extractedFiles.push(imgFile);
+                }
+            }
+
+            return extractedFiles;
+        }
+
+        async function addFiles(files) {
             if (!files || files.length === 0) return;
 
-            files.forEach(file => {
+            const imageFiles = [];
+            let pdfCount = 0;
+
+            for (const file of files) {
+                const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+                if (isPdf) {
+                    pdfCount++;
+                    try {
+                        showToast(`Extracting pages from "${file.name}"...`);
+                        const pages = await extractImagesFromPdf(file);
+                        imageFiles.push(...pages);
+                    } catch (err) {
+                        console.error('PDF extraction failed:', err);
+                        showToast(`Failed to read PDF "${file.name}": ${err.message}`);
+                    }
+                } else {
+                    imageFiles.push(file);
+                }
+            }
+
+            if (imageFiles.length === 0) {
+                setStatus('Idle', 'text-slate-400');
+                return;
+            }
+
+            imageFiles.forEach(file => {
                 pageSeq += 1;
                 uploadedFiles.push({
                     id: crypto.randomUUID(),
@@ -2452,7 +2535,9 @@ if (isIvCamActive) {
             updateStats();
             document.getElementById('btnStartScan').disabled = uploadedFiles.length === 0;
             updateMobileCaptureFab();
-            showToast(`Added ${files.length} photo(s).`);
+            showToast(pdfCount > 0
+                ? `✓ Extracted ${imageFiles.length} page(s) from PDF — scanning...`
+                : `Added ${imageFiles.length} photo(s).`);
 
             // Auto-read them straight into the table (skipped if no API key yet)
             autoExtractQueue();
@@ -2813,6 +2898,8 @@ if (isIvCamActive) {
             document.getElementById('btnStartScan').disabled = true;
             document.getElementById('imageInput').value = '';
             document.getElementById('cameraInput').value = '';
+            const pdfInp = document.getElementById('pdfInput');
+            if (pdfInp) pdfInp.value = '';
             setStatus('Idle', 'text-slate-400');
             document.getElementById('progressText').innerHTML = '';
             showToast("Cleared all data.");
