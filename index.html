@@ -766,29 +766,39 @@
             <!-- RIGHT MAIN AREA: ONLY 3 SIMPLE UPLOAD/SCAN OPTIONS + TABLE -->
             <div class="flex-1 min-w-0 w-full space-y-4">
 
-                <!-- Bilingual How-To-Use Guide (Collapsible from Side Panel) -->
-                <div id="howToContent" class="hidden bg-white border border-teal-200 rounded-2xl p-4 space-y-3 shadow-sm">
+                <!-- Bilingual How-To-Use Guide -->
+                <div id="howToContent" class="hidden bg-white border-2 border-teal-200 rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm">
                     <div class="flex justify-between items-center border-b border-teal-100 pb-2">
-                        <span class="text-sm font-bold text-teal-900 flex items-center gap-2">
+                        <span class="text-sm font-black text-teal-950 flex items-center gap-2">
                             <i class="fa-solid fa-circle-question text-teal-600"></i>
-                            USB Mobile Camera &amp; Remote Shutter Guide
+                            USB Camera &amp; Mobile Camera Instructions / कैमरा इस्तेमाल करने का तरीका
                         </span>
-                        <button onclick="toggleHowTo()" class="text-slate-400 hover:text-slate-700">✕</button>
+                        <button onclick="toggleHowTo()" class="text-slate-400 hover:text-slate-700 font-bold px-2 py-0.5 rounded hover:bg-slate-100">✕</button>
                     </div>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-600">
-                        <div>
-                            <div class="text-teal-700 font-bold uppercase text-[10px] mb-1">USB Cable (Zero Latency)</div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-700">
+                        <div class="bg-teal-50/60 border border-teal-100 rounded-xl p-3">
+                            <div class="text-teal-800 font-extrabold uppercase text-[10px] mb-1.5">1. USB Cable Camera (Zero Lag / सबसे तेज़)</div>
                             <ol class="list-decimal list-inside space-y-1">
-                                <li>Connect phone to PC via USB cable.</li>
-                                <li><b>Android 14+</b>: Tap USB notification → select <b>"Webcam"</b> (or use <b>DroidCam / iVCam</b> USB).</li>
-                                <li>Open <b>Options → Connect USB Cam</b> and press <b>Spacebar</b> to scan!</li>
+                                <li>Connect phone to PC with a <b>USB cable</b>.</li>
+                                <li><b>Android 14+</b>: Pull down notification → tap USB → select <b>"Webcam"</b>.</li>
+                                <li><b>Other Android / iPhone</b>: Open <b>DroidCam</b> or <b>iVCam</b> app via USB.</li>
+                                <li>Click <b>USB / Remote</b> on Option 3 → select your phone camera → press <b>SPACEBAR</b> to scan!</li>
                             </ol>
                         </div>
-                        <div>
-                            <div class="text-emerald-700 font-bold uppercase text-[10px] mb-1">Mobile Browser Direct Scan</div>
+                        <div class="bg-emerald-50/60 border border-emerald-100 rounded-xl p-3">
+                            <div class="text-emerald-800 font-extrabold uppercase text-[10px] mb-1.5">2. Direct Mobile Camera (बिना केबल)</div>
                             <ol class="list-decimal list-inside space-y-1">
-                                <li>Tap <b>Mobile Camera</b> below to open the rear camera directly.</li>
-                                <li>Tap <b>Capture</b> on each page — AI reads it straight into the table!</li>
+                                <li>Open this website on your phone's Chrome / Safari browser.</li>
+                                <li>Tap <b>3. Mobile Camera</b> (or <b>Native Cam</b> for phone's default camera).</li>
+                                <li>Hold phone flat above the order pad and tap <b>Capture</b> — rows appear in the table automatically!</li>
+                            </ol>
+                        </div>
+                        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                            <div class="text-slate-800 font-extrabold uppercase text-[10px] mb-1.5">3. Wireless Remote Shutter (मोबाइल रिमोट)</div>
+                            <ol class="list-decimal list-inside space-y-1">
+                                <li>Click <b>USB / Remote</b> to open the camera window on PC.</li>
+                                <li>Scan the <b>QR Code</b> (or open the Remote Shutter link) on your phone.</li>
+                                <li>Tap the big shutter button on your phone to capture pages onto your PC!</li>
                             </ol>
                         </div>
                     </div>
@@ -830,6 +840,8 @@
                                 <label for="cameraInput" class="cursor-pointer hover:underline text-teal-50 font-semibold">Native Cam</label>
                                 <span class="opacity-50">•</span>
                                 <button type="button" onclick="connectIvCam()" class="hover:underline text-teal-50 font-semibold">USB / Remote</button>
+                                <span class="opacity-50">•</span>
+                                <button type="button" onclick="toggleHowTo()" class="hover:underline text-white font-bold">Guide?</button>
                             </div>
                             <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden" onchange="handleFilesSelect(event)">
                         </div>
