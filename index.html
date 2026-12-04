@@ -973,7 +973,13 @@
                                 <i class="fa-solid fa-chevron-right"></i>
                             </button>
                         </div>
-                        <div class="flex items-center gap-1">
+                        <div class="flex items-center gap-1 flex-wrap">
+                            <button type="button" onclick="panSidePreview(-150, 0)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs border border-slate-700" title="Scroll / Pan Left">
+                                <i class="fa-solid fa-arrow-left"></i>
+                            </button>
+                            <button type="button" onclick="panSidePreview(150, 0)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs border border-slate-700 mr-1" title="Scroll / Pan Right">
+                                <i class="fa-solid fa-arrow-right"></i>
+                            </button>
                             <button type="button" onclick="adjustSidePreviewZoom(-0.25)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700" title="Zoom Out">
                                 <i class="fa-solid fa-magnifying-glass-minus"></i>
                             </button>
@@ -990,8 +996,8 @@
                         </div>
                     </div>
                     <div id="sidePreviewPagePills" class="px-2.5 py-1.5 bg-slate-900/60 border-b border-slate-800 flex items-center gap-1.5 overflow-x-auto custom-scrollbar"></div>
-                    <div id="sidePreviewViewport" class="flex-1 overflow-auto max-h-[620px] min-h-[320px] p-3 flex items-start justify-center bg-slate-950 custom-scrollbar">
-                        <img id="sidePreviewImg" src="" alt="Scanned Page Preview" onclick="toggleClickZoomSidePreview()" class="hidden max-w-none rounded-lg shadow-xl border border-slate-800 cursor-zoom-in transition-transform duration-150 origin-top-left" />
+                    <div id="sidePreviewViewport" class="flex-1 overflow-auto max-h-[620px] min-h-[320px] p-3 bg-slate-950 custom-scrollbar select-none">
+                        <img id="sidePreviewImg" src="" alt="Scanned Page Preview" draggable="false" class="hidden max-w-none mx-auto rounded-lg shadow-xl border border-slate-800 cursor-zoom-in transition-transform duration-150 origin-top-left" />
                         <div id="sidePreviewEmpty" class="text-center text-slate-500 text-xs py-16 px-4">
                             <i class="fa-regular fa-image text-3xl mb-2 block text-slate-600"></i>
                             No image found for this page yet.<br>Upload a photo or PDF to preview it side-by-side.
@@ -3857,20 +3863,53 @@ CRITICAL INSTRUCTIONS:
             renderSidePreview();
         }
 
+        function panSidePreview(dx, dy) {
+            const vp = document.getElementById('sidePreviewViewport');
+            if (!vp) return;
+            vp.scrollBy({ left: dx, top: dy, behavior: 'smooth' });
+        }
+
         function adjustSidePreviewZoom(delta) {
+            const vp = document.getElementById('sidePreviewViewport');
+            const prevZoom = sidePreviewZoom;
             sidePreviewZoom = Math.max(0.5, Math.min(3.5, +(sidePreviewZoom + delta).toFixed(2)));
             applySidePreviewTransform();
+            if (vp && prevZoom > 0) {
+                const ratio = sidePreviewZoom / prevZoom;
+                vp.scrollLeft = Math.max(0, (vp.scrollLeft + vp.clientWidth / 2) * ratio - vp.clientWidth / 2);
+                vp.scrollTop = Math.max(0, (vp.scrollTop + vp.clientHeight / 2) * ratio - vp.clientHeight / 2);
+            }
         }
 
         function resetSidePreviewZoom() {
             sidePreviewZoom = 1.0;
             sidePreviewRotation = 0;
             applySidePreviewTransform();
+            const vp = document.getElementById('sidePreviewViewport');
+            if (vp) { vp.scrollLeft = 0; vp.scrollTop = 0; }
         }
 
-        function toggleClickZoomSidePreview() {
-            sidePreviewZoom = sidePreviewZoom > 1.2 ? 1.0 : 1.8;
+        function toggleClickZoomSidePreview(clickEvent) {
+            const vp = document.getElementById('sidePreviewViewport');
+            const prevZoom = sidePreviewZoom;
+            const targetZoom = sidePreviewZoom > 1.2 ? 1.0 : 1.8;
+            let relX = 0.5, relY = 0.5;
+            if (vp && clickEvent) {
+                const rect = vp.getBoundingClientRect();
+                relX = (clickEvent.clientX - rect.left + vp.scrollLeft) / Math.max(1, vp.scrollWidth);
+                relY = (clickEvent.clientY - rect.top + vp.scrollTop) / Math.max(1, vp.scrollHeight);
+            }
+            sidePreviewZoom = targetZoom;
             applySidePreviewTransform();
+            if (vp) {
+                if (targetZoom <= 1.0) {
+                    vp.scrollLeft = 0;
+                    vp.scrollTop = 0;
+                } else {
+                    vp.scrollLeft = Math.max(0, relX * vp.scrollWidth - vp.clientWidth / 2);
+                    vp.scrollTop = Math.max(0, relY * vp.scrollHeight - vp.clientHeight / 2);
+                }
+            }
         }
 
         function rotateSidePreview() {
@@ -3885,9 +3924,57 @@ CRITICAL INSTRUCTIONS:
             if (!img) return;
             img.style.width = `${Math.round(sidePreviewZoom * 100)}%`;
             img.style.transform = sidePreviewRotation ? `rotate(${sidePreviewRotation}deg)` : '';
-            img.classList.toggle('cursor-zoom-in', sidePreviewZoom <= 1.2);
-            img.classList.toggle('cursor-zoom-out', sidePreviewZoom > 1.2);
+            img.classList.toggle('mx-auto', sidePreviewZoom <= 1.0);
+            img.classList.toggle('cursor-grab', sidePreviewZoom > 1.05);
+            img.classList.toggle('cursor-zoom-in', sidePreviewZoom <= 1.05);
         }
+
+        // Enable click-and-drag panning + clean click-to-zoom on #sidePreviewViewport
+        (function setupSidePreviewDragPan() {
+            const vp = document.getElementById('sidePreviewViewport');
+            const img = document.getElementById('sidePreviewImg');
+            if (!vp || !img || vp._dragPanBound) return;
+            vp._dragPanBound = true;
+
+            let isDown = false, startX = 0, startY = 0, startScrollLeft = 0, startScrollTop = 0, moved = false;
+
+            vp.addEventListener('mousedown', (e) => {
+                if (e.button !== 0 || img.classList.contains('hidden')) return;
+                isDown = true;
+                moved = false;
+                startX = e.clientX;
+                startY = e.clientY;
+                startScrollLeft = vp.scrollLeft;
+                startScrollTop = vp.scrollTop;
+                if (sidePreviewZoom > 1.05) {
+                    img.classList.add('cursor-grabbing');
+                    img.classList.remove('cursor-grab');
+                }
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!isDown) return;
+                const dx = e.clientX - startX;
+                const dy = e.clientY - startY;
+                if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
+                if (moved) {
+                    vp.scrollLeft = startScrollLeft - dx;
+                    vp.scrollTop = startScrollTop - dy;
+                }
+            });
+
+            window.addEventListener('mouseup', (e) => {
+                if (!isDown) return;
+                isDown = false;
+                if (sidePreviewZoom > 1.05) {
+                    img.classList.remove('cursor-grabbing');
+                    img.classList.add('cursor-grab');
+                }
+                if (!moved && e.target === img) {
+                    toggleClickZoomSidePreview(e);
+                }
+            });
+        })();
 
         function renderSidePreview() {
             const labelEl = document.getElementById('sidePreviewPageLabel');
