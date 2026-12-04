@@ -3132,11 +3132,8 @@ if (isIvCamActive) {
             // Remove parenthesized size notes like "(9x10)" or "(7,8)" before extracting pair counts
             str = str.replace(/\([^)]*\)/g, ' ').trim();
 
-            // Convert carton/box/dozen notations to pairs (1CB / 1CTN / 1BOX / 1DZ = 12 pairs)
-            str = str.replace(/(\d+(?:\.\d+)?)\s*(?:CB|CTN|CARTONS?|BOX(?:ES)?|DZ|DOZ|DOZEN)\b/gi, (_, num) => {
-                const val = parseFloat(num);
-                return isNaN(val) ? '0' : String(Math.round(val * 12));
-            });
+            // Fix common OCR misreads of handwritten "12" (e.g. "1CB", "1CTN" -> "12") without dozen multiplication
+            str = str.replace(/\b1\s*(?:CB|CTN)\b/gi, '12');
             
             // If contains equals like "2+2=4" or "6+6 = 12"
             if (str.includes('=')) {
@@ -3409,8 +3406,8 @@ CRITICAL INSTRUCTIONS:
      * DITTO IN COLOUR: If a row has ditto marks (", ,, -, ---, -------) or only an exclusion note in the colour column, copy the colour from the row directly above it (usually "MIX")!
    - "size": size string in UPPERCASE (e.g. "7X10", "11X12", "9X10", "2X5", "4X5", "5X8", "11X3"). If a ditto mark is written in the size column, copy the size from above!
    - "qty": NUMERIC ONLY (e.g. "10", "12", "18", "6", "8", "4") or pure "+" formula ("6+6", "6+6+6").
-     * CARTON / BOX / DOZEN CONVERSION: "1CB", "1 CTN", "1 CARTON", "1 BOX", "1 DZ" ALWAYS equals 12 pairs -> output "12" (similarly "2CB"/"2CTN" -> "24", "1.5CTN" -> "18").
-     * NEVER include units like "P", "PC", "PCS", "CB", "CTN" or size notes like "(9x10)" inside "qty"! If written "6P (9x10) 2P", return "6+2" or "8". If written "6P + 6P", return "6+6".
+     * HANDWRITING ACCURACY: Handwritten "12" can sometimes look like "1CB" or "1CTN" — read it carefully as the numeric quantity "12" (never output letters like "CB" or "CTN", and do NOT treat it as dozens).
+     * NEVER include units like "P", "PC", "PCS" or size notes like "(9x10)" inside "qty"! If written "6P (9x10) 2P", return "6+2" or "8". If written "6P + 6P", return "6+6".
 
 8. 2-STORY FRACTION COMPACT ORDERS (e.g. "K-IG-255-" over "2x5", and "BR/TN" over "3"):
    When items are written in numerator / denominator fraction format with horizontal divider lines:
