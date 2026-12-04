@@ -15,6 +15,8 @@ import json
 import time
 import threading
 import os
+import subprocess
+import shutil
 import urllib.request
 import urllib.error
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
@@ -64,13 +66,31 @@ def get_or_create_session(sid: str) -> dict:
                 "preview_cond": threading.Condition(),
                 "preview_jpeg": None,
                 "preview_ts": 0.0,
+                "phone_frame_cond": threading.Condition(),
+                "phone_cap_cond": threading.Condition(),
             }
             print(f"[SESSION] Created: {sid!r}  (total active: {len(sessions)})", flush=True)
         else:
             sessions[sid]["last_seen"] = time.time()
             if "preview_cond" not in sessions[sid]:
                 sessions[sid]["preview_cond"] = threading.Condition()
+            if "phone_frame_cond" not in sessions[sid]:
+                sessions[sid]["phone_frame_cond"] = threading.Condition()
+            if "phone_cap_cond" not in sessions[sid]:
+                sessions[sid]["phone_cap_cond"] = threading.Condition()
         return sessions[sid]
+
+
+def _find_adb_path() -> str | None:
+    adb = shutil.which("adb")
+    if adb:
+        return adb
+    winget_root = os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\WinGet\Packages")
+    if os.path.isdir(winget_root):
+        for root, _, files in os.walk(winget_root):
+            if "adb.exe" in files:
+                return os.path.join(root, "adb.exe")
+    return None
 
 
 def prune_idle_sessions():
@@ -141,6 +161,113 @@ class ShutterHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlparse(self.path)
+
+        # --- built-in USB Phone Camera connector (ADB reverse tcp:8080 -> zero 3rd party apps) ---
+        if parsed.path.rstrip("/") == "/api/usb-cam/connect":
+            qs = parse_qs(parsed.query)
+            sid = (qs.get("session", ["default"])[0] or "default").strip()
+            adb_exe = _find_adb_path()
+            if not adb_exe:
+                self._send_json(200, {
+                    "connected": False,
+                    "error": "ADB not found on PC. You can still scan the QR code or open phone-cam.html over Wi-Fi."
+                })
+                return
+            try:
+                dev_out = subprocess.check_output([adb_exe, "devices"], text=True, timeout=5)
+                lines = [l.strip() for l in dev_out.splitlines()[1:] if l.strip()]
+                ready = [l.split()[0] for l in lines if l.endswith("\tdevice") or " device" in l]
+                unauth = [l.split()[0] for l in lines if "unauthorized" in l]
+                if not ready:
+                    msg = "Please tap 'Allow USB Debugging' on your phone screen!" if unauth else "No USB Android phone detected. Enable USB Debugging on phone and plug in USB cable."
+                    self._send_json(200, {"connected": False, "error": msg, "raw": dev_out})
+                    return
+
+                serial = ready[0]
+                subprocess.check_call([adb_exe, "-s", serial, "reverse", f"tcp:{PORT}", f"tcp:{PORT}"], timeout=5)
+                phone_url = f"http://localhost:{PORT}/phone-cam.html?session={sid}"
+                subprocess.Popen([
+                    adb_exe, "-s", serial, "shell", "am", "start",
+                    "-a", "android.intent.action.VIEW",
+                    "-d", phone_url
+                ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+                self._send_json(200, {
+                    "connected": True,
+                    "device": serial,
+                    "phone_url": phone_url
+                })
+            except Exception as ex:
+                self._send_json(200, {"connected": False, "error": str(ex)})
+            return
+
+        # --- get latest live preview frame from USB Phone Camera (long-polling for zero duplicate frames) ---
+        if parsed.path.startswith("/api/phone-cam/frame/"):
+            sid = parsed.path.split("/api/phone-cam/frame/", 1)[1].strip("/")
+            session = get_or_create_session(sid)
+            qs = parse_qs(parsed.query)
+            try:
+                since = float(qs.get("since", ["0"])[0])
+                wait_s = min(float(qs.get("wait", ["2.0"])[0]), 3.0)
+            except ValueError:
+                since, wait_s = 0.0, 0.0
+
+            cond = session["phone_frame_cond"]
+            if wait_s > 0 and session.get("phone_frame_ts", 0) <= since:
+                with cond:
+                    if session.get("phone_frame_ts", 0) <= since:
+                        cond.wait(timeout=wait_s)
+
+            jpeg = session.get("phone_frame_jpeg")
+            pts = session.get("phone_frame_ts", 0)
+            if not jpeg or pts <= since:
+                self.send_response(204)
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(jpeg)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Expose-Headers", "X-Frame-Time")
+            self.send_header("X-Frame-Time", str(pts))
+            self.end_headers()
+            self.wfile.write(jpeg)
+            return
+
+        # --- poll latest captured high-res photo from USB Phone Camera (instant wakeup via Condition) ---
+        if parsed.path.startswith("/api/phone-cam/capture/"):
+            sid = parsed.path.split("/api/phone-cam/capture/", 1)[1].strip("/")
+            session = get_or_create_session(sid)
+            qs = parse_qs(parsed.query)
+            try:
+                since = float(qs.get("since", ["0"])[0])
+                wait_s = min(float(qs.get("wait", ["15.0"])[0]), 25.0)
+            except ValueError:
+                since, wait_s = 0.0, 0.0
+
+            cond = session["phone_cap_cond"]
+            if wait_s > 0 and session.get("phone_cap_ts", 0) <= since:
+                with cond:
+                    if session.get("phone_cap_ts", 0) <= since:
+                        cond.wait(timeout=wait_s)
+
+            jpeg = session.get("phone_cap_jpeg")
+            cts = session.get("phone_cap_ts", 0)
+            if not jpeg or cts <= since:
+                self.send_response(204)
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(jpeg)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Expose-Headers", "X-Capture-Time")
+            self.send_header("X-Capture-Time", str(cts))
+            self.end_headers()
+            self.wfile.write(jpeg)
+            return
 
         # --- server config status (safe, no secret key returned) ---
         if parsed.path.rstrip("/") == "/api/config":
@@ -333,6 +460,38 @@ class ShutterHandler(SimpleHTTPRequestHandler):
                 "error": f"Failed to generate with Gemini AI: {last_error}",
                 "code": "GEMINI_ERROR"
             })
+            return
+
+        # --- receive live preview frame from USB Phone Camera ---
+        if parsed.path.startswith("/api/phone-cam/frame/"):
+            sid = parsed.path.split("/api/phone-cam/frame/", 1)[1].strip("/")
+            content_length = int(self.headers.get("Content-Length", 0))
+            if content_length <= 0 or content_length > 3_000_000:
+                self.send_error(400, "Invalid frame size")
+                return
+            body = self.rfile.read(content_length)
+            session = get_or_create_session(sid)
+            with session["phone_frame_cond"]:
+                session["phone_frame_jpeg"] = body
+                session["phone_frame_ts"] = time.time() * 1000
+                session["phone_frame_cond"].notify_all()
+            self._send_json(200, {"status": "ok", "ts": session["phone_frame_ts"]})
+            return
+
+        # --- receive high-res captured page from USB Phone Camera shutter ---
+        if parsed.path.startswith("/api/phone-cam/capture/"):
+            sid = parsed.path.split("/api/phone-cam/capture/", 1)[1].strip("/")
+            content_length = int(self.headers.get("Content-Length", 0))
+            if content_length <= 0 or content_length > 15_000_000:
+                self.send_error(400, "Invalid capture size")
+                return
+            body = self.rfile.read(content_length)
+            session = get_or_create_session(sid)
+            with session["phone_cap_cond"]:
+                session["phone_cap_jpeg"] = body
+                session["phone_cap_ts"] = time.time() * 1000
+                session["phone_cap_cond"].notify_all()
+            self._send_json(200, {"status": "ok", "ts": session["phone_cap_ts"]})
             return
 
         # --- receive live preview JPEG frame from PC ---

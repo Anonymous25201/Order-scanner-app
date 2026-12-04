@@ -1018,8 +1018,17 @@
                         <span id="cameraAppName" class="bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded"></span>
                         <span id="cameraAppCapture" class="bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded"></span>
                     </div>
-                    <div class="flex items-center gap-3 flex-wrap">
-                        <span class="text-[11px] text-teal-400 font-mono hidden sm:inline">SPACEBAR / Remote Shutter</span>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-[11px] text-teal-400 font-mono hidden sm:inline">SPACEBAR / Shutter</span>
+                        <button 
+                            id="btnBuiltInUsb"
+                            onclick="connectBuiltInUsbPhone()"
+                            class="bg-teal-600 hover:bg-teal-500 text-white font-bold px-3 py-2 rounded-lg transition flex items-center gap-1.5 text-xs shadow-sm"
+                            title="Built-in USB Phone Camera Connector (No 3rd-party app needed)"
+                        >
+                            <i class="fa-solid fa-plug text-sm"></i>
+                            <span>USB Phone (Built-in)</span>
+                        </button>
                         <button 
                             id="btnRemoteShutter"
                             onclick="toggleRemoteShutter()"
@@ -1036,6 +1045,7 @@
                 <!-- Video Viewfinder Frame with Guide Overlays -->
                 <div id="videoFrame" class="relative bg-black rounded-2xl overflow-hidden flex items-center justify-center border-2 border-indigo-500/50 shadow-inner shrink-0">
                     <video id="scannerVideo" autoplay playsinline muted onclick="capturePageFromVideo()" class="w-full h-full object-contain cursor-pointer"></video>
+                    <img id="usbPhoneBridgeImg" alt="USB Phone Live Feed" onclick="capturePageFromVideo()" class="hidden w-full h-full object-contain cursor-pointer" />
                     
                     <!-- Document Alignment Reticle -->
                     <div class="absolute inset-8 border-2 border-dashed border-teal-400/40 rounded-xl pointer-events-none flex items-center justify-center">
@@ -1552,6 +1562,7 @@
             if (isOpening) {
                 await startCameraStream();
             } else {
+                stopBuiltInUsbPhone();
                 stopCameraStream();
             }
         }
@@ -1902,7 +1913,114 @@ if (isIvCamActive) {
             }
         }
 
+        let builtInUsbActive = false;
+        let builtInUsbLastFrameTs = 0;
+        let builtInUsbLastCapTs = Date.now();
+
+        async function pollUsbPhoneFrames() {
+            const img = document.getElementById('usbPhoneBridgeImg');
+            while (builtInUsbActive) {
+                try {
+                    const fRes = await fetch(`/api/phone-cam/frame/${encodeURIComponent(USER_SESSION_ID)}?since=${builtInUsbLastFrameTs}&wait=2`, { cache: 'no-store' });
+                    if (fRes.status === 200) {
+                        const ts = parseFloat(fRes.headers.get('X-Frame-Time') || '0');
+                        if (ts > builtInUsbLastFrameTs) builtInUsbLastFrameTs = ts;
+                        const blob = await fRes.blob();
+                        const url = URL.createObjectURL(blob);
+                        if (img) {
+                            const old = img.dataset.objUrl;
+                            img.src = url;
+                            img.dataset.objUrl = url;
+                            if (old) URL.revokeObjectURL(old);
+                        }
+                    }
+                } catch {
+                    await new Promise(r => setTimeout(r, 300));
+                }
+            }
+        }
+
+        async function pollUsbPhoneCaptures() {
+            while (builtInUsbActive) {
+                try {
+                    const cRes = await fetch(`/api/phone-cam/capture/${encodeURIComponent(USER_SESSION_ID)}?since=${builtInUsbLastCapTs}&wait=15`, { cache: 'no-store' });
+                    if (cRes.status === 200) {
+                        const tsHeader = parseFloat(cRes.headers.get('X-Capture-Time') || '0');
+                        if (tsHeader > builtInUsbLastCapTs) builtInUsbLastCapTs = tsHeader;
+                        else builtInUsbLastCapTs = Date.now();
+                        const blob = await cRes.blob();
+                        const file = new File([blob], `usb_phone_page_${Date.now()}.jpg`, { type: 'image/jpeg' });
+                        addFiles([file]);
+                        showToast('✓ Captured page from USB Phone!');
+                    }
+                } catch {
+                    await new Promise(r => setTimeout(r, 400));
+                }
+            }
+        }
+
+        async function connectBuiltInUsbPhone() {
+            const statusOverlay = document.getElementById('camStatusOverlay');
+            const btn = document.getElementById('btnBuiltInUsb');
+            if (builtInUsbActive) {
+                stopBuiltInUsbPhone();
+                return;
+            }
+            if (statusOverlay) statusOverlay.innerHTML = `<span class="text-teal-300 font-bold">Connecting USB phone via built-in ADB bridge...</span>`;
+            try {
+                const res = await fetch(`/api/usb-cam/connect?session=${encodeURIComponent(USER_SESSION_ID)}`);
+                const data = await res.json();
+                if (!data.connected) {
+                    showToast(data.error || "USB phone not detected.");
+                    if (statusOverlay) statusOverlay.innerHTML = `<span class="text-amber-300 font-bold">${escapeHtml(data.error || "USB phone not detected")}</span>`;
+                    return;
+                }
+
+                // Stop local webcam stream so USB phone stream takes over #videoFrame
+                if (activeStream) {
+                    activeStream.getTracks().forEach(t => t.stop());
+                    activeStream = null;
+                }
+                builtInUsbActive = true;
+                builtInUsbLastFrameTs = 0;
+                builtInUsbLastCapTs = Date.now();
+
+                const video = document.getElementById('scannerVideo');
+                const img = document.getElementById('usbPhoneBridgeImg');
+                if (video) video.classList.add('hidden');
+                if (img) img.classList.remove('hidden');
+                if (btn) btn.innerHTML = `<i class="fa-solid fa-plug-circle-check text-emerald-300"></i> <span>USB Connected (Stop)</span>`;
+                if (statusOverlay) statusOverlay.innerHTML = `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-circle-check"></i> USB Phone Connected (${escapeHtml(data.device)})</span> — Tap SHUTTER on phone or press SPACEBAR`;
+                showToast(`✓ USB Phone Connected! Camera opened on ${data.device}.`);
+
+                // Start zero-lag sequential long-poll loops
+                pollUsbPhoneFrames();
+                pollUsbPhoneCaptures();
+            } catch (e) {
+                showToast("USB connector error: " + e.message);
+            }
+        }
+
+        function stopBuiltInUsbPhone() {
+            builtInUsbActive = false;
+            const video = document.getElementById('scannerVideo');
+            const img = document.getElementById('usbPhoneBridgeImg');
+            const btn = document.getElementById('btnBuiltInUsb');
+            if (video) video.classList.remove('hidden');
+            if (img) img.classList.add('hidden');
+            if (btn) btn.innerHTML = `<i class="fa-solid fa-plug text-sm"></i> <span>USB Phone (Built-in)</span>`;
+        }
+
         function capturePageFromVideo() {
+            if (builtInUsbActive) {
+                fetch(`/api/shutter/${encodeURIComponent(USER_SESSION_ID)}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ type: 'PC_CAPTURE' })
+                });
+                showToast('Triggering USB phone shutter...');
+                return;
+            }
             const video = document.getElementById('scannerVideo');
             if (!video || !activeStream) return;
 

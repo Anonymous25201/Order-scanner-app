@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Indus USB Phone Camera</title>
+    <style>
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body {
+            margin: 0; background: #020617; color: #f1f5f9;
+            height: 100dvh; overflow: hidden;
+            display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+            padding: 10px 12px 18px; gap: 8px;
+        }
+        .top-bar {
+            width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            background: rgba(15, 23, 42, 0.92); border: 1px solid #334155;
+            padding: 8px 12px; border-radius: 14px; font-size: 12px;
+        }
+        .status-pill { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+        .dot { width: 9px; height: 9px; border-radius: 9999px; background: #64748b; }
+        .dot.live { background: #10b981; box-shadow: 0 0 8px #10b981; }
+        .btn-mini {
+            background: #1e293b; color: #e2e8f0; border: 1px solid #475569;
+            padding: 6px 10px; border-radius: 10px; font-size: 11px; font-weight: 700; cursor: pointer;
+        }
+        .btn-mini.active { background: #ca8a04; color: #fff; border-color: #facc15; }
+        .view-wrap {
+            flex: 1 1 auto; min-height: 0; width: 100%; max-width: 540px;
+            background: #000; border: 2px solid rgba(20, 184, 166, 0.5);
+            border-radius: 18px; overflow: hidden; position: relative;
+            display: flex; align-items: center; justify-content: center;
+        }
+        video { width: 100%; height: 100%; object-fit: cover; }
+        .reticle {
+            position: absolute; inset: 14px; border: 1.5px dashed rgba(45, 212, 191, 0.45);
+            border-radius: 12px; pointer-events: none;
+        }
+        .toast {
+            position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+            background: rgba(15, 118, 110, 0.95); color: #fff;
+            padding: 6px 14px; border-radius: 9999px; font-size: 12px; font-weight: 700;
+            pointer-events: none; opacity: 0; transition: opacity 0.2s;
+        }
+        .toast.show { opacity: 1; }
+        .controls {
+            display: flex; align-items: center; justify-content: center; gap: 18px;
+            flex-shrink: 0; padding-top: 4px;
+        }
+        .shutter-btn {
+            width: 86px; height: 86px; border-radius: 9999px; cursor: pointer;
+            background: linear-gradient(135deg, #0d9488, #059669);
+            border: 4px solid rgba(94, 234, 212, 0.6);
+            box-shadow: 0 0 28px rgba(16, 185, 129, 0.5);
+            color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            font-size: 10px; font-weight: 900; letter-spacing: 0.06em;
+            transition: transform 0.1s;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .shutter-btn:active { transform: scale(0.9); }
+    </style>
+</head>
+<body>
+    <div class="top-bar">
+        <div class="status-pill">
+            <span id="statusDot" class="dot"></span>
+            <span id="statusText">Starting camera...</span>
+        </div>
+        <div style="display:flex; gap:6px;">
+            <button id="btnTorch" class="btn-mini" onclick="toggleTorch()" style="display:none;">Flash</button>
+            <button class="btn-mini" onclick="rotateCam()">Rotate</button>
+        </div>
+    </div>
+
+    <div class="view-wrap">
+        <video id="camVideo" autoplay playsinline muted></video>
+        <div class="reticle"></div>
+        <div id="toast" class="toast">Sent to PC!</div>
+    </div>
+
+    <div class="controls">
+        <button id="btnShutter" class="shutter-btn" onclick="captureAndSend()">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" style="margin-bottom:2px;">
+                <path d="M9 3L7.17 5H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2h-3.17L15 3H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8a3 3 0 100 6 3 3 0 000-6z"/>
+            </svg>
+            SHUTTER
+        </button>
+    </div>
+
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        const SESSION_ID = params.get('session') || 'default';
+        const video = document.getElementById('camVideo');
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+        const toastEl = document.getElementById('toast');
+        let stream = null;
+        let rotOffset = 0;
+        let torchOn = false;
+        let previewBusy = false;
+        let captureBusy = false;
+        let lastRemoteTriggerTs = Date.now();
+
+        function showToast(msg) {
+            toastEl.textContent = msg;
+            toastEl.classList.add('show');
+            setTimeout(() => toastEl.classList.remove('show'), 1400);
+        }
+
+        function rotateCam() {
+            rotOffset = (rotOffset + 90) % 360;
+            video.style.transform = rotOffset ? `rotate(${rotOffset}deg)` : '';
+        }
+
+        async function toggleTorch() {
+            if (!stream) return;
+            const track = stream.getVideoTracks()[0];
+            if (!track) return;
+            torchOn = !torchOn;
+            try {
+                await track.applyConstraints({ advanced: [{ torch: torchOn }] });
+                document.getElementById('btnTorch').classList.toggle('active', torchOn);
+            } catch {}
+        }
+
+        async function initCamera() {
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
+                    audio: false
+                });
+                video.srcObject = stream;
+                const track = stream.getVideoTracks()[0];
+                if (track && track.getCapabilities && track.getCapabilities().torch) {
+                    document.getElementById('btnTorch').style.display = 'inline-block';
+                }
+                statusDot.classList.add('live');
+                statusText.textContent = 'USB / Live Connected';
+                startPreviewStream();
+                pollPcTrigger();
+            } catch (err) {
+                statusText.textContent = 'Camera error: ' + err.message;
+            }
+        }
+
+        function renderCanvas(maxDim, quality) {
+            const vw = video.videoWidth || 1280;
+            const vh = video.videoHeight || 720;
+            const swap = (rotOffset === 90 || rotOffset === 270);
+            let tw = swap ? vh : vw;
+            let th = swap ? vw : vh;
+            if (tw > maxDim || th > maxDim) {
+                if (tw > th) { th = Math.round((th * maxDim) / tw); tw = maxDim; }
+                else { tw = Math.round((tw * maxDim) / th); th = maxDim; }
+            }
+            const c = document.createElement('canvas');
+            c.width = tw;
+            c.height = th;
+            const ctx = c.getContext('2d');
+            ctx.translate(tw / 2, th / 2);
+            ctx.rotate((rotOffset * Math.PI) / 180);
+            const dw = swap ? th : tw;
+            const dh = swap ? tw : th;
+            ctx.drawImage(video, -dw / 2, -dh / 2, dw, dh);
+            return new Promise(res => c.toBlob(res, 'image/jpeg', quality));
+        }
+
+        async function startPreviewStream() {
+            while (stream) {
+                if (!captureBusy && !previewBusy && video.readyState >= 2) {
+                    previewBusy = true;
+                    try {
+                        const blob = await renderCanvas(360, 0.45);
+                        if (blob && !captureBusy) {
+                            await fetch(`/api/phone-cam/frame/${SESSION_ID}`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'image/jpeg' },
+                                body: blob
+                            });
+                        }
+                    } catch {}
+                    previewBusy = false;
+                }
+                await new Promise(r => setTimeout(r, 20));
+            }
+        }
+
+        async function captureAndSend() {
+            if (captureBusy || !stream || video.readyState < 2) return;
+            captureBusy = true;
+            statusText.textContent = 'Sending page to PC...';
+            try {
+                const blob = await renderCanvas(1800, 0.88);
+                if (blob) {
+                    const res = await fetch(`/api/phone-cam/capture/${SESSION_ID}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'image/jpeg' },
+                        body: blob
+                    });
+                    if (res.ok) {
+                        showToast('✓ Page captured & sent to PC!');
+                    }
+                }
+            } catch (e) {
+                showToast('Send failed: ' + e.message);
+            }
+            statusText.textContent = 'USB / Live Connected';
+            captureBusy = false;
+        }
+
+        async function pollPcTrigger() {
+            while (stream) {
+                try {
+                    const res = await fetch(`/api/shutter/${SESSION_ID}?since=${lastRemoteTriggerTs}&wait=15`, { cache: 'no-store' });
+                    if (res.ok) {
+                        const data = await res.json();
+                        const ev = data.latest_event;
+                        if (ev && ev.timestamp > lastRemoteTriggerTs) {
+                            lastRemoteTriggerTs = ev.timestamp;
+                            if (ev.type === 'PC_CAPTURE') {
+                                await captureAndSend();
+                            }
+                        }
+                    }
+                } catch {
+                    await new Promise(r => setTimeout(r, 500));
+                }
+            }
+        }
+
+        initCamera();
+    </script>
+</body>
+</html>
