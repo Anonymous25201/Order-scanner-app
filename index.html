@@ -1010,12 +1010,12 @@
                 <table class="w-full text-left text-xs border-collapse" id="masterTable">
                     <thead class="bg-slate-950 text-slate-300 sticky top-0 z-10 uppercase tracking-wider font-semibold border-b border-slate-700">
                         <tr>
-                            <th class="py-3 px-3 whitespace-nowrap">Page</th>
-                            <th class="py-3 px-2 min-w-[180px]">Article No.</th>
-                            <th class="py-3 px-2 min-w-[155px]">Colour</th>
-                            <th class="py-3 px-2 min-w-[85px]">Size</th>
-                            <th class="py-3 px-2 text-right min-w-[80px]">Qty</th>
-                            <th class="py-3 px-2 text-center whitespace-nowrap min-w-[140px]">Action</th>
+                            <th class="py-2.5 px-2 whitespace-nowrap w-16">Page</th>
+                            <th class="py-2.5 px-1.5 min-w-[165px]">Article No.</th>
+                            <th class="py-2.5 px-1.5 min-w-[145px]">Colour</th>
+                            <th class="py-2.5 px-1.5 min-w-[75px]">Size</th>
+                            <th class="py-2.5 px-1.5 text-right min-w-[70px]">Qty</th>
+                            <th class="py-2.5 px-1.5 text-center whitespace-nowrap min-w-[130px]">Action</th>
                         </tr>
                     </thead>
                     <tbody id="tableBody" class="divide-y divide-slate-700/60 text-slate-300 font-medium">
@@ -4166,26 +4166,28 @@ CRITICAL INSTRUCTIONS:
             let grandTotal = 0;
 
             pageGroups.forEach((group, gIdx) => {
-                // Page Header Banner
+                // Page Header Banner (keep display:table-cell on td so colspan="6" works cleanly)
                 const pageHeaderTr = document.createElement('tr');
                 pageHeaderTr.className = "bg-slate-950 text-indigo-300 font-bold border-t-2 border-b border-slate-700/80 text-[11px] uppercase tracking-wider sticky top-[37px] z-10 shadow-sm";
                 pageHeaderTr.innerHTML = `
-                    <td colspan="6" class="py-2 px-4 flex items-center justify-between">
-                        <span class="flex items-center gap-2">
-                            <i class="fa-solid fa-file-lines text-indigo-400"></i>
-                            <span class="text-white">${escapeHtml(group.page)}</span>
-                            <span class="text-slate-400 font-normal">(${group.items.length} line items)</span>
-                        </span>
-                        <div class="flex items-center gap-2">
-                            <button tabindex="-1" onclick="openSidePreview('${escapeHtml(group.page)}')" class="text-xs text-cyan-300 hover:text-cyan-200 bg-cyan-950/60 hover:bg-cyan-900/60 border border-cyan-800/80 rounded-lg px-2.5 py-1 flex items-center gap-1.5 transition active:scale-95" title="View ${escapeHtml(group.page)} image side-by-side">
-                                <i class="fa-regular fa-image text-cyan-400"></i> Check Image
-                            </button>
-                            <button tabindex="-1" onclick="addNewRow('${escapeHtml(group.page)}')" class="text-xs text-emerald-400 hover:text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-800/80 rounded-lg px-2.5 py-1 flex items-center gap-1.5 transition active:scale-95" title="Add row to ${escapeHtml(group.page)}">
-                                <i class="fa-solid fa-plus text-emerald-400"></i> Add Row
-                            </button>
-                            <button tabindex="-1" onclick="deletePage('${escapeHtml(group.page)}')" class="text-xs text-red-400 hover:text-red-300 bg-red-950/60 hover:bg-red-900/60 border border-red-800/80 rounded-lg px-2.5 py-1 flex items-center gap-1.5 transition active:scale-95" title="Delete ${escapeHtml(group.page)} and its rows">
-                                <i class="fa-solid fa-trash-can text-red-400"></i> Delete Page
-                            </button>
+                    <td colspan="6" class="py-2 px-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="flex items-center gap-2 whitespace-nowrap">
+                                <i class="fa-solid fa-file-lines text-indigo-400"></i>
+                                <span class="text-white">${escapeHtml(group.page)}</span>
+                                <span class="text-slate-400 font-normal">(${group.items.length} line items)</span>
+                            </span>
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <button tabindex="-1" onclick="openSidePreview('${escapeHtml(group.page)}')" class="text-xs text-cyan-300 hover:text-cyan-200 bg-cyan-950/60 hover:bg-cyan-900/60 border border-cyan-800/80 rounded-lg px-2 py-1 flex items-center gap-1 transition active:scale-95 whitespace-nowrap" title="View ${escapeHtml(group.page)} image side-by-side">
+                                    <i class="fa-regular fa-image text-cyan-400"></i> Check Image
+                                </button>
+                                <button tabindex="-1" onclick="addNewRow('${escapeHtml(group.page)}')" class="text-xs text-emerald-400 hover:text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-800/80 rounded-lg px-2 py-1 flex items-center gap-1 transition active:scale-95 whitespace-nowrap" title="Add row to ${escapeHtml(group.page)}">
+                                    <i class="fa-solid fa-plus text-emerald-400"></i> Add Row
+                                </button>
+                                <button tabindex="-1" onclick="deletePage('${escapeHtml(group.page)}')" class="text-xs text-red-400 hover:text-red-300 bg-red-950/60 hover:bg-red-900/60 border border-red-800/80 rounded-lg px-2 py-1 flex items-center gap-1 transition active:scale-95 whitespace-nowrap" title="Delete ${escapeHtml(group.page)} and its rows">
+                                    <i class="fa-solid fa-trash-can text-red-400"></i> Delete Page
+                                </button>
+                            </div>
                         </div>
                     </td>
                 `;
@@ -4227,12 +4229,12 @@ CRITICAL INSTRUCTIONS:
                     const canSplitCarton = (parsedQ === 12 || parsedQ === 18) && isMultiColor;
 
                     tr.innerHTML = `
-                        <td class="py-1.5 px-3 font-mono text-slate-400 text-xs whitespace-nowrap">
-                            <span class="bg-slate-800 border border-slate-700/80 text-slate-300 px-2 py-0.5 rounded text-[10px] font-semibold">
+                        <td class="py-1 px-2 font-mono text-slate-400 text-xs whitespace-nowrap w-16">
+                            <span class="bg-slate-800 border border-slate-700/80 text-slate-300 px-1.5 py-0.5 rounded text-[10px] font-semibold">
                                 ${escapeHtml(r.page)}
                             </span>
                         </td>
-                        <td class="py-1 px-2 min-w-[180px]">
+                        <td class="py-1 px-1.5 min-w-[165px]">
                             <div class="relative flex items-center">
                                 <input 
                                     type="text" 
@@ -4244,12 +4246,12 @@ CRITICAL INSTRUCTIONS:
                                     title="${escapeHtml(r.article)}"
                                     onchange="updateCell('${r.id}', 'article', this.value)"
                                     placeholder="ARTICLE NO."
-                                    class="w-full min-w-[165px] bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-400 rounded-lg pl-2.5 ${catalogBadgeHtml ? 'pr-7' : 'pr-2.5'} py-1.5 text-xs text-white font-bold uppercase focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-indigo-500"
+                                    class="w-full min-w-[155px] bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-400 rounded-lg pl-2 ${catalogBadgeHtml ? 'pr-7' : 'pr-2'} py-1.5 text-xs text-white font-bold uppercase focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-indigo-500"
                                 />
                                 <span id="artBadge-${r.id}">${catalogBadgeHtml}</span>
                             </div>
                         </td>
-                        <td class="py-1 px-2 min-w-[155px]">
+                        <td class="py-1 px-1.5 min-w-[145px]">
                             <div class="relative flex items-center">
                                 <input 
                                     type="text" 
@@ -4261,7 +4263,7 @@ CRITICAL INSTRUCTIONS:
                                     title="${escapeHtml(r.colour)}"
                                     onchange="updateCell('${r.id}', 'colour', this.value)"
                                     placeholder="COLOUR"
-                                    class="w-full min-w-[140px] bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-400 rounded-lg pl-2.5 ${colorBadgeHtml ? 'pr-7' : 'pr-2.5'} py-1.5 text-xs text-slate-200 uppercase font-semibold focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-indigo-500"
+                                    class="w-full min-w-[135px] bg-slate-900/40 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-400 rounded-lg pl-2 ${colorBadgeHtml ? 'pr-7' : 'pr-2'} py-1.5 text-xs text-slate-200 uppercase font-semibold focus:outline-none transition border border-slate-800/80 hover:border-slate-700 focus:border-indigo-500"
                                 />
                                 <span id="colBadge-${r.id}" class="absolute right-2 flex items-center">${colorBadgeHtml}</span>
                                 <datalist id="colorList-${r.id}">
@@ -4461,20 +4463,11 @@ CRITICAL INSTRUCTIONS:
                     ]);
                 });
 
-                // Distinct Page Subtotal Row in Excel
-                aoa.push([
-                    "",
-                    "",
-                    "",
-                    `${group.page.toUpperCase()} TOTAL`,
-                    group.totalQty
-                ]);
-                aoa.push([]); // blank separator row
-
                 grandTotal += group.totalQty;
             });
 
-            // Grand Total Row
+            // Grand Total Row Only (no per-page subtotals in exported Excel)
+            aoa.push([]);
             aoa.push([
                 "GRAND TOTAL",
                 "",
