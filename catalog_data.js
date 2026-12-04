@@ -369,3 +369,87 @@ window.isCatalogColorValid = function(article, rawColor) {
 
     return { valid: allValid, available: item.co };
 };
+
+// Return closest matching articles from MASTER_CATALOG_LIST for dropdown suggestions
+window.getSimilarCatalogArticles = function(rawQuery, limit = 30) {
+    const list = window.MASTER_CATALOG_LIST || Object.keys(window.MASTER_CATALOG_ITEMS || {});
+    if (!list.length) return [];
+
+    const q = String(rawQuery || '').trim().toUpperCase();
+    if (!q) return list.slice(0, limit);
+
+    const results = [];
+    const seen = new Set();
+    const pushItem = (art) => {
+        if (!seen.has(art)) {
+            seen.add(art);
+            results.push(art);
+        }
+    };
+
+    // 1. Starts with query
+    for (const a of list) {
+        if (a.startsWith(q)) {
+            pushItem(a);
+            if (results.length >= limit) return results;
+        }
+    }
+
+    // 2. Contains query
+    for (const a of list) {
+        if (a.includes(q)) {
+            pushItem(a);
+            if (results.length >= limit) return results;
+        }
+    }
+
+    // 3. Strip common prefix (e.g. IV-14007 -> 14007) or search by trailing digits / 3-char prefix
+    const stripped = q.replace(/^[A-Z]{1,4}[\s.\-_]+/, '');
+    const digits = (q.match(/\d{3,}/) || [])[0] || '';
+    const sub3 = (stripped.length >= 3 ? stripped.slice(0, 3) : q.slice(0, 3));
+
+    if (stripped && stripped !== q) {
+        for (const a of list) {
+            if (a.startsWith(stripped) || a.includes(stripped)) {
+                pushItem(a);
+                if (results.length >= limit) return results;
+            }
+        }
+    }
+    if (digits.length >= 3) {
+        const last3 = digits.slice(-3);
+        const first3 = digits.slice(0, 3);
+        for (const a of list) {
+            if (a.includes(first3) || a.includes(last3)) {
+                pushItem(a);
+                if (results.length >= limit) return results;
+            }
+        }
+    }
+    if (sub3.length >= 2) {
+        for (const a of list) {
+            if (a.includes(sub3)) {
+                pushItem(a);
+                if (results.length >= limit) return results;
+            }
+        }
+    }
+
+    // 4. Edit-distance closest matches if still short
+    if (results.length < 10) {
+        const qNorm = q.replace(/[^A-Z0-9]/g, '');
+        const scored = [];
+        for (const a of list) {
+            if (seen.has(a)) continue;
+            const d = _editDistance(qNorm, a.replace(/[^A-Z0-9]/g, ''));
+            if (d <= 3) scored.push({ a, d });
+        }
+        scored.sort((x, y) => x.d - y.d);
+        for (const s of scored) {
+            pushItem(s.a);
+            if (results.length >= limit) break;
+        }
+    }
+
+    return results;
+};

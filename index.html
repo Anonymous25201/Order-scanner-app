@@ -234,9 +234,9 @@
     <!-- QR Code library for remote shutter -->
     <script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
 </head>
-<body class="bg-gradient-to-br from-white via-teal-50/70 to-emerald-50 text-slate-800 font-sans min-h-screen pb-16 antialiased selection:bg-teal-500 selection:text-white">
+<body class="bg-slate-900 text-slate-100 font-sans min-h-screen pb-16 antialiased selection:bg-teal-500 selection:text-white">
     <!-- Clickable Cell Dropdown Menu (Mouse & Keyboard Friendly) -->
-    <div id="cellDropdownMenu" class="hidden fixed z-[90] bg-white border-2 border-teal-300 rounded-xl shadow-2xl max-h-64 overflow-y-auto py-1 text-xs min-w-[180px] custom-scrollbar"></div>
+    <div id="cellDropdownMenu" class="hidden fixed z-[90] bg-slate-800 border border-teal-500/60 rounded-xl shadow-2xl max-h-64 overflow-y-auto py-1 text-xs min-w-[180px] custom-scrollbar"></div>
 
     <div id="mainAppContainer" class="max-w-7xl mx-auto p-3 sm:p-6 space-y-5 transition-all duration-200">
 
@@ -600,51 +600,51 @@
         </script>
 
         <!-- ==========================================
-             1. CLEAN OFFICIAL INDUS HEADER (WHITE / TEAL / GREEN)
+             1. CLEAN OFFICIAL INDUS HEADER (DARK SLATE-TEAL)
              ========================================== -->
-        <header class="bg-white border border-teal-200/80 p-4 sm:p-5 rounded-3xl shadow-sm flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-4">
+        <header class="bg-gradient-to-r from-slate-800 via-slate-800 to-teal-950 border border-slate-700 p-4 sm:p-5 rounded-3xl shadow-xl flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-4">
             <div class="flex items-center justify-between gap-3">
                 <!-- Official Indus Footwear Logo SVG + Brand -->
                 <div class="flex items-center gap-3.5">
-                    <div class="bg-gradient-to-br from-teal-50 to-emerald-100 border border-teal-200 rounded-2xl px-3 py-2 flex flex-col items-center justify-center shadow-sm">
-                        <svg width="74" height="30" viewBox="0 0 150 60" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Indus Official Logo">
+                    <div class="bg-white/95 border border-teal-400/50 rounded-2xl px-3 py-1.5 flex flex-col items-center justify-center shadow-md">
+                        <svg width="70" height="28" viewBox="0 0 150 60" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Indus Official Logo">
                             <path d="M12 18C42 4 98 4 138 14C102 10 52 13 12 18Z" fill="#0D9488"/>
                             <path d="M22 23C55 12 96 12 126 19C95 16 58 18 22 23Z" fill="#059669"/>
                             <text x="14" y="47" fill="#0F766E" font-family="Arial Black, sans-serif" font-weight="900" font-size="28" letter-spacing="1">indus</text>
                             <circle cx="116" cy="29" r="4.5" stroke="#0F766E" stroke-width="1.2"/>
                             <text x="113.7" y="31.5" fill="#0F766E" font-family="Arial, sans-serif" font-weight="bold" font-size="6">R</text>
                         </svg>
-                        <span class="text-[8px] font-extrabold tracking-widest text-teal-700 uppercase -mt-1">BACHPAN SE PEHNO</span>
+                        <span class="text-[8px] font-extrabold tracking-widest text-teal-800 uppercase -mt-1">BACHPAN SE PEHNO</span>
                     </div>
                     <div>
-                        <h1 class="text-lg sm:text-xl font-black text-teal-950 tracking-tight">
+                        <h1 class="text-lg sm:text-xl font-black text-white tracking-tight">
                             Indus Order Pad Scanner
                         </h1>
-                        <p class="text-xs text-teal-700 font-medium">Simple Handwriting to Excel Converter / आर्डर स्कैनर</p>
+                        <p class="text-xs text-teal-300/90 font-medium">Simple Handwriting to Excel Converter / आर्डर स्कैनर</p>
                     </div>
                 </div>
 
                 <!-- Mobile Side-Panel Toggle -->
-                <button type="button" onclick="toggleOptionsSidePanel()" class="lg:hidden bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5">
+                <button type="button" onclick="toggleOptionsSidePanel()" class="lg:hidden bg-slate-700 hover:bg-slate-600 text-teal-300 border border-slate-600 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5">
                     <i class="fa-solid fa-sliders"></i> Options
                 </button>
             </div>
 
             <!-- Right Controls: AI Status, Options Side Panel Toggle, Export Excel, Reset -->
             <div class="flex flex-wrap items-center gap-2.5 justify-end">
-                <div id="aiStatusBadge" class="bg-emerald-50 border border-emerald-200 text-emerald-700 px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-2">
-                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                <div id="aiStatusBadge" class="bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
                     <span>AI Ready</span>
                 </div>
-                <button type="button" id="btnToggleOptionsPanel" onclick="toggleOptionsSidePanel()" class="bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 font-bold py-2.5 px-4 rounded-xl text-xs transition flex items-center gap-1.5 shadow-sm">
-                    <i class="fa-solid fa-sliders text-teal-600"></i>
+                <button type="button" id="btnToggleOptionsPanel" onclick="toggleOptionsSidePanel()" class="bg-slate-700/80 hover:bg-slate-700 text-teal-300 border border-slate-600 font-bold py-2.5 px-4 rounded-xl text-xs transition flex items-center gap-1.5 shadow-sm">
+                    <i class="fa-solid fa-sliders text-teal-400"></i>
                     <span>Options &amp; Tools</span>
                 </button>
-                <button onclick="downloadExcel()" id="btnExcel" class="bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black py-2.5 px-5 rounded-xl shadow-md shadow-teal-600/20 transition active:scale-95 flex items-center gap-2 text-xs sm:text-sm">
+                <button onclick="downloadExcel()" id="btnExcel" class="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black py-2.5 px-5 rounded-xl shadow-lg transition active:scale-95 flex items-center gap-2 text-xs sm:text-sm">
                     <i class="fa-solid fa-file-excel text-base"></i>
                     <span>Export Excel (.xlsx)</span>
                 </button>
-                <button onclick="clearAll()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 font-bold py-2.5 px-3.5 rounded-xl transition text-xs active:scale-95" title="Reset & Clear All / सब साफ़ करें">
+                <button onclick="clearAll()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 border border-slate-600 font-bold py-2.5 px-3.5 rounded-xl transition text-xs active:scale-95" title="Reset & Clear All / सब साफ़ करें">
                     <i class="fa-solid fa-rotate-left mr-1"></i> Reset
                 </button>
             </div>
@@ -656,108 +656,108 @@
         <div class="flex flex-col lg:flex-row gap-5 items-start">
 
             <!-- COLLAPSIBLE LEFT SIDE PANEL (All Secondary & Advanced Options) -->
-            <aside id="optionsSidePanel" class="hidden w-full lg:w-80 shrink-0 bg-white border border-teal-200/80 rounded-3xl p-4 sm:p-5 shadow-sm space-y-5">
-                <div class="flex items-center justify-between border-b border-teal-100 pb-3">
-                    <span class="text-sm font-black text-teal-950 flex items-center gap-2">
-                        <i class="fa-solid fa-sliders text-teal-600"></i> Options &amp; Settings
+            <aside id="optionsSidePanel" class="hidden w-full lg:w-80 shrink-0 bg-slate-800 border border-slate-700 rounded-3xl p-4 sm:p-5 shadow-xl space-y-5">
+                <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                    <span class="text-sm font-black text-white flex items-center gap-2">
+                        <i class="fa-solid fa-sliders text-teal-400"></i> Options &amp; Settings
                     </span>
-                    <button type="button" onclick="toggleOptionsSidePanel(false)" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-slate-100 text-xs">
+                    <button type="button" onclick="toggleOptionsSidePanel(false)" class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-700 text-xs">
                         <i class="fa-solid fa-xmark"></i>
                     </button>
                 </div>
 
                 <!-- 1. Dealer / Party Name -->
                 <div>
-                    <label class="block text-[11px] font-bold text-teal-800 uppercase tracking-wider mb-1.5">
-                        <i class="fa-solid fa-store text-teal-600 mr-1"></i> Dealer / Party Name:
+                    <label class="block text-[11px] font-bold text-teal-300 uppercase tracking-wider mb-1.5">
+                        <i class="fa-solid fa-store text-teal-400 mr-1"></i> Dealer / Party Name:
                     </label>
                     <input 
                         type="text" 
                         id="topDealerInput" 
                         placeholder="e.g. VENUS ENTERPRISES" 
                         value="VENUS ENTERPRISES" 
-                        class="w-full px-3 py-2 bg-teal-50/50 border border-teal-200 rounded-xl text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                        class="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-xl text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
                     >
                 </div>
 
                 <!-- 2. Master Datasheet Match Toggle -->
-                <div class="bg-teal-50/70 border border-teal-200 rounded-2xl p-3 space-y-2">
+                <div class="bg-slate-900/60 border border-slate-700 rounded-2xl p-3 space-y-2">
                     <label class="flex items-center justify-between gap-2 cursor-pointer select-none">
-                        <span class="text-xs font-bold text-teal-900 flex items-center gap-1.5">
-                            <input type="checkbox" id="matchCatalogToggle" checked onchange="onToggleCatalogMatch(this.checked)" class="accent-teal-600 rounded w-4 h-4">
+                        <span class="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                            <input type="checkbox" id="matchCatalogToggle" checked onchange="onToggleCatalogMatch(this.checked)" class="accent-teal-500 rounded w-4 h-4">
                             <span>Match Master Datasheet</span>
                         </span>
                         <span id="catalogCountBadge" class="bg-teal-600 text-white text-[10px] px-2 py-0.5 rounded-full font-mono font-bold">7,586</span>
                     </label>
                     <div class="flex gap-2 pt-1">
-                        <label for="masterListInput" class="flex-1 bg-white hover:bg-teal-100 text-teal-800 border border-teal-200 font-bold px-2.5 py-1.5 rounded-lg text-[11px] flex items-center justify-center gap-1 cursor-pointer transition">
+                        <label for="masterListInput" class="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-bold px-2.5 py-1.5 rounded-lg text-[11px] flex items-center justify-center gap-1 cursor-pointer transition">
                             <i class="fa-solid fa-file-arrow-up"></i> Custom List
                         </label>
                         <input type="file" id="masterListInput" accept=".csv,.xlsx,.xls" class="hidden" onchange="handleMasterListUpload(event)">
-                        <button onclick="rematchAllRows()" class="flex-1 bg-white hover:bg-teal-100 text-teal-800 border border-teal-200 font-bold px-2.5 py-1.5 rounded-lg text-[11px] flex items-center justify-center gap-1 transition">
+                        <button onclick="rematchAllRows()" class="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-bold px-2.5 py-1.5 rounded-lg text-[11px] flex items-center justify-center gap-1 transition">
                             <i class="fa-solid fa-rotate"></i> Re-check
                         </button>
                     </div>
-                    <div id="masterListStatus" class="text-[11px] text-teal-700/80">Official catalog active</div>
+                    <div id="masterListStatus" class="text-[11px] text-slate-400">Official catalog active</div>
                 </div>
 
                 <!-- 3. USB Mobile Camera & Remote Shutter -->
-                <div class="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3 space-y-2">
+                <div class="bg-teal-950/40 border border-teal-700/50 rounded-2xl p-3 space-y-2">
                     <div class="flex items-center justify-between">
-                        <span class="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
-                            <i class="fa-solid fa-mobile-screen-button text-emerald-600"></i> USB Camera / Remote
+                        <span class="text-xs font-bold text-teal-200 flex items-center gap-1.5">
+                            <i class="fa-solid fa-mobile-screen-button text-teal-400"></i> USB Camera / Remote
                         </span>
-                        <span id="ivcamStatusBadge" class="text-[10px] bg-emerald-100 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded-full font-bold">Ready</span>
+                        <span id="ivcamStatusBadge" class="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-full font-bold">Ready</span>
                     </div>
-                    <p class="text-[11px] text-emerald-800/90 leading-snug">
+                    <p class="text-[11px] text-slate-300 leading-snug">
                         Connect phone via <b>USB cable</b> (Android Webcam / DroidCam / iVCam) for zero-lag scanning &amp; Spacebar capture.
                     </p>
                     <div class="flex gap-2">
-                        <button onclick="connectIvCam()" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-3 rounded-xl text-xs transition flex items-center justify-center gap-1.5 shadow-sm">
+                        <button onclick="connectIvCam()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2 px-3 rounded-xl text-xs transition flex items-center justify-center gap-1.5 shadow-sm">
                             <i class="fa-solid fa-plug"></i> Connect USB Cam
                         </button>
-                        <button onclick="toggleHowTo()" class="bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold py-2 px-2.5 rounded-xl text-xs transition" title="How to connect USB camera">
+                        <button onclick="toggleHowTo()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-bold py-2 px-2.5 rounded-xl text-xs transition" title="How to connect USB camera">
                             <i class="fa-solid fa-circle-question"></i>
                         </button>
                     </div>
                 </div>
 
                 <!-- 4. Find & Replace -->
-                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2 text-xs">
-                    <div class="font-bold text-slate-700 flex items-center gap-1.5">
-                        <i class="fa-solid fa-arrow-right-arrow-left text-teal-600"></i> Find &amp; Replace
+                <div class="bg-slate-900/60 border border-slate-700 rounded-2xl p-3 space-y-2 text-xs">
+                    <div class="font-bold text-slate-200 flex items-center gap-1.5">
+                        <i class="fa-solid fa-arrow-right-arrow-left text-amber-400"></i> Find &amp; Replace
                     </div>
-                    <select id="frField" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-700 focus:outline-none focus:ring-1 focus:ring-teal-500">
+                    <select id="frField" class="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-none focus:ring-1 focus:ring-teal-500">
                         <option value="all">All fields</option>
                         <option value="article">Article No.</option>
                         <option value="colour">Colour</option>
                         <option value="size">Size</option>
                     </select>
-                    <input type="text" id="frFind" placeholder="Find (e.g. wrong text)" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-teal-500">
-                    <input type="text" id="frReplace" placeholder="Replace with" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-teal-500">
+                    <input type="text" id="frFind" placeholder="Find (e.g. wrong text)" class="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-none focus:ring-1 focus:ring-teal-500">
+                    <input type="text" id="frReplace" placeholder="Replace with" class="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-none focus:ring-1 focus:ring-teal-500">
                     <div class="flex items-center justify-between gap-2 pt-0.5">
-                        <label class="flex items-center gap-1.5 text-slate-600 text-[11px]">
-                            <input type="checkbox" id="frExact" class="accent-teal-600"> Exact only
+                        <label class="flex items-center gap-1.5 text-slate-400 text-[11px]">
+                            <input type="checkbox" id="frExact" class="accent-teal-500"> Exact only
                         </label>
-                        <button onclick="findReplaceAll()" class="bg-teal-600 hover:bg-teal-700 text-white font-bold px-3 py-1.5 rounded-lg transition text-[11px]">
+                        <button onclick="findReplaceAll()" class="bg-amber-600 hover:bg-amber-500 text-white font-bold px-3 py-1.5 rounded-lg transition text-[11px]">
                             Replace All
                         </button>
                     </div>
                 </div>
 
                 <!-- 5. Split Mode & AI Setup -->
-                <div class="space-y-2 text-xs border-t border-teal-100 pt-3">
-                    <label class="block font-bold text-slate-700">Quantity Split Mode:</label>
-                    <select id="splitModeSelect" onchange="onSplitModeChange()" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-700 text-xs focus:outline-none focus:ring-1 focus:ring-teal-500">
+                <div class="space-y-2 text-xs border-t border-slate-700 pt-3">
+                    <label class="block font-bold text-slate-300">Quantity Split Mode:</label>
+                    <select id="splitModeSelect" onchange="onSplitModeChange()" class="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs focus:outline-none focus:ring-1 focus:ring-teal-500">
                         <option value="auto">Auto-detect from image (default)</option>
                         <option value="colour">Colour/Size-wise</option>
                         <option value="month">Month-wise (dispatch schedule)</option>
                     </select>
                     <div id="monthLabelsRow" class="hidden space-y-1">
-                        <label class="text-[11px] text-slate-500">Month labels:</label>
-                        <input type="text" id="monthLabelsInput" value="July,August,September" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800 text-xs">
+                        <label class="text-[11px] text-slate-400">Month labels:</label>
+                        <input type="text" id="monthLabelsInput" value="July,August,September" class="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs">
                     </div>
-                    <button onclick="openApiKeyModal()" class="w-full mt-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 font-bold py-2 px-3 rounded-xl text-xs transition flex items-center justify-center gap-1.5">
+                    <button onclick="openApiKeyModal()" class="w-full mt-2 bg-slate-700 hover:bg-slate-600 text-slate-200 border border-slate-600 font-bold py-2 px-3 rounded-xl text-xs transition flex items-center justify-center gap-1.5">
                         <i class="fa-solid fa-gear"></i> AI Backend Setup
                     </button>
                 </div>
@@ -767,17 +767,17 @@
             <div class="flex-1 min-w-0 w-full space-y-4">
 
                 <!-- Bilingual How-To-Use Guide -->
-                <div id="howToContent" class="hidden bg-white border-2 border-teal-200 rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm">
-                    <div class="flex justify-between items-center border-b border-teal-100 pb-2">
-                        <span class="text-sm font-black text-teal-950 flex items-center gap-2">
-                            <i class="fa-solid fa-circle-question text-teal-600"></i>
+                <div id="howToContent" class="hidden bg-slate-800 border border-teal-600/50 rounded-2xl p-4 sm:p-5 space-y-3 shadow-lg">
+                    <div class="flex justify-between items-center border-b border-slate-700 pb-2">
+                        <span class="text-sm font-black text-white flex items-center gap-2">
+                            <i class="fa-solid fa-circle-question text-teal-400"></i>
                             USB Camera &amp; Mobile Camera Instructions / कैमरा इस्तेमाल करने का तरीका
                         </span>
-                        <button onclick="toggleHowTo()" class="text-slate-400 hover:text-slate-700 font-bold px-2 py-0.5 rounded hover:bg-slate-100">✕</button>
+                        <button onclick="toggleHowTo()" class="text-slate-400 hover:text-white font-bold px-2 py-0.5 rounded hover:bg-slate-700">✕</button>
                     </div>
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-700">
-                        <div class="bg-teal-50/60 border border-teal-100 rounded-xl p-3">
-                            <div class="text-teal-800 font-extrabold uppercase text-[10px] mb-1.5">1. USB Cable Camera (Zero Lag / सबसे तेज़)</div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-300">
+                        <div class="bg-slate-900/70 border border-slate-700 rounded-xl p-3">
+                            <div class="text-teal-400 font-extrabold uppercase text-[10px] mb-1.5">1. USB Cable Camera (Zero Lag / सबसे तेज़)</div>
                             <ol class="list-decimal list-inside space-y-1">
                                 <li>Connect phone to PC with a <b>USB cable</b>.</li>
                                 <li><b>Android 14+</b>: Pull down notification → tap USB → select <b>"Webcam"</b>.</li>
@@ -785,16 +785,16 @@
                                 <li>Click <b>USB / Remote</b> on Option 3 → select your phone camera → press <b>SPACEBAR</b> to scan!</li>
                             </ol>
                         </div>
-                        <div class="bg-emerald-50/60 border border-emerald-100 rounded-xl p-3">
-                            <div class="text-emerald-800 font-extrabold uppercase text-[10px] mb-1.5">2. Direct Mobile Camera (बिना केबल)</div>
+                        <div class="bg-slate-900/70 border border-slate-700 rounded-xl p-3">
+                            <div class="text-emerald-400 font-extrabold uppercase text-[10px] mb-1.5">2. Direct Mobile Camera (बिना केबल)</div>
                             <ol class="list-decimal list-inside space-y-1">
                                 <li>Open this website on your phone's Chrome / Safari browser.</li>
                                 <li>Tap <b>3. Mobile Camera</b> (or <b>Native Cam</b> for phone's default camera).</li>
                                 <li>Hold phone flat above the order pad and tap <b>Capture</b> — rows appear in the table automatically!</li>
                             </ol>
                         </div>
-                        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
-                            <div class="text-slate-800 font-extrabold uppercase text-[10px] mb-1.5">3. Wireless Remote Shutter (मोबाइल रिमोट)</div>
+                        <div class="bg-slate-900/70 border border-slate-700 rounded-xl p-3">
+                            <div class="text-cyan-400 font-extrabold uppercase text-[10px] mb-1.5">3. Wireless Remote Shutter (मोबाइल रिमोट)</div>
                             <ol class="list-decimal list-inside space-y-1">
                                 <li>Click <b>USB / Remote</b> to open the camera window on PC.</li>
                                 <li>Scan the <b>QR Code</b> (or open the Remote Shutter link) on your phone.</li>
@@ -805,41 +805,41 @@
                 </div>
 
                 <!-- CLEAN 3-OPTION SCANNER CARD -->
-                <div class="bg-white border border-teal-200/80 rounded-3xl p-4 sm:p-5 shadow-sm space-y-3">
+                <div class="bg-slate-800 border border-slate-700 rounded-3xl p-4 sm:p-5 shadow-lg space-y-3">
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                         <!-- OPTION 1: DRAG & DROP PHOTOS -->
-                        <label for="imageInput" class="border-2 border-dashed border-teal-400/70 hover:border-teal-600 bg-teal-50/40 hover:bg-teal-50 transition rounded-2xl p-4 flex flex-col items-center justify-center cursor-pointer text-center group">
-                            <div class="w-11 h-11 rounded-2xl bg-teal-100 text-teal-700 flex items-center justify-center text-xl mb-2 group-hover:scale-110 transition">
+                        <label for="imageInput" class="border-2 border-dashed border-teal-500/50 hover:border-teal-400 bg-slate-900/60 hover:bg-slate-900 transition rounded-2xl p-4 flex flex-col items-center justify-center cursor-pointer text-center group">
+                            <div class="w-11 h-11 rounded-2xl bg-teal-500/20 text-teal-400 flex items-center justify-center text-xl mb-2 group-hover:scale-110 transition">
                                 <i class="fa-solid fa-cloud-arrow-up"></i>
                             </div>
-                            <span class="text-sm font-extrabold text-teal-950">1. Drag &amp; Drop Photos</span>
-                            <span class="text-[11px] text-teal-700 mt-0.5">फोटो यहाँ डालें (JPG, PNG)</span>
+                            <span class="text-sm font-extrabold text-white">1. Drag &amp; Drop Photos</span>
+                            <span class="text-[11px] text-slate-400 mt-0.5">फोटो यहाँ डालें (JPG, PNG)</span>
                             <input type="file" id="imageInput" multiple accept="image/*,.pdf,application/pdf" class="hidden" onchange="handleFilesSelect(event)">
                         </label>
 
                         <!-- OPTION 2: PDF IMPORT -->
-                        <label for="pdfInput" class="border-2 border-teal-200 hover:border-emerald-500 bg-emerald-50/50 hover:bg-emerald-50 transition rounded-2xl p-4 flex flex-col items-center justify-center cursor-pointer text-center group">
-                            <div class="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-xl mb-2 group-hover:scale-110 transition">
+                        <label for="pdfInput" class="border-2 border-emerald-500/40 hover:border-emerald-400 bg-slate-900/60 hover:bg-slate-900 transition rounded-2xl p-4 flex flex-col items-center justify-center cursor-pointer text-center group">
+                            <div class="w-11 h-11 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xl mb-2 group-hover:scale-110 transition">
                                 <i class="fa-solid fa-file-pdf"></i>
                             </div>
-                            <span class="text-sm font-extrabold text-emerald-950">2. Import PDF</span>
-                            <span class="text-[11px] text-emerald-700 mt-0.5">PDF फ़ाइल से पेज व फोटो निकालें</span>
+                            <span class="text-sm font-extrabold text-white">2. Import PDF</span>
+                            <span class="text-[11px] text-slate-400 mt-0.5">PDF फ़ाइल से पेज व फोटो निकालें</span>
                             <input type="file" id="pdfInput" multiple accept=".pdf,application/pdf" class="hidden" onchange="handleFilesSelect(event)">
                         </label>
 
                         <!-- OPTION 3: MOBILE CAMERA (Low-Latency / USB Ready) -->
-                        <div class="border-2 border-teal-300 bg-gradient-to-br from-teal-600 to-emerald-600 text-white rounded-2xl p-4 flex flex-col items-center justify-center text-center shadow-md shadow-teal-600/15">
+                        <div class="border-2 border-teal-500/60 bg-gradient-to-br from-teal-700 to-emerald-700 text-white rounded-2xl p-4 flex flex-col items-center justify-center text-center shadow-md">
                             <button type="button" onclick="openPhoneScanner()" class="w-full flex flex-col items-center justify-center group cursor-pointer">
-                                <div class="w-11 h-11 rounded-2xl bg-white/20 text-white flex items-center justify-center text-xl mb-2 group-hover:scale-110 transition">
+                                <div class="w-11 h-11 rounded-2xl bg-white/15 text-white flex items-center justify-center text-xl mb-2 group-hover:scale-110 transition">
                                     <i class="fa-solid fa-camera"></i>
                                 </div>
                                 <span class="text-sm font-extrabold">3. Mobile Camera</span>
-                                <span class="text-[11px] text-teal-50 mt-0.5">लाइव कैमरा / USB से स्कैन करें</span>
+                                <span class="text-[11px] text-teal-100 mt-0.5">लाइव कैमरा / USB से स्कैन करें</span>
                             </button>
                             <div class="flex items-center gap-2 mt-2 pt-1.5 border-t border-white/20 w-full justify-center text-[10px]">
-                                <label for="cameraInput" class="cursor-pointer hover:underline text-teal-50 font-semibold">Native Cam</label>
+                                <label for="cameraInput" class="cursor-pointer hover:underline text-teal-100 font-semibold">Native Cam</label>
                                 <span class="opacity-50">•</span>
-                                <button type="button" onclick="connectIvCam()" class="hover:underline text-teal-50 font-semibold">USB / Remote</button>
+                                <button type="button" onclick="connectIvCam()" class="hover:underline text-teal-100 font-semibold">USB / Remote</button>
                                 <span class="opacity-50">•</span>
                                 <button type="button" onclick="toggleHowTo()" class="hover:underline text-white font-bold">Guide?</button>
                             </div>
@@ -851,114 +851,114 @@
                     <div id="thumbContainer" class="flex flex-wrap gap-2 max-h-24 overflow-y-auto p-1 custom-scrollbar"></div>
 
                     <div class="flex flex-col sm:flex-row gap-2.5 items-center">
-                        <button onclick="startBatchScan()" id="btnStartScan" disabled class="w-full sm:flex-1 bg-teal-600 hover:bg-teal-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-2.5 px-4 rounded-xl shadow transition active:scale-95 flex items-center justify-center gap-2 text-xs sm:text-sm">
+                        <button onclick="startBatchScan()" id="btnStartScan" disabled class="w-full sm:flex-1 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-2.5 px-4 rounded-xl shadow transition active:scale-95 flex items-center justify-center gap-2 text-xs sm:text-sm">
                             <i class="fa-solid fa-bolt"></i>
                             <span>Scan Pending Pages / बाकी पेज स्कैन करें</span>
-                            <span id="badgeFileCount" class="bg-white/25 px-2 py-0.5 rounded-full text-[10px]">0</span>
+                            <span id="badgeFileCount" class="bg-white/20 px-2 py-0.5 rounded-full text-[10px]">0</span>
                         </button>
-                        <span id="badgeStatus" class="text-xs font-bold text-teal-700 whitespace-nowrap px-2">Idle</span>
+                        <span id="badgeStatus" class="text-xs font-bold text-slate-400 whitespace-nowrap px-2">Idle</span>
                     </div>
-                    <div id="progressText" class="text-[11px] text-center text-slate-500 font-mono min-h-[1rem] break-words"></div>
+                    <div id="progressText" class="text-[11px] text-center text-slate-400 font-mono min-h-[1rem] break-words"></div>
                 </div>
 
                 <!-- SLIM STATS STRIP -->
-                <div class="bg-white border border-teal-200/80 rounded-2xl px-4 py-2.5 flex flex-wrap gap-x-5 gap-y-1.5 items-center text-xs shadow-sm">
+                <div class="bg-slate-800 border border-slate-700 rounded-2xl px-4 py-2.5 flex flex-wrap gap-x-5 gap-y-1.5 items-center text-xs shadow-sm">
                     <div class="flex items-center gap-1.5">
                         <span class="text-slate-400 font-semibold">Dealer:</span>
-                        <span class="font-extrabold text-teal-900" id="kpiDealerName">VENUS ENTERPRISES</span>
+                        <span class="font-extrabold text-teal-300" id="kpiDealerName">VENUS ENTERPRISES</span>
                     </div>
                     <div class="flex items-center gap-1.5">
                         <span class="text-slate-400 font-semibold">Pages:</span>
-                        <span class="font-bold text-teal-700" id="statFilesCount">0</span>
+                        <span class="font-bold text-sky-400" id="statFilesCount">0</span>
                     </div>
                     <div class="flex items-center gap-1.5">
                         <span class="text-slate-400 font-semibold">Rows:</span>
-                        <span class="font-bold text-slate-700" id="statRowsCount">0</span>
+                        <span class="font-bold text-slate-200" id="statRowsCount">0</span>
                     </div>
                     <div class="flex items-center gap-1.5 ml-auto">
-                        <span class="text-slate-500 font-bold">Grand Total:</span>
-                        <span class="font-black text-emerald-700 text-base" id="statTotalQty">0</span>
+                        <span class="text-slate-400 font-bold">Grand Total:</span>
+                        <span class="font-black text-emerald-400 text-base" id="statTotalQty">0</span>
                     </div>
                 </div>
 
-                <!-- EXTRACTION RESULTS TABLE (WHITE / TEAL / GREEN) -->
-                <div class="bg-white border border-teal-200/80 rounded-3xl overflow-hidden shadow-sm">
-                    <div class="p-3.5 bg-teal-50/70 border-b border-teal-200 flex flex-col sm:flex-row justify-between items-center gap-2.5">
+                <!-- EXTRACTION RESULTS TABLE (DARK SLATE-TEAL) -->
+                <div class="bg-slate-800 border border-slate-700 rounded-3xl overflow-hidden shadow-xl">
+                    <div class="p-3.5 bg-slate-800/90 border-b border-slate-700 flex flex-col sm:flex-row justify-between items-center gap-2.5">
                         <div class="flex items-center flex-wrap gap-2 w-full sm:w-auto">
-                            <h2 class="text-sm sm:text-base font-black text-teal-950 flex items-center gap-2">
-                                <i class="fa-solid fa-table-list text-teal-600"></i> Extracted Orders
+                            <h2 class="text-sm sm:text-base font-black text-white flex items-center gap-2">
+                                <i class="fa-solid fa-table-list text-emerald-400"></i> Extracted Orders
                             </h2>
-                            <span id="visibleBadge" class="bg-teal-100 text-teal-800 text-xs px-2.5 py-0.5 rounded-full font-mono font-bold">0 rows</span>
-                            <button onclick="addNewRow()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1 transition shadow-sm active:scale-95" title="Add a blank row at the bottom">
+                            <span id="visibleBadge" class="bg-slate-700 text-slate-300 text-xs px-2.5 py-0.5 rounded-full font-mono font-bold">0 rows</span>
+                            <button onclick="addNewRow()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1 transition shadow-sm active:scale-95" title="Add a blank row at the bottom">
                                 <i class="fa-solid fa-plus"></i> Add Row
                             </button>
-                            <button onclick="duplicateLastRow()" class="bg-teal-600 hover:bg-teal-700 text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1 transition shadow-sm active:scale-95" title="Duplicate last row">
+                            <button onclick="duplicateLastRow()" class="bg-teal-600 hover:bg-teal-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1 transition shadow-sm active:scale-95" title="Duplicate last row">
                                 <i class="fa-solid fa-copy"></i> Duplicate
                             </button>
-                            <button id="btnUndo" onclick="undoLastChange()" disabled class="bg-amber-500 hover:bg-amber-600 disabled:opacity-35 disabled:cursor-not-allowed text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1 transition shadow-sm active:scale-95" title="Revert / Undo last change (Ctrl + Z)">
+                            <button id="btnUndo" onclick="undoLastChange()" disabled class="bg-amber-600/90 hover:bg-amber-500 disabled:opacity-35 disabled:cursor-not-allowed text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1 transition shadow-sm active:scale-95" title="Revert / Undo last change (Ctrl + Z)">
                                 <i class="fa-solid fa-rotate-left"></i> Revert (Ctrl+Z)
                             </button>
-                            <button id="btnCrossCheckToggle" onclick="toggleSidePreview()" class="bg-white hover:bg-teal-100 text-teal-800 border border-teal-300 font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition shadow-sm active:scale-95" title="Open Side-by-Side Image Preview to cross-check scanned order pad with table">
-                                <i class="fa-solid fa-table-columns text-teal-600"></i> Cross-Check Image
+                            <button id="btnCrossCheckToggle" onclick="toggleSidePreview()" class="bg-cyan-600/90 hover:bg-cyan-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition shadow-sm active:scale-95" title="Open Side-by-Side Image Preview to cross-check scanned order pad with table">
+                                <i class="fa-solid fa-table-columns"></i> Cross-Check Image
                             </button>
                         </div>
                         <datalist id="articleCatalogList"></datalist>
                         <div class="w-full sm:w-56 relative">
-                            <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-teal-500 text-xs"></i>
-                            <input type="text" id="searchInput" onkeyup="filterTable()" placeholder="Search article, color..." class="w-full pl-8 pr-3 py-1.5 bg-white border border-teal-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500">
+                            <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                            <input type="text" id="searchInput" onkeyup="filterTable()" placeholder="Search article, color..." class="w-full pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500">
                         </div>
                     </div>
 
                     <!-- Main Table + Side-by-Side Image Cross-Check Container -->
                     <div id="tableSplitContainer" class="flex flex-col lg:flex-row">
                         <!-- Side-by-Side Image Preview Pane (Hidden until Cross-Check is opened) -->
-                        <div id="sidePreviewPane" class="hidden w-full lg:w-[35%] lg:max-w-[500px] shrink-0 bg-teal-50/40 border-b lg:border-b-0 lg:border-r border-teal-200 flex flex-col">
-                            <div class="p-2.5 bg-white border-b border-teal-200 flex flex-wrap items-center justify-between gap-2">
+                        <div id="sidePreviewPane" class="hidden w-full lg:w-[35%] lg:max-w-[500px] shrink-0 bg-slate-950/90 border-b lg:border-b-0 lg:border-r border-slate-700 flex flex-col">
+                            <div class="p-2.5 bg-slate-900 border-b border-slate-700 flex flex-wrap items-center justify-between gap-2">
                                 <div class="flex items-center gap-1.5">
-                                    <button type="button" onclick="stepSidePreviewPage(-1)" class="px-2 py-1 rounded bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs border border-teal-200 transition" title="Previous page">
+                                    <button type="button" onclick="stepSidePreviewPage(-1)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700 transition" title="Previous page">
                                         <i class="fa-solid fa-chevron-left"></i>
                                     </button>
-                                    <span id="sidePreviewPageLabel" class="text-xs font-bold text-teal-800 bg-teal-100 border border-teal-300 px-2.5 py-1 rounded font-mono">Page 1</span>
-                                    <button type="button" onclick="stepSidePreviewPage(1)" class="px-2 py-1 rounded bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs border border-teal-200 transition" title="Next page">
+                                    <span id="sidePreviewPageLabel" class="text-xs font-bold text-cyan-300 bg-cyan-950/60 border border-cyan-700/50 px-2.5 py-1 rounded font-mono">Page 1</span>
+                                    <button type="button" onclick="stepSidePreviewPage(1)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700 transition" title="Next page">
                                         <i class="fa-solid fa-chevron-right"></i>
                                     </button>
                                 </div>
                                 <div class="flex items-center gap-1 flex-wrap">
-                                    <button type="button" onclick="panSidePreview(-150, 0)" class="px-2 py-1 rounded bg-teal-50 hover:bg-teal-100 text-teal-700 text-xs border border-teal-200" title="Scroll / Pan Left">
+                                    <button type="button" onclick="panSidePreview(-150, 0)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs border border-slate-700" title="Scroll / Pan Left">
                                         <i class="fa-solid fa-arrow-left"></i>
                                     </button>
-                                    <button type="button" onclick="panSidePreview(150, 0)" class="px-2 py-1 rounded bg-teal-50 hover:bg-teal-100 text-teal-700 text-xs border border-teal-200 mr-1" title="Scroll / Pan Right">
+                                    <button type="button" onclick="panSidePreview(150, 0)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs border border-slate-700 mr-1" title="Scroll / Pan Right">
                                         <i class="fa-solid fa-arrow-right"></i>
                                     </button>
-                                    <button type="button" onclick="adjustSidePreviewZoom(-0.25)" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs border border-slate-300" title="Zoom Out">
+                                    <button type="button" onclick="adjustSidePreviewZoom(-0.25)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700" title="Zoom Out">
                                         <i class="fa-solid fa-magnifying-glass-minus"></i>
                                     </button>
-                                    <button type="button" id="sidePreviewZoomLabel" onclick="resetSidePreviewZoom()" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-mono border border-slate-300" title="Reset Zoom">100%</button>
-                                    <button type="button" onclick="adjustSidePreviewZoom(0.25)" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs border border-slate-300" title="Zoom In">
+                                    <button type="button" id="sidePreviewZoomLabel" onclick="resetSidePreviewZoom()" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-mono border border-slate-700" title="Reset Zoom">100%</button>
+                                    <button type="button" onclick="adjustSidePreviewZoom(0.25)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700" title="Zoom In">
                                         <i class="fa-solid fa-magnifying-glass-plus"></i>
                                     </button>
-                                    <button type="button" onclick="rotateSidePreview()" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs border border-slate-300" title="Rotate 90°">
+                                    <button type="button" onclick="rotateSidePreview()" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700" title="Rotate 90°">
                                         <i class="fa-solid fa-rotate-right"></i>
                                     </button>
-                                    <button type="button" onclick="toggleSidePreview(false)" class="px-2 py-1 rounded bg-red-50 hover:bg-red-100 text-red-600 text-xs border border-red-200 ml-1" title="Close Image Preview">
+                                    <button type="button" onclick="toggleSidePreview(false)" class="px-2 py-1 rounded bg-red-950/60 hover:bg-red-900 text-red-300 text-xs border border-red-800/60 ml-1" title="Close Image Preview">
                                         <i class="fa-solid fa-xmark"></i>
                                     </button>
                                 </div>
                             </div>
-                            <div id="sidePreviewPagePills" class="px-2.5 py-1.5 bg-teal-50/60 border-b border-teal-100 flex items-center gap-1.5 overflow-x-auto custom-scrollbar"></div>
-                            <div id="sidePreviewViewport" class="flex-1 overflow-auto max-h-[620px] min-h-[320px] p-3 bg-slate-100 custom-scrollbar select-none">
-                                <img id="sidePreviewImg" src="" alt="Scanned Page Preview" draggable="false" class="hidden max-w-none mx-auto rounded-lg shadow-lg border border-teal-200 cursor-zoom-in transition-transform duration-150 origin-top-left" />
+                            <div id="sidePreviewPagePills" class="px-2.5 py-1.5 bg-slate-900/60 border-b border-slate-800 flex items-center gap-1.5 overflow-x-auto custom-scrollbar"></div>
+                            <div id="sidePreviewViewport" class="flex-1 overflow-auto max-h-[620px] min-h-[320px] p-3 bg-slate-950 custom-scrollbar select-none">
+                                <img id="sidePreviewImg" src="" alt="Scanned Page Preview" draggable="false" class="hidden max-w-none mx-auto rounded-lg shadow-xl border border-slate-800 cursor-zoom-in transition-transform duration-150 origin-top-left" />
                                 <div id="sidePreviewEmpty" class="text-center text-slate-500 text-xs py-16 px-4">
-                                    <i class="fa-regular fa-image text-3xl mb-2 block text-teal-400"></i>
+                                    <i class="fa-regular fa-image text-3xl mb-2 block text-slate-600"></i>
                                     No image found for this page yet.<br>Upload a photo or PDF to preview it side-by-side.
                                 </div>
                             </div>
                         </div>
 
                         <!-- Main Table View -->
-                        <div class="flex-1 min-w-0 overflow-x-auto max-h-[680px] custom-scrollbar bg-white">
+                        <div class="flex-1 min-w-0 overflow-x-auto max-h-[680px] custom-scrollbar">
                             <table class="w-full text-left text-xs border-collapse" id="masterTable">
-                                <thead class="bg-teal-700 text-white sticky top-0 z-10 uppercase tracking-wider font-bold border-b border-teal-800">
+                                <thead class="bg-slate-950 text-slate-300 sticky top-0 z-10 uppercase tracking-wider font-semibold border-b border-slate-700">
                                     <tr>
                                         <th class="py-2.5 px-2 whitespace-nowrap w-16">Page</th>
                                         <th class="py-2.5 px-1.5 min-w-[175px]">Article No.</th>
@@ -968,18 +968,18 @@
                                         <th class="py-2.5 px-1.5 text-center whitespace-nowrap min-w-[130px]">Action</th>
                                     </tr>
                                 </thead>
-                                <tbody id="tableBody" class="divide-y divide-teal-100 text-slate-800 font-medium">
+                                <tbody id="tableBody" class="divide-y divide-slate-700/60 text-slate-300 font-medium">
                                     <tr id="emptyRow">
                                         <td colspan="6" class="text-center py-12 text-slate-500">
-                                            <i class="fa-solid fa-folder-open text-3xl mb-2 block text-teal-400"></i>
+                                            <i class="fa-solid fa-folder-open text-3xl mb-2 block text-slate-600"></i>
                                             Upload photos, import a PDF, or tap Mobile Camera to start scanning.
                                         </td>
                                     </tr>
                                 </tbody>
-                                <tfoot class="bg-teal-50 font-bold text-teal-950 border-t-2 border-teal-200 sticky bottom-0">
+                                <tfoot class="bg-slate-950/90 font-bold text-slate-100 border-t border-slate-700 sticky bottom-0">
                                     <tr>
                                         <td colspan="4" class="py-3 px-4 text-right uppercase text-xs tracking-wider">Grand Total Quantity:</td>
-                                        <td class="py-3 px-4 text-right text-sm text-emerald-700 font-black" id="footGrandTotal">0 Pairs</td>
+                                        <td class="py-3 px-4 text-right text-sm text-emerald-400 font-black" id="footGrandTotal">0 Pairs</td>
                                         <td></td>
                                     </tr>
                                 </tfoot>
@@ -4126,24 +4126,24 @@ CRITICAL INSTRUCTIONS:
             pageGroups.forEach((group, gIdx) => {
                 // Page Header Banner (keep display:table-cell on td so colspan="6" works cleanly)
                 const pageHeaderTr = document.createElement('tr');
-                pageHeaderTr.className = "bg-teal-50 text-teal-900 font-bold border-t-2 border-b border-teal-200 text-[11px] uppercase tracking-wider sticky top-[37px] z-10 shadow-sm";
+                pageHeaderTr.className = "bg-slate-950 text-teal-300 font-bold border-t-2 border-b border-slate-700/80 text-[11px] uppercase tracking-wider sticky top-[37px] z-10 shadow-sm";
                 pageHeaderTr.innerHTML = `
                     <td colspan="6" class="py-2 px-3">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="flex items-center gap-2 whitespace-nowrap">
-                                <i class="fa-solid fa-file-lines text-teal-600"></i>
-                                <span class="text-teal-950 font-black">${escapeHtml(group.page)}</span>
-                                <span class="text-teal-700 font-normal">(${group.items.length} line items)</span>
+                                <i class="fa-solid fa-file-lines text-teal-400"></i>
+                                <span class="text-white font-black">${escapeHtml(group.page)}</span>
+                                <span class="text-slate-400 font-normal">(${group.items.length} line items)</span>
                             </span>
                             <div class="flex items-center gap-1.5 flex-wrap">
-                                <button tabindex="-1" onclick="openSidePreview('${escapeHtml(group.page)}')" class="text-xs text-teal-800 hover:text-teal-950 bg-white hover:bg-teal-100 border border-teal-300 rounded-lg px-2 py-1 flex items-center gap-1 transition active:scale-95 whitespace-nowrap" title="View ${escapeHtml(group.page)} image side-by-side">
-                                    <i class="fa-regular fa-image text-teal-600"></i> Check Image
+                                <button tabindex="-1" onclick="openSidePreview('${escapeHtml(group.page)}')" class="text-xs text-cyan-300 hover:text-cyan-200 bg-cyan-950/60 hover:bg-cyan-900/60 border border-cyan-800/80 rounded-lg px-2 py-1 flex items-center gap-1 transition active:scale-95 whitespace-nowrap" title="View ${escapeHtml(group.page)} image side-by-side">
+                                    <i class="fa-regular fa-image text-cyan-400"></i> Check Image
                                 </button>
-                                <button tabindex="-1" onclick="addNewRow('${escapeHtml(group.page)}')" class="text-xs text-emerald-800 hover:text-emerald-950 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 rounded-lg px-2 py-1 flex items-center gap-1 transition active:scale-95 whitespace-nowrap" title="Add row to ${escapeHtml(group.page)}">
-                                    <i class="fa-solid fa-plus text-emerald-700"></i> Add Row
+                                <button tabindex="-1" onclick="addNewRow('${escapeHtml(group.page)}')" class="text-xs text-emerald-400 hover:text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-800/80 rounded-lg px-2 py-1 flex items-center gap-1 transition active:scale-95 whitespace-nowrap" title="Add row to ${escapeHtml(group.page)}">
+                                    <i class="fa-solid fa-plus text-emerald-400"></i> Add Row
                                 </button>
-                                <button tabindex="-1" onclick="deletePage('${escapeHtml(group.page)}')" class="text-xs text-red-700 hover:text-red-900 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg px-2 py-1 flex items-center gap-1 transition active:scale-95 whitespace-nowrap" title="Delete ${escapeHtml(group.page)} and its rows">
-                                    <i class="fa-solid fa-trash-can text-red-600"></i> Delete Page
+                                <button tabindex="-1" onclick="deletePage('${escapeHtml(group.page)}')" class="text-xs text-red-400 hover:text-red-300 bg-red-950/60 hover:bg-red-900/60 border border-red-800/80 rounded-lg px-2 py-1 flex items-center gap-1 transition active:scale-95 whitespace-nowrap" title="Delete ${escapeHtml(group.page)} and its rows">
+                                    <i class="fa-solid fa-trash-can text-red-400"></i> Delete Page
                                 </button>
                             </div>
                         </div>
@@ -4156,7 +4156,7 @@ CRITICAL INSTRUCTIONS:
 
                 group.items.forEach((r, rIdx) => {
                     const tr = document.createElement('tr');
-                    tr.className = "bg-white hover:bg-teal-50/70 transition border-b border-teal-100 group";
+                    tr.className = "hover:bg-slate-800/60 transition border-b border-slate-800/80 group";
 
                     // Catalog verification badge
                     let catalogBadgeHtml = '';
@@ -4165,9 +4165,9 @@ CRITICAL INSTRUCTIONS:
                         if (window.MASTER_CATALOG_ITEMS && window.MASTER_CATALOG_ITEMS[artKey]) {
                             const itemInfo = window.MASTER_CATALOG_ITEMS[artKey];
                             const catDesc = itemInfo.c ? `${itemInfo.c} / ${itemInfo.sc}` : 'Master Catalog Item';
-                            catalogBadgeHtml = `<span class="text-emerald-600 text-xs pointer-events-none" title="✓ Verified in Master Catalog (${catDesc})"><i class="fa-solid fa-circle-check"></i></span>`;
+                            catalogBadgeHtml = `<span class="text-emerald-400 text-xs pointer-events-none" title="✓ Verified in Master Catalog (${catDesc})"><i class="fa-solid fa-circle-check"></i></span>`;
                         } else {
-                            catalogBadgeHtml = `<span class="text-amber-500 text-xs pointer-events-none" title="Custom / Not in Master Catalog"><i class="fa-solid fa-circle-question"></i></span>`;
+                            catalogBadgeHtml = `<span class="text-amber-400 text-xs pointer-events-none" title="Custom / Not in Master Catalog — click ▼ for datasheet suggestions"><i class="fa-solid fa-circle-question"></i></span>`;
                         }
                     }
 
@@ -4187,8 +4187,8 @@ CRITICAL INSTRUCTIONS:
                     const canSplitCarton = (parsedQ === 12 || parsedQ === 18) && isMultiColor;
 
                     tr.innerHTML = `
-                        <td class="py-1 px-2 font-mono text-teal-800 text-xs whitespace-nowrap w-16">
-                            <span class="bg-teal-50 border border-teal-200 text-teal-800 px-1.5 py-0.5 rounded text-[10px] font-bold">
+                        <td class="py-1 px-2 font-mono text-slate-400 text-xs whitespace-nowrap w-16">
+                            <span class="bg-slate-800 border border-slate-700/80 text-slate-300 px-1.5 py-0.5 rounded text-[10px] font-semibold">
                                 ${escapeHtml(r.page)}
                             </span>
                         </td>
@@ -4201,14 +4201,15 @@ CRITICAL INSTRUCTIONS:
                                     data-col="article"
                                     value="${escapeHtml(r.article)}" 
                                     title="${escapeHtml(r.article)}"
+                                    onclick="openCellDropdown('${r.id}', 'article', this, this.value)"
                                     oninput="openCellDropdown('${r.id}', 'article', this, this.value)"
                                     onchange="updateCell('${r.id}', 'article', this.value)"
                                     placeholder="ARTICLE NO."
-                                    class="w-full min-w-[165px] bg-white hover:bg-teal-50/40 focus:bg-white focus:ring-2 focus:ring-teal-500 rounded-lg pl-2 pr-11 py-1.5 text-xs text-slate-900 font-bold uppercase focus:outline-none transition border border-slate-200 hover:border-teal-300 focus:border-teal-500"
+                                    class="w-full min-w-[165px] bg-slate-900/50 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-teal-400 rounded-lg pl-2 pr-11 py-1.5 text-xs text-white font-bold uppercase focus:outline-none transition border border-slate-700/80 hover:border-slate-600 focus:border-teal-500"
                                 />
                                 <div class="absolute right-1.5 flex items-center gap-1">
                                     <span id="artBadge-${r.id}">${catalogBadgeHtml}</span>
-                                    <button type="button" tabindex="-1" onclick="event.stopPropagation(); openCellDropdown('${r.id}', 'article', document.getElementById('artInput-${r.id}'), '')" class="text-teal-600 hover:text-teal-800 hover:bg-teal-100 rounded px-1 py-0.5 text-[10px] transition" title="Choose article from list">
+                                    <button type="button" tabindex="-1" onclick="event.stopPropagation(); openCellDropdown('${r.id}', 'article', document.getElementById('artInput-${r.id}'), document.getElementById('artInput-${r.id}').value)" class="text-teal-400 hover:text-teal-200 hover:bg-slate-700 rounded px-1 py-0.5 text-[10px] transition" title="Choose article from datasheet">
                                         <i class="fa-solid fa-caret-down"></i>
                                     </button>
                                 </div>
@@ -4227,11 +4228,11 @@ CRITICAL INSTRUCTIONS:
                                     oninput="openCellDropdown('${r.id}', 'colour', this, this.value)"
                                     onchange="updateCell('${r.id}', 'colour', this.value)"
                                     placeholder="COLOUR"
-                                    class="w-full min-w-[145px] bg-white hover:bg-teal-50/40 focus:bg-white focus:ring-2 focus:ring-teal-500 rounded-lg pl-2 pr-11 py-1.5 text-xs text-slate-800 uppercase font-semibold focus:outline-none transition border border-slate-200 hover:border-teal-300 focus:border-teal-500"
+                                    class="w-full min-w-[145px] bg-slate-900/50 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-teal-400 rounded-lg pl-2 pr-11 py-1.5 text-xs text-slate-200 uppercase font-semibold focus:outline-none transition border border-slate-700/80 hover:border-slate-600 focus:border-teal-500"
                                 />
                                 <div class="absolute right-1.5 flex items-center gap-1">
                                     <span id="colBadge-${r.id}" class="flex items-center">${colorBadgeHtml}</span>
-                                    <button type="button" tabindex="-1" onclick="event.stopPropagation(); openCellDropdown('${r.id}', 'colour', document.getElementById('colourInput-${r.id}'), '')" class="text-teal-600 hover:text-teal-800 hover:bg-teal-100 rounded px-1 py-0.5 text-[10px] transition" title="Choose color from list">
+                                    <button type="button" tabindex="-1" onclick="event.stopPropagation(); openCellDropdown('${r.id}', 'colour', document.getElementById('colourInput-${r.id}'), '')" class="text-teal-400 hover:text-teal-200 hover:bg-slate-700 rounded px-1 py-0.5 text-[10px] transition" title="Choose color from datasheet">
                                         <i class="fa-solid fa-caret-down"></i>
                                     </button>
                                 </div>
@@ -4249,14 +4250,14 @@ CRITICAL INSTRUCTIONS:
                                 value="${escapeHtml(r.size)}" 
                                 onchange="updateCell('${r.id}', 'size', this.value)"
                                 placeholder="SIZE"
-                                class="w-full bg-white hover:bg-teal-50/40 focus:bg-white focus:ring-2 focus:ring-teal-500 rounded-lg px-2 py-1.5 text-xs text-slate-800 uppercase font-semibold focus:outline-none transition border border-slate-200 hover:border-teal-300 focus:border-teal-500"
+                                class="w-full bg-slate-900/50 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-teal-400 rounded-lg px-2 py-1.5 text-xs text-slate-300 uppercase font-semibold focus:outline-none transition border border-slate-700/80 hover:border-slate-600 focus:border-teal-500"
                             />
                         </td>
                         <td class="py-1 px-1.5 text-right">
                             <div class="flex items-center justify-end gap-1">
                                 <span id="splitBtnWrap-${r.id}">
                                     ${canSplitCarton ? `
-                                        <button type="button" tabindex="-1" onclick="splitRowCarton('${r.id}')" class="text-[10px] bg-amber-100 hover:bg-amber-200 text-amber-800 border border-amber-300 px-1.5 py-1 rounded font-mono font-bold transition active:scale-95 whitespace-nowrap shadow-sm" title="Split into individual 6-pack cartons">
+                                        <button type="button" tabindex="-1" onclick="splitRowCarton('${r.id}')" class="text-[10px] bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 hover:text-amber-200 border border-amber-500/30 px-1.5 py-1 rounded font-mono font-bold transition active:scale-95 whitespace-nowrap shadow-sm" title="Split into individual 6-pack cartons">
                                             ${(parsedQ === 18 || String(r.rawQty).includes('6+6+6')) ? '6+6+6' : '6+6'}
                                         </button>
                                     ` : ''}
@@ -4270,24 +4271,24 @@ CRITICAL INSTRUCTIONS:
                                     value="${escapeHtml(String(r.qty || 0))}" 
                                     oninput="updateCellQty('${r.id}', this.value, false)"
                                     onchange="updateCellQty('${r.id}', this.value, true)"
-                                    class="w-16 text-right bg-emerald-50/60 hover:bg-emerald-50 focus:bg-white focus:ring-2 focus:ring-emerald-500 rounded-lg px-2 py-1.5 text-xs font-black text-emerald-700 focus:outline-none transition border border-emerald-200 focus:border-emerald-500"
+                                    class="w-16 text-right bg-slate-900/50 hover:bg-slate-800 focus:bg-slate-950 focus:ring-1 focus:ring-emerald-400 rounded-lg px-2 py-1.5 text-xs font-black text-emerald-400 focus:outline-none transition border border-slate-700/80 hover:border-slate-600 focus:border-emerald-500"
                                 />
                             </div>
                         </td>
                         <td class="py-1 px-1.5 text-center whitespace-nowrap">
-                            <button type="button" tabindex="-1" onclick="moveRowUp('${r.id}')" class="text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 p-1.5 rounded-lg transition mr-0.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Move row up">
+                            <button type="button" tabindex="-1" onclick="moveRowUp('${r.id}')" class="text-sky-400 hover:text-sky-300 bg-sky-950/60 hover:bg-sky-900 border border-sky-700/60 p-1.5 rounded-lg transition mr-0.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Move row up">
                                 <i class="fa-solid fa-arrow-up text-[11px]"></i>
                             </button>
-                            <button type="button" tabindex="-1" onclick="moveRowDown('${r.id}')" class="text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 p-1.5 rounded-lg transition mr-0.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Move row down">
+                            <button type="button" tabindex="-1" onclick="moveRowDown('${r.id}')" class="text-sky-400 hover:text-sky-300 bg-sky-950/60 hover:bg-sky-900 border border-sky-700/60 p-1.5 rounded-lg transition mr-0.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Move row down">
                                 <i class="fa-solid fa-arrow-down text-[11px]"></i>
                             </button>
-                            <button type="button" tabindex="-1" onclick="insertRowAfter('${r.id}')" class="text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 p-1.5 rounded-lg transition mr-0.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Add blank row below this row">
+                            <button type="button" tabindex="-1" onclick="insertRowAfter('${r.id}')" class="text-emerald-400 hover:text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900 border border-emerald-700/60 p-1.5 rounded-lg transition mr-0.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Add blank row below this row">
                                 <i class="fa-solid fa-plus text-[11px]"></i>
                             </button>
-                            <button type="button" tabindex="-1" onclick="duplicateRow('${r.id}')" class="text-indigo-700 hover:text-indigo-900 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 p-1.5 rounded-lg transition mr-0.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Duplicate this row below">
+                            <button type="button" tabindex="-1" onclick="duplicateRow('${r.id}')" class="text-teal-400 hover:text-teal-300 bg-teal-950/60 hover:bg-teal-900 border border-teal-700/60 p-1.5 rounded-lg transition mr-0.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Duplicate this row below">
                                 <i class="fa-solid fa-copy text-[11px]"></i>
                             </button>
-                            <button type="button" tabindex="-1" onclick="deleteRow('${r.id}')" class="text-slate-400 hover:text-red-600 p-1.5 rounded-lg hover:bg-red-50 transition active:scale-95 inline-flex items-center justify-center" title="Delete Row">
+                            <button type="button" tabindex="-1" onclick="deleteRow('${r.id}')" class="text-slate-500 hover:text-red-400 p-1.5 rounded-lg hover:bg-red-500/10 transition active:scale-95 inline-flex items-center justify-center" title="Delete Row">
                                 <i class="fa-solid fa-trash text-[11px]"></i>
                             </button>
                         </td>
@@ -4298,14 +4299,14 @@ CRITICAL INSTRUCTIONS:
                 // Distinct Page Subtotal Row for 1-Page Verification against Paper Order Pad
                 const pageSafeId = group.page.replace(/[^a-zA-Z0-9_-]/g, '_');
                 const subtotalTr = document.createElement('tr');
-                subtotalTr.className = "bg-emerald-50/70 border-y border-teal-200 text-teal-900 font-bold";
+                subtotalTr.className = "bg-gradient-to-r from-teal-950/80 via-slate-900 to-teal-950/80 border-y-2 border-teal-500/40 text-teal-200 font-bold shadow-inner";
                 subtotalTr.innerHTML = `
-                    <td colspan="4" class="py-2 px-4 text-right text-xs uppercase tracking-wider text-teal-800">
-                        <i class="fa-solid fa-calculator text-teal-600 mr-1.5"></i>
+                    <td colspan="4" class="py-2 px-4 text-right text-xs uppercase tracking-wider text-teal-300">
+                        <i class="fa-solid fa-calculator text-teal-400 mr-1.5"></i>
                         <span>${escapeHtml(group.page)} Total / पेज का कुल जोड़:</span>
                     </td>
-                    <td class="py-2 px-2 text-right text-xs font-black text-emerald-700 whitespace-nowrap">
-                        <span id="pageTotalBadge-${pageSafeId}" class="bg-white border border-emerald-300 text-emerald-700 px-2.5 py-0.5 rounded-lg text-sm font-black shadow-sm">
+                    <td class="py-2 px-2 text-right text-xs font-black text-emerald-400 whitespace-nowrap">
+                        <span id="pageTotalBadge-${pageSafeId}" class="bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 px-2.5 py-0.5 rounded-lg text-sm font-black shadow-sm">
                             ${group.totalQty.toLocaleString()} Pairs
                         </span>
                     </td>
@@ -4359,17 +4360,10 @@ CRITICAL INSTRUCTIONS:
                     isCatalog: catalogColors.includes(val)
                 }));
             } else if (field === 'article') {
-                const list = window.MASTER_CATALOG_LIST || Object.keys(window.MASTER_CATALOG_ITEMS || {});
-                if (q) {
-                    const starts = list.filter(a => a.startsWith(q));
-                    const contains = list.filter(a => !a.startsWith(q) && a.includes(q));
-                    options = [...starts, ...contains].slice(0, 40).map(val => ({ val, isCatalog: true }));
-                } else {
-                    const cur = String(row.article || '').trim().toUpperCase();
-                    const prefix = cur.slice(0, 3);
-                    const related = prefix ? list.filter(a => a.startsWith(prefix)).slice(0, 25) : list.slice(0, 25);
-                    options = related.map(val => ({ val, isCatalog: true }));
-                }
+                const suggestions = window.getSimilarCatalogArticles
+                    ? window.getSimilarCatalogArticles(q || row.article, 35)
+                    : (window.MASTER_CATALOG_LIST || []).slice(0, 35);
+                options = suggestions.map(val => ({ val, isCatalog: true }));
             }
 
             if (options.length === 0) {
@@ -4380,9 +4374,9 @@ CRITICAL INSTRUCTIONS:
             menu.innerHTML = options.map(opt => `
                 <button type="button"
                     data-pick-val="${escapeHtml(opt.val)}"
-                    class="w-full text-left px-3 py-1.5 hover:bg-teal-50 flex items-center justify-between gap-2 text-slate-800 font-semibold transition">
+                    class="w-full text-left px-3 py-1.5 hover:bg-teal-900/60 flex items-center justify-between gap-2 text-slate-100 font-semibold transition">
                     <span>${escapeHtml(opt.val)}</span>
-                    ${opt.isCatalog ? '<span class="text-[10px] text-emerald-600 font-bold">✓</span>' : ''}
+                    ${opt.isCatalog ? '<span class="text-[10px] text-emerald-400 font-bold">✓</span>' : ''}
                 </button>
             `).join('');
 
