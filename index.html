@@ -722,27 +722,14 @@
                     </div>
                 </div>
 
-                <!-- 4. Find & Replace -->
+                <!-- 4. Find & Replace Shortcut -->
                 <div class="bg-slate-900/60 border border-slate-700 rounded-2xl p-3 space-y-2 text-xs">
                     <div class="font-bold text-slate-200 flex items-center gap-1.5">
                         <i class="fa-solid fa-arrow-right-arrow-left text-amber-400"></i> Find &amp; Replace
                     </div>
-                    <select id="frField" class="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-none focus:ring-1 focus:ring-teal-500">
-                        <option value="all">All fields</option>
-                        <option value="article">Article No.</option>
-                        <option value="colour">Colour</option>
-                        <option value="size">Size</option>
-                    </select>
-                    <input type="text" id="frFind" placeholder="Find (e.g. wrong text)" class="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-none focus:ring-1 focus:ring-teal-500">
-                    <input type="text" id="frReplace" placeholder="Replace with" class="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-none focus:ring-1 focus:ring-teal-500">
-                    <div class="flex items-center justify-between gap-2 pt-0.5">
-                        <label class="flex items-center gap-1.5 text-slate-400 text-[11px]">
-                            <input type="checkbox" id="frExact" class="accent-teal-500"> Exact only
-                        </label>
-                        <button onclick="findReplaceAll()" class="bg-amber-600 hover:bg-amber-500 text-white font-bold px-3 py-1.5 rounded-lg transition text-[11px]">
-                            Replace All
-                        </button>
-                    </div>
+                    <button type="button" onclick="toggleFindReplaceBar(true)" class="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold px-3 py-1.5 rounded-lg transition text-[11px] flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-arrow-right-arrow-left"></i> Open Find &amp; Replace Bar
+                    </button>
                 </div>
 
                 <!-- 5. Split Mode & AI Setup -->
@@ -806,37 +793,37 @@
 
                 <!-- CLEAN 3-OPTION SCANNER CARD -->
                 <div class="bg-slate-800 border border-slate-700 rounded-3xl p-4 sm:p-5 shadow-lg space-y-3">
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-3.5">
                         <!-- OPTION 1: DRAG & DROP PHOTOS -->
-                        <label for="imageInput" class="border-2 border-dashed border-teal-500/50 hover:border-teal-400 bg-slate-900/60 hover:bg-slate-900 transition rounded-2xl p-4 flex flex-col items-center justify-center cursor-pointer text-center group">
-                            <div class="w-11 h-11 rounded-2xl bg-teal-500/20 text-teal-400 flex items-center justify-center text-xl mb-2 group-hover:scale-110 transition">
+                        <label for="imageInput" class="md:col-span-5 min-h-[175px] border-2 border-dashed border-teal-500/60 hover:border-teal-400 bg-slate-900/60 hover:bg-slate-900 transition rounded-2xl p-6 flex flex-col items-center justify-center cursor-pointer text-center group">
+                            <div class="w-14 h-14 rounded-2xl bg-teal-500/20 text-teal-400 flex items-center justify-center text-2xl mb-3 group-hover:scale-110 transition">
                                 <i class="fa-solid fa-cloud-arrow-up"></i>
                             </div>
-                            <span class="text-sm font-extrabold text-white">1. Drag &amp; Drop Photos</span>
-                            <span class="text-[11px] text-slate-400 mt-0.5">फोटो यहाँ डालें (JPG, PNG)</span>
+                            <span class="text-base font-extrabold text-white">1. Drag &amp; Drop Photos</span>
+                            <span class="text-xs text-slate-400 mt-1">फोटो यहाँ खींचकर डालें या क्लिक करें (JPG, PNG, PDF)</span>
                             <input type="file" id="imageInput" multiple accept="image/*,.pdf,application/pdf" class="hidden" onchange="handleFilesSelect(event)">
                         </label>
 
-                        <!-- OPTION 2: PDF IMPORT -->
-                        <label for="pdfInput" class="border-2 border-emerald-500/40 hover:border-emerald-400 bg-slate-900/60 hover:bg-slate-900 transition rounded-2xl p-4 flex flex-col items-center justify-center cursor-pointer text-center group">
-                            <div class="w-11 h-11 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xl mb-2 group-hover:scale-110 transition">
+                        <!-- OPTION 2: PDF IMPORT (Supports Drag & Drop) -->
+                        <label for="pdfInput" class="md:col-span-4 min-h-[175px] border-2 border-dashed border-emerald-500/50 hover:border-emerald-400 bg-slate-900/60 hover:bg-slate-900 transition rounded-2xl p-6 flex flex-col items-center justify-center cursor-pointer text-center group">
+                            <div class="w-14 h-14 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-2xl mb-3 group-hover:scale-110 transition">
                                 <i class="fa-solid fa-file-pdf"></i>
                             </div>
-                            <span class="text-sm font-extrabold text-white">2. Import PDF</span>
-                            <span class="text-[11px] text-slate-400 mt-0.5">PDF फ़ाइल से पेज व फोटो निकालें</span>
+                            <span class="text-base font-extrabold text-white">2. Import PDF</span>
+                            <span class="text-xs text-slate-400 mt-1">PDF फ़ाइल यहाँ खींचकर डालें या क्लिक करें (Drag &amp; Drop)</span>
                             <input type="file" id="pdfInput" multiple accept=".pdf,application/pdf" class="hidden" onchange="handleFilesSelect(event)">
                         </label>
 
                         <!-- OPTION 3: MOBILE CAMERA (Low-Latency / USB Ready) -->
-                        <div class="border-2 border-teal-500/60 bg-gradient-to-br from-teal-700 to-emerald-700 text-white rounded-2xl p-4 flex flex-col items-center justify-center text-center shadow-md">
+                        <div class="md:col-span-3 min-h-[175px] border-2 border-teal-500/60 bg-gradient-to-br from-teal-700 to-emerald-700 text-white rounded-2xl p-5 flex flex-col items-center justify-center text-center shadow-md">
                             <button type="button" onclick="openPhoneScanner()" class="w-full flex flex-col items-center justify-center group cursor-pointer">
-                                <div class="w-11 h-11 rounded-2xl bg-white/15 text-white flex items-center justify-center text-xl mb-2 group-hover:scale-110 transition">
+                                <div class="w-12 h-12 rounded-2xl bg-white/15 text-white flex items-center justify-center text-xl mb-2.5 group-hover:scale-110 transition">
                                     <i class="fa-solid fa-camera"></i>
                                 </div>
                                 <span class="text-sm font-extrabold">3. Mobile Camera</span>
                                 <span class="text-[11px] text-teal-100 mt-0.5">लाइव कैमरा / USB से स्कैन करें</span>
                             </button>
-                            <div class="flex items-center gap-2 mt-2 pt-1.5 border-t border-white/20 w-full justify-center text-[10px]">
+                            <div class="flex items-center gap-2 mt-2.5 pt-2 border-t border-white/20 w-full justify-center text-[10px]">
                                 <label for="cameraInput" class="cursor-pointer hover:underline text-teal-100 font-semibold">Native Cam</label>
                                 <span class="opacity-50">•</span>
                                 <button type="button" onclick="connectIvCam()" class="hover:underline text-teal-100 font-semibold">USB / Remote</button>
@@ -901,12 +888,37 @@
                             <button id="btnCrossCheckToggle" onclick="toggleSidePreview()" class="bg-cyan-600/90 hover:bg-cyan-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition shadow-sm active:scale-95" title="Open Side-by-Side Image Preview to cross-check scanned order pad with table">
                                 <i class="fa-solid fa-table-columns"></i> Cross-Check Image
                             </button>
+                            <button id="btnFindReplaceToggle" type="button" onclick="toggleFindReplaceBar()" class="bg-amber-600/90 hover:bg-amber-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition shadow-sm active:scale-95" title="Find &amp; Replace across extracted table">
+                                <i class="fa-solid fa-arrow-right-arrow-left"></i> Find &amp; Replace
+                            </button>
                         </div>
                         <datalist id="articleCatalogList"></datalist>
                         <div class="w-full sm:w-56 relative">
                             <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
                             <input type="text" id="searchInput" onkeyup="filterTable()" placeholder="Search article, color..." class="w-full pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500">
                         </div>
+                    </div>
+
+                    <!-- Find & Replace Bar (Top) -->
+                    <div id="findReplaceBar" class="hidden p-3 bg-slate-900/70 border-b border-slate-700 flex flex-col md:flex-row gap-2 items-stretch md:items-center text-xs">
+                        <div class="flex items-center gap-1.5 text-slate-300 font-semibold whitespace-nowrap">
+                            <i class="fa-solid fa-arrow-right-arrow-left text-amber-400"></i> Find &amp; Replace:
+                        </div>
+                        <select id="frField" class="px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-none focus:ring-1 focus:ring-teal-500">
+                            <option value="all">All fields</option>
+                            <option value="article">Article No.</option>
+                            <option value="colour">Colour</option>
+                            <option value="size">Size</option>
+                        </select>
+                        <input type="text" id="frFind" placeholder="Find (e.g. wrong spelling)" class="flex-1 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-none focus:ring-1 focus:ring-teal-500">
+                        <i class="fa-solid fa-arrow-right text-slate-500 hidden md:block self-center"></i>
+                        <input type="text" id="frReplace" placeholder="Replace with" class="flex-1 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-none focus:ring-1 focus:ring-teal-500">
+                        <label class="flex items-center gap-1.5 text-slate-300 whitespace-nowrap px-1">
+                            <input type="checkbox" id="frExact" class="accent-teal-500"> Exact match only
+                        </label>
+                        <button type="button" onclick="findReplaceAll()" class="bg-amber-600 hover:bg-amber-500 text-white font-bold px-4 py-1.5 rounded-lg transition active:scale-95 whitespace-nowrap">
+                            <i class="fa-solid fa-check-double"></i> Replace All
+                        </button>
                     </div>
 
                     <!-- Main Table + Side-by-Side Image Cross-Check Container -->
@@ -989,6 +1001,9 @@
                 </div>
             </div>
         </div>
+        <footer class="text-center text-xs text-slate-400 py-4 mt-4 border-t border-slate-800/80">
+            &copy; 2026 INDUS FOOTPRINTS LIMITED
+        </footer>
     </div>
 
     <!-- ==========================================
@@ -2666,26 +2681,32 @@ if (isIvCamActive) {
 
         // --- DRAG & DROP (drop photos straight onto the upload box) ---
         (function setupDropZone() {
-            const zone = document.querySelector('label[for="imageInput"]');
-            if (!zone) return;
+            const zones = [
+                document.querySelector('label[for="imageInput"]'),
+                document.querySelector('label[for="pdfInput"]')
+            ].filter(Boolean);
+            if (!zones.length) return;
 
-            const highlight = on => {
-                zone.classList.toggle('border-indigo-400', on);
-                zone.classList.toggle('bg-slate-900', on);
-            };
+            zones.forEach(zone => {
+                const highlight = on => {
+                    zone.classList.toggle('border-teal-300', on);
+                    zone.classList.toggle('bg-slate-900', on);
+                    zone.classList.toggle('scale-[1.01]', on);
+                };
 
-            ['dragenter', 'dragover'].forEach(ev =>
-                zone.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); highlight(true); }));
-            ['dragleave', 'dragend'].forEach(ev =>
-                zone.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); highlight(false); }));
+                ['dragenter', 'dragover'].forEach(ev =>
+                    zone.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); highlight(true); }));
+                ['dragleave', 'dragend'].forEach(ev =>
+                    zone.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); highlight(false); }));
 
-            zone.addEventListener('drop', e => {
-                e.preventDefault();
-                e.stopPropagation();
-                highlight(false);
-                if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
-                    addFiles(Array.from(e.dataTransfer.files));
-                }
+                zone.addEventListener('drop', e => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    highlight(false);
+                    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+                        addFiles(Array.from(e.dataTransfer.files));
+                    }
+                });
             });
 
             // Stopping the browser from opening files dropped outside the box
@@ -3713,21 +3734,26 @@ CRITICAL INSTRUCTIONS:
             if (window.MASTER_CATALOG_ITEMS && window.MASTER_CATALOG_ITEMS[artKey]) {
                 const itemInfo = window.MASTER_CATALOG_ITEMS[artKey];
                 const catDesc = itemInfo.c ? `${itemInfo.c} / ${itemInfo.sc}` : 'Master Catalog Item';
-                badgeContainer.innerHTML = `<span class="absolute right-2 text-emerald-400 text-xs pointer-events-none" title="✓ Verified in Master Catalog (${catDesc})"><i class="fa-solid fa-circle-check"></i></span>`;
+                badgeContainer.innerHTML = `<span class="text-emerald-400 text-xs cursor-help" title="✓ Verified in Master Catalog (${catDesc})"><i class="fa-solid fa-circle-check"></i></span>`;
             } else {
-                badgeContainer.innerHTML = `<span class="absolute right-2 text-amber-400/80 text-xs pointer-events-none" title="Custom / Not in Master Catalog"><i class="fa-solid fa-circle-question"></i></span>`;
+                badgeContainer.innerHTML = `<span class="text-amber-400 text-xs cursor-help" title="Data is not updated / Not in Master Catalog — click ▼ for datasheet suggestions"><i class="fa-solid fa-circle-question"></i></span>`;
             }
         }
 
         function getColorBadgeHtml(articleName, colourName) {
-            if (!isCatalogMatchEnabled() || !articleName || !colourName || !window.isCatalogColorValid) return '';
+            if (!isCatalogMatchEnabled() || !colourName) return '';
+            if (!articleName || !window.isCatalogColorValid) {
+                return `<span class="text-amber-400 text-xs cursor-help" title="Data is not updated for this item in datasheet"><i class="fa-solid fa-circle-exclamation"></i></span>`;
+            }
             const check = window.isCatalogColorValid(articleName, colourName);
-            if (!check) return '';
+            if (!check) {
+                return `<span class="text-amber-400 text-xs cursor-help" title="Data is not updated for ${escapeHtml(articleName)} in datasheet"><i class="fa-solid fa-circle-exclamation"></i></span>`;
+            }
             const avail = (check.available || []).join(', ');
             if (check.valid) {
-                return `<span class="text-emerald-400 text-xs pointer-events-none" title="✓ Color matches ${escapeHtml(articleName)} datasheet (${escapeHtml(avail)})"><i class="fa-solid fa-circle-check"></i></span>`;
+                return `<span class="text-emerald-400 text-xs cursor-help" title="✓ Color matches ${escapeHtml(articleName)} datasheet (${escapeHtml(avail)})"><i class="fa-solid fa-circle-check"></i></span>`;
             }
-            return `<span class="text-amber-400 text-xs pointer-events-none" title="⚠ Color not listed for ${escapeHtml(articleName)}. Datasheet colors: ${escapeHtml(avail)}"><i class="fa-solid fa-triangle-exclamation"></i></span>`;
+            return `<span class="text-amber-400 text-xs cursor-help" title="Color not matched in datasheet (${escapeHtml(articleName)}). Data is not updated or color is wrong. Datasheet colors: ${escapeHtml(avail)}"><i class="fa-solid fa-circle-exclamation"></i></span>`;
         }
 
         function updateColorBadge(id, articleName, colourName) {
@@ -4299,9 +4325,9 @@ CRITICAL INSTRUCTIONS:
                         if (window.MASTER_CATALOG_ITEMS && window.MASTER_CATALOG_ITEMS[artKey]) {
                             const itemInfo = window.MASTER_CATALOG_ITEMS[artKey];
                             const catDesc = itemInfo.c ? `${itemInfo.c} / ${itemInfo.sc}` : 'Master Catalog Item';
-                            catalogBadgeHtml = `<span class="text-emerald-400 text-xs pointer-events-none" title="✓ Verified in Master Catalog (${catDesc})"><i class="fa-solid fa-circle-check"></i></span>`;
+                            catalogBadgeHtml = `<span class="text-emerald-400 text-xs cursor-help" title="✓ Verified in Master Catalog (${catDesc})"><i class="fa-solid fa-circle-check"></i></span>`;
                         } else {
-                            catalogBadgeHtml = `<span class="text-amber-400 text-xs pointer-events-none" title="Custom / Not in Master Catalog — click ▼ for datasheet suggestions"><i class="fa-solid fa-circle-question"></i></span>`;
+                            catalogBadgeHtml = `<span class="text-amber-400 text-xs cursor-help" title="Data is not updated / Not in Master Catalog — click ▼ for datasheet suggestions"><i class="fa-solid fa-circle-question"></i></span>`;
                         }
                     }
 
@@ -4565,6 +4591,22 @@ CRITICAL INSTRUCTIONS:
         }
 
         // --- FIND & REPLACE ---
+        function toggleFindReplaceBar(forceOpen) {
+            const bar = document.getElementById('findReplaceBar');
+            const btn = document.getElementById('btnFindReplaceToggle');
+            if (!bar) return;
+            const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : bar.classList.contains('hidden');
+            bar.classList.toggle('hidden', !shouldOpen);
+            if (btn) {
+                btn.classList.toggle('ring-2', shouldOpen);
+                btn.classList.toggle('ring-amber-300', shouldOpen);
+            }
+            if (shouldOpen) {
+                const inp = document.getElementById('frFind');
+                if (inp) setTimeout(() => inp.focus(), 50);
+            }
+        }
+
         function findReplaceAll() {
             const field = document.getElementById('frField').value;
             const findVal = document.getElementById('frFind').value;
