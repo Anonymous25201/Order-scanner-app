@@ -3179,8 +3179,8 @@ if (isIvCamActive) {
                     const canvas = document.getElementById('conversionCanvas');
                     const ctx = canvas.getContext('2d');
                     
-                    // High-resolution image scaling for crystal-clear handwriting OCR (1800px, 0.85 quality)
-                    const maxDim = 1800; 
+                    // High-resolution image scaling for crystal-clear handwriting OCR (2400px, 0.90 quality)
+                    const maxDim = 2400; 
                     let width = img.width;
                     let height = img.height;
                     
@@ -3199,8 +3199,8 @@ if (isIvCamActive) {
                     ctx.drawImage(img, 0, 0, width, height);
                     URL.revokeObjectURL(url);
                     
-                    // Compress JPEG cleanly with 0.85 quality for handwriting clarity
-                    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                    // Compress JPEG cleanly with 0.90 quality for handwriting clarity
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.90);
                     resolve(dataUrl.split(',')[1]);
                 };
                 img.onerror = (err) => {
@@ -3613,9 +3613,9 @@ CRITICAL INSTRUCTIONS:
 1. "pageNo": "${pageLabel}"
 2. "dealerName": extracted dealer name written at the top header of the pad. (If blank/unclear, use "${topDealer || 'VENUS ENTERPRISES'}")
 3. "station": extracted station or town name (or "")
-4. "pageTotal": the handwritten number written inside the printed "TOTAL" box at the bottom right of the table (e.g. "206", "166", "51"). Cross-check that the sum of all valid item quantities matches this total!
+4. "pageTotal": the handwritten number written inside the printed "TOTAL" box at the bottom of the table (e.g. "244", "206"). CRITICAL FOR 2-COLUMN PADS: If the sheet has TWO "TOTAL =" boxes (left column total e.g. "269" and right column total e.g. "410"), sum them and return the combined page total (e.g. "679"). Cross-check that the sum of all valid item quantities matches this total!
 5. "monthLabels": SOME order pads write month names as small column headers above QTY. If present, return array; else [].
-6. COLUMN ORDER: Read the actual printed headers on THIS page (ARTICLE NO., COLOURS, SIZE, QTY).
+6. COLUMN ORDER & 2-COLUMN PADS: Read the actual printed headers on THIS page (ARTICAL/ARTICLE NO., COLOUR, SIZE, QTY). If the sheet has TWO side-by-side tables (LEFT table + RIGHT table), extract EVERY filled row from the LEFT table top-to-bottom first, then EVERY filled row from the RIGHT table top-to-bottom! Never skip the right half.
 
 7. "items": array of item rows written on the sheet. Each item must contain:
    - "article": FULL article / model number in UPPERCASE WITH DASH (e.g. "SLIDER-418", "USA-02", "CROSS-201", "EVG-15", "K-IG-255").
@@ -3631,12 +3631,12 @@ CRITICAL INSTRUCTIONS:
        - Expand "Sl" or "Sl-" + number ONLY to "SLIDER-" (e.g. "Sl - 436" -> "SLIDER-436", "Slider 434" -> "SLIDER-434"). Do NOT prepend "SLIDER-" when "SLIDE" / "SLIDES" is followed by another named model like "FINE-53" ("SLIDE FINE-53" -> "FINE-53").
        - "Evg" means "EVG-".
        - Strip leading "I-" / "I." brand prefix (except "I-PLUS-..."), e.g. "I-K.G.F-04" -> "KGF-04", "I-4259" -> "4259", "I-5404" -> "5404", "I-Ortho-Care" -> "ORTHO CARE", "I-Ortho-06" -> "ORTHO-06".
-       - Watch out for handwritten digits: "5" can look like "S" and "4" is often written open like "h" or "u" (e.g. "I 5404" can look like "I Shou" or "I Show", "04" like "oh"). Always prefer matching numeric model codes like "5404", "44216", "4259" over unrelated English words like "SHOW".
+       - Watch out for handwritten digits & prefixes: "5" can look like "S", "4" can look like "h"/"u", and looped "Ig-"/"IY-"/"IJ-" before digits (e.g. "Ig-801", "Iy-428", "K-Iy-230") is ALWAYS "IG-" / "K-IG-" (e.g. "IG-801", "IG-428", "K-IG-230"). Also recognize "K-CLS-", "CLS-", "KGF-", "JAVA-", "MARIO-", "REENA-", "K-PHANTOM-", "TROPHY-", "TAJ-", "FLIGHT-", "ZUDIO-", "KARAK".
        - Read small cursive names carefully against Indus Footwear models such as "ORTHO FRESH", "ORTHO CARE", "HEALTH PLUS", "KGF-04", "BLUFF-01", "VIRAT-22", "WM-88", "YAHOO-172", "5404". Never guess "ACUPRESS" when "Ortho fresh" is written.
    - "colour":
-     * ALL COLOURS IN UPPERCASE SHORT FORMS: e.g. "MIX", "BLACK", "CHERRY", "BROWN", "TAN", "BROWN/TAN", "FIG", "WHITE", "N.BLUE", "D.GREY", "L.GREY", "MEHANDI", "GRAPE".
-     * DUAL COLOURS WITH SLASH (/): Dual tone colors written with hyphen, plus, or dash (e.g. "Black-Brown", "Blak-G.BL", "N.BL-BK", "BR+BK") MUST ALWAYS BE FORMATTED WITH A SLASH: "BLACK/BROWN", "BLACK/G.BLUE", "N.BLUE/BLACK", "BROWN/BLACK", "BROWN/TAN".
-     * ABBREVIATIONS: Use standard forms: "N.BL"/"NAVY BLUE" -> "N.BLUE", "D.GRY"/"DARK GREY" -> "D.GREY", "L.GRY"/"LIGHT GREY" -> "L.GREY", "MHD" -> "MEHANDI", "P.GRN"/"P.GREEN" -> "PEACOCK GREEN", "SKY/BLUE" -> "SKY/BLUE", "GRP" -> "GRAPE" (NOT GREY), "MT" -> "MINT", "BG" -> "BEIGE", "PCH" -> "PEACH", "CHR" -> "CHERRY", "BK"/"B.K"/"BLK"/"BLAK" -> "BLACK", "BR"/"BRN" -> "BROWN", "TN" -> "TAN", "G.BL" -> "G.BLUE".
+     * ALL COLOURS IN UPPERCASE SHORT FORMS: e.g. "MIX", "BLACK", "CHERRY", "BROWN", "TAN", "BROWN/TAN", "FIG", "WHITE", "N.BLUE", "D.GREY", "L.GREY", "MEHANDI", "GRAPE", "ONION".
+     * COMMA-SEPARATED MULTI-COLOR ROWS (e.g. "BK, Br, tn" with qty "5+5+5" or "BK, Br" with qty "2+2"): Keep them comma-separated ("BLACK, BROWN, TAN" or "BLACK, BROWN") so each color splits 1-to-1 with its qty! Only use slash ("BLACK/BROWN") for dual-tone single shoes written with hyphen/slash ("BK-BR" or "BK/BR").
+     * ABBREVIATIONS & HANDWRITING: "DK"/"OK"/"BK"/"B.K"/"BLK" -> "BLACK"; "DN"/"DM"/"DR"/"BR"/"BRN" -> "BROWN"; "T1"/"TR"/"TN" -> "TAN"; "N.BL"/"NAVY BLUE" -> "N.BLUE"; "D.GRY"/"DARK GREY" -> "D.GREY"; "L.GRY"/"LIGHT GREY" -> "L.GREY"; "MHD" -> "MEHANDI"; "P.GRN"/"P.GREEN" -> "PEACOCK GREEN"; "GRP" -> "GRAPE" (NOT GREY); "MT" -> "MINT"; "BG" -> "BEIGE"; "PCH" -> "PEACH"; "CHR" -> "CHERRY"; "G.BL" -> "G.BLUE".
      * EXCLUSION NOTES REMOVAL: Do NOT include packing exclusion notes like "(P. 405 नही)", "(P.405 nahi)", "(डाक नही)", "(Dk नही)", "(P.407 नही)", "P.900 नही" in the colour! Omit them completely.
      * NO "M/P": There is no colour named "M/P", "Mip", or "M.P" — it is always "MIX".
      * DITTO IN COLOUR: If a row has ditto marks (", ,, -, ---, -------) or only an exclusion note in the colour column, copy the colour from the row directly above it (usually "MIX")!
