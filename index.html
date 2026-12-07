@@ -3631,9 +3631,12 @@ CRITICAL INSTRUCTIONS:
      * NO "M/P": There is no colour named "M/P", "Mip", or "M.P" — it is always "MIX".
      * DITTO IN COLOUR: If a row has ditto marks (", ,, -, ---, -------) or only an exclusion note in the colour column, copy the colour from the row directly above it (usually "MIX")!
    - "size": size string in UPPERCASE (e.g. "7X10", "11X12", "9X10", "2X5", "4X5", "5X8", "11X3"). CRITICAL: If TWO or MORE sizes are written on the same row (for example "11x1, 2x5" or "11x1-2x5" or "6x9 / 7x10"), output ALL of them separated by comma (e.g. "11X1, 2X5") — NEVER drop the second size! If a ditto mark is written in the size column, copy the size from above!
-   - "qty": NUMERIC ONLY (e.g. "10", "12", "18", "6", "8", "4") or pure "+" formula ("6+6", "6+6+6").
-     * HANDWRITING ACCURACY: Handwritten "12" can sometimes look like "1CB" or "1CTN" — read it carefully as the numeric quantity "12" (never output letters like "CB" or "CTN", and do NOT treat it as dozens).
-     * NEVER include units like "P", "PC", "PCS" or size notes like "(9x10)" inside "qty"! If written "6P (9x10) 2P", return "6+2" or "8". If written "6P + 6P", return "6+6".
+   - "qty": NUMERIC ONLY (e.g. "2", "4", "6", "8", "10", "12") or pure "+" formula ("1+1", "2+2", "6+6").
+     * CRITICAL — DO NOT MISREAD "2" OR "1+1" AS "12":
+       - A single curved digit "2" (or "2P", "2PC", "2.") is ALWAYS "2", NEVER "12".
+       - Two "1" digits with a plus/cross between them ("1+1" or "1+1P") MUST be read as "1+1" (never "12" or "11").
+       - Only output "12" when "1" and "2" are clearly two separate digits ("12") or when handwritten "12" looks like "1CB"/"1CTN" (never output letters like "CB" or "CTN", and do NOT multiply by 12).
+     * NEVER include units like "P", "PC", "PCS" or size notes like "(9x10)" inside "qty"! If written "1+1", keep "1+1". If written "6P (9x10) 2P", return "6+2" or "8". If written "6P + 6P", return "6+6".
 
 8. 2-STORY FRACTION COMPACT ORDERS (e.g. "K-IG-255-" over "2x5", and "BR/TN" over "3"):
    When items are written in numerator / denominator fraction format with horizontal divider lines:
@@ -3645,7 +3648,7 @@ CRITICAL INSTRUCTIONS:
 
 9. CANCELLED / STRUCK-THROUGH ROWS: If a horizontal pen line is drawn through an entire row (e.g. "Speed 13" or "Speed - 05" crossed out), that row is CANCELLED! DO NOT include cancelled rows in "items"!
 
-10. VERIFY WITH BOTTOM TOTAL: Before completing, sum all the quantities in "items" and check against the handwritten number in the printed "TOTAL" box at the bottom right. If they do not match, re-read each row carefully to ensure no row was skipped and every digit is correct!`;
+10. VERIFY WITH BOTTOM TOTAL: Before completing, sum all the quantities in "items" and check against the handwritten number in the printed "TOTAL" box at the bottom right. If they do not match (for example if your sum is +10 too high because a "2" or "1+1" was misread as "12"), re-read each row carefully so every digit ("2", "1+1", "12") matches the exact page total!`;
 
             const payload = {
                 contents: [{
