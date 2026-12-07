@@ -1500,10 +1500,13 @@
         const STORAGE_API_KEY = getStorageKey('ocr_api_key');
         const STORAGE_ROTATION = getStorageKey('rotation_offset');
 
+        let pagePadTotals = {};
+
         function saveState() {
             try {
                 userStorage.setItem('rows_v1', JSON.stringify(masterRows));
                 userStorage.setItem('dealer_v1', document.getElementById('topDealerInput').value);
+                userStorage.setItem('page_pad_totals_v1', JSON.stringify(pagePadTotals));
             } catch (e) {
                 console.warn("Could not autosave:", e);
             }
@@ -1516,6 +1519,11 @@
                     document.getElementById('topDealerInput').value = dealer;
                     document.getElementById('kpiDealerName').innerText = dealer;
                 }
+
+                try {
+                    const savedTotals = JSON.parse(userStorage.getItem('page_pad_totals_v1') || '{}');
+                    if (savedTotals && typeof savedTotals === 'object') pagePadTotals = savedTotals;
+                } catch {}
 
                 const saved = JSON.parse(userStorage.getItem('rows_v1') || '[]');
                 if (Array.isArray(saved) && saved.length > 0) {
@@ -2323,14 +2331,15 @@ if (isIvCamActive) {
             // Verify extracted total against handwritten bottom total if present
             if (result && result.pageTotal) {
                 const totalExtracted = newRows.reduce((sum, r) => sum + (parseInt(r.qty, 10) || 0), 0);
-                const pageTargetTotal = parseInt(result.pageTotal, 10);
+                const pageTargetTotal = parseInt(String(result.pageTotal).replace(/[^\d]/g, ''), 10);
                 if (pageTargetTotal && !isNaN(pageTargetTotal)) {
+                    pagePadTotals[pageLabel] = pageTargetTotal;
                     if (totalExtracted === pageTargetTotal) {
-                        console.log(`✓ 100% Total Match for ${pageLabel}: Extracted ${totalExtracted} == Handwritten Page Total ${pageTargetTotal}`);
-                        showToast(`✓ ${pageLabel}: 100% Match! Extracted ${totalExtracted} matches page total (${pageTargetTotal})`);
+                        showToast(`✓ ${pageLabel}: 100% Match! Extracted ${totalExtracted} matches pad total (${pageTargetTotal})`);
                     } else {
-                        console.warn(`Total mismatch for ${pageLabel}: Extracted ${totalExtracted} vs Handwritten Total ${pageTargetTotal}`);
-                        showToast(`ℹ️ ${pageLabel}: Extracted ${totalExtracted} qty (Sheet says ${pageTargetTotal})`);
+                        const diff = totalExtracted - pageTargetTotal;
+                        const diffStr = diff > 0 ? `+${diff}` : `${diff}`;
+                        showToast(`⚠️ ${pageLabel}: Quantity Mismatched! Scanned ${totalExtracted} vs Pad Total ${pageTargetTotal} (${diffStr}) — please check manually.`);
                     }
                 }
             }
@@ -3103,6 +3112,7 @@ if (isIvCamActive) {
             }
             uploadedFiles = [];
             masterRows = [];
+            pagePadTotals = {};
             pageSeq = 0;
             undoStack.length = 0;
             updateUndoButton();
@@ -3884,6 +3894,10 @@ CRITICAL INSTRUCTIONS:
             if (pageBadge) {
                 pageBadge.innerText = `${pageTotal.toLocaleString()} Pairs`;
             }
+            const pageMatchBadge = document.getElementById(`pageMatchBadge-${pageSafeId}`);
+            if (pageMatchBadge) {
+                pageMatchBadge.innerHTML = getPageMatchStatusHtml(pageKey, pageTotal);
+            }
 
             // Recalculate Grand Total live
             const grandTotal = masterRows.reduce((sum, r) => sum + (parseInt(r.qty, 10) || 0), 0);
@@ -4350,6 +4364,17 @@ CRITICAL INSTRUCTIONS:
         }
 
         // --- TABLE RENDERING & FILTERING WITH PAGE-WISE SUBTOTALS ---
+        function getPageMatchStatusHtml(pageKey, extractedTotal) {
+            const padTotal = parseInt(pagePadTotals[pageKey], 10);
+            if (!padTotal || isNaN(padTotal)) return '';
+            if (extractedTotal === padTotal) {
+                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 cursor-help" title="✓ Scanned page total (${extractedTotal}) matches handwritten order pad total (${padTotal})"><i class="fa-solid fa-circle-check"></i> Matched (${padTotal})</span>`;
+            }
+            const diff = extractedTotal - padTotal;
+            const diffStr = diff > 0 ? `+${diff}` : `${diff}`;
+            return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 border border-amber-500/50 text-amber-300 cursor-help" title="⚠️ Quantity Mismatched! Scanned ${extractedTotal} vs Order Pad Total ${padTotal} (${diffStr}). Please check &amp; fix rows manually."><i class="fa-solid fa-triangle-exclamation"></i> Mismatched: Pad ${padTotal} (${diffStr})</span>`;
+        }
+
         function renderTable(rows) {
             const tbody = document.getElementById('tableBody');
             tbody.innerHTML = '';
@@ -4578,7 +4603,9 @@ CRITICAL INSTRUCTIONS:
                             ${group.totalQty.toLocaleString()} Pairs
                         </span>
                     </td>
-                    <td></td>
+                    <td class="py-2 px-2 text-center whitespace-nowrap">
+                        <span id="pageMatchBadge-${pageSafeId}">${getPageMatchStatusHtml(group.page, group.totalQty)}</span>
+                    </td>
                 `;
                 tbody.appendChild(subtotalTr);
 
