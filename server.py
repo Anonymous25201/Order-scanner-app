@@ -12,6 +12,11 @@ inactivity so the dict never grows unbounded during long use.
 """
 
 import json
+import re
+import ssl
+import socket
+import datetime
+import ipaddress
 import time
 import threading
 import os
@@ -22,10 +27,162 @@ import urllib.error
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
-PORT      = 8080
-DIRECTORY = os.path.dirname(os.path.abspath(__file__))
+PORT       = 8080
+HTTPS_PORT = 8443
+DIRECTORY  = os.path.dirname(os.path.abspath(__file__))
 IDLE_TIMEOUT_S = 3600  # 1 hour – sessions auto-expire after this
 CONFIG_PATH = os.path.join(DIRECTORY, "config.json")
+
+
+def _get_lan_ip() -> str:
+    for target in ("192.168.1.1", "8.8.8.8"):
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.connect((target, 80))
+            ip = s.getsockname()[0]
+            s.close()
+            if ip and not ip.startswith("127."):
+                return ip
+        except Exception:
+            pass
+    return "127.0.0.1"
+
+
+def _ensure_self_signed_cert(cert_path: str, key_path: str, lan_ip: str) -> bool:
+    if os.path.exists(cert_path) and os.path.exists(key_path):
+        return True
+    try:
+        from cryptography import x509
+        from cryptography.x509.oid import NameOID
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        subject = issuer = x509.Name([
+            x509.NameAttribute(NameOID.COMMON_NAME, lan_ip),
+            x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Indus Order Scanner"),
+        ])
+        san_list = [
+            x509.DNSName("localhost"),
+            x509.IPAddress(ipaddress.ip_address("127.0.0.1")),
+        ]
+        try:
+            san_list.append(x509.IPAddress(ipaddress.ip_address(lan_ip)))
+        except Exception:
+            pass
+        now = datetime.datetime.now(datetime.timezone.utc)
+        cert = (
+            x509.CertificateBuilder()
+            .subject_name(subject)
+            .issuer_name(issuer)
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - datetime.timedelta(days=1))
+            .not_valid_after(now + datetime.timedelta(days=825))
+            .add_extension(x509.SubjectAlternativeName(san_list), critical=False)
+            .sign(key, hashes.SHA256())
+        )
+        with open(key_path, "wb") as kf:
+            kf.write(key.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.TraditionalOpenSSL,
+                serialization.NoEncryption(),
+            ))
+        with open(cert_path, "wb") as cf:
+            cf.write(cert.public_bytes(serialization.Encoding.PEM))
+        return True
+    except Exception as ex:
+        print(f"[HTTPS] Could not generate self-signed cert: {ex}", flush=True)
+        return False
+
+_tunnel_lock = threading.Lock()
+_tunnel_proc = None
+_tunnel_url = None
+_tunnel_ready = threading.Event()
+
+
+def _find_cloudflared_path() -> str | None:
+    local_exe = os.path.join(DIRECTORY, "cloudflared.exe")
+    if os.path.exists(local_exe):
+        return local_exe
+    return shutil.which("cloudflared")
+
+
+def _is_tunnel_alive(url: str) -> bool:
+    try:
+        req = urllib.request.Request(url + "/phone-cam.html", method="HEAD")
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            return resp.status == 200
+    except Exception:
+        return False
+
+
+def start_cloudflare_tunnel(port: int = PORT, timeout_s: float = 15.0) -> tuple[str | None, str | None]:
+    global _tunnel_proc, _tunnel_url
+    with _tunnel_lock:
+        if _tunnel_url and _tunnel_proc and _tunnel_proc.poll() is None:
+            if _is_tunnel_alive(_tunnel_url):
+                return _tunnel_url, None
+            # Cached tunnel went stale (e.g. 502 / no tunnel) — restart cleanly
+            try:
+                _tunnel_proc.terminate()
+            except Exception:
+                pass
+            _tunnel_proc = None
+            _tunnel_url = None
+
+        ssh_exe = shutil.which("ssh")
+        cf_exe = _find_cloudflared_path()
+        if ssh_exe:
+            cmd = [
+                ssh_exe,
+                "-T",
+                "-o", "StrictHostKeyChecking=no",
+                "-o", f"UserKnownHostsFile={os.devnull}",
+                "-o", "ExitOnForwardFailure=yes",
+                "-o", "ServerAliveInterval=15",
+                "-o", "ServerAliveCountMax=2",
+                "-o", "ConnectTimeout=10",
+                "-R", f"80:127.0.0.1:{port}",
+                "nokey@localhost.run",
+            ]
+        elif cf_exe:
+            cmd = [cf_exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{port}"]
+        else:
+            return None, "Neither OpenSSH (ssh) nor cloudflared.exe found on PC."
+
+        if not _tunnel_proc or _tunnel_proc.poll() is not None:
+            _tunnel_url = None
+            _tunnel_ready.clear()
+            _tunnel_proc = subprocess.Popen(
+                cmd,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+                encoding="utf-8",
+                errors="replace",
+            )
+
+            def _reader(proc):
+                global _tunnel_url
+                try:
+                    for line in proc.stdout:
+                        if not _tunnel_ready.is_set():
+                            m = re.search(r"https://[a-z0-9-]+\.(?:app\.)?lhr\.life|https://[a-z0-9-]+\.trycloudflare\.com", line)
+                            if m and m.group(0) != "https://api.trycloudflare.com":
+                                _tunnel_url = m.group(0)
+                                _tunnel_ready.set()
+                except Exception:
+                    pass
+
+            threading.Thread(target=_reader, args=(_tunnel_proc,), daemon=True).start()
+
+    _tunnel_ready.wait(timeout=timeout_s)
+    if _tunnel_url:
+        return _tunnel_url, None
+    return None, "Timed out waiting for HTTPS tunnel URL."
 
 
 def get_server_config() -> dict:
@@ -162,6 +319,21 @@ class ShutterHandler(SimpleHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
 
+        # --- return local LAN HTTPS URL (zero external DNS, works on Wi-Fi / USB Tethering without USB Debugging) ---
+        if parsed.path.rstrip("/") == "/api/tunnel/start":
+            lan_ip = _get_lan_ip()
+            cert_path = os.path.join(DIRECTORY, "cert.pem")
+            key_path = os.path.join(DIRECTORY, "key.pem")
+            if os.path.exists(cert_path) and os.path.exists(key_path):
+                self._send_json(200, {"ok": True, "url": f"https://{lan_ip}:{HTTPS_PORT}", "mode": "lan_https"})
+                return
+            url, err = start_cloudflare_tunnel(PORT)
+            if url:
+                self._send_json(200, {"ok": True, "url": url, "mode": "tunnel"})
+            else:
+                self._send_json(200, {"ok": False, "error": err or "HTTPS setup failed"})
+            return
+
         # --- built-in USB Phone Camera connector (ADB reverse tcp:8080 -> zero 3rd party apps) ---
         if parsed.path.rstrip("/") == "/api/usb-cam/connect":
             qs = parse_qs(parsed.query)
@@ -183,7 +355,8 @@ class ShutterHandler(SimpleHTTPRequestHandler):
                     self._send_json(200, {"connected": False, "error": msg, "raw": dev_out})
                     return
 
-                serial = ready[0]
+                usb_ready = [d for d in ready if ":" not in d]
+                serial = usb_ready[0] if usb_ready else ready[0]
                 subprocess.check_call([adb_exe, "-s", serial, "reverse", f"tcp:{PORT}", f"tcp:{PORT}"], timeout=5)
                 phone_url = f"http://localhost:{PORT}/phone-cam.html?session={sid}"
                 subprocess.Popen([
@@ -199,6 +372,37 @@ class ShutterHandler(SimpleHTTPRequestHandler):
                 })
             except Exception as ex:
                 self._send_json(200, {"connected": False, "error": str(ex)})
+            return
+
+        # --- continuous MJPEG live preview stream (single persistent connection, zero per-frame fetch overhead) ---
+        if parsed.path.startswith("/api/phone-cam/stream/"):
+            sid = parsed.path.split("/api/phone-cam/stream/", 1)[1].strip("/")
+            session = get_or_create_session(sid)
+            cond = session["phone_frame_cond"]
+            self.send_response(200)
+            self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+            self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            last_ts = 0.0
+            try:
+                while True:
+                    with cond:
+                        if session.get("phone_frame_ts", 0) <= last_ts:
+                            cond.wait(timeout=5.0)
+                        jpeg = session.get("phone_frame_jpeg")
+                        pts = session.get("phone_frame_ts", 0)
+                    if jpeg and pts > last_ts:
+                        last_ts = pts
+                        header = (
+                            b"--frame\r\n"
+                            b"Content-Type: image/jpeg\r\n"
+                            + f"Content-Length: {len(jpeg)}\r\n\r\n".encode("ascii")
+                        )
+                        self.wfile.write(header + jpeg + b"\r\n")
+                        self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                pass
             return
 
         # --- get latest live preview frame from USB Phone Camera (long-polling for zero duplicate frames) ---
@@ -545,6 +749,20 @@ class ShutterHandler(SimpleHTTPRequestHandler):
 
 def run():
     prune_idle_sessions()          # start the expiry loop
+    lan_ip = _get_lan_ip()
+    cert_path = os.path.join(DIRECTORY, "cert.pem")
+    key_path = os.path.join(DIRECTORY, "key.pem")
+    if _ensure_self_signed_cert(cert_path, key_path, lan_ip):
+        try:
+            https_server = ThreadingHTTPServer(("0.0.0.0", HTTPS_PORT), ShutterHandler)
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.load_cert_chain(certfile=cert_path, keyfile=key_path)
+            https_server.socket = ctx.wrap_socket(https_server.socket, server_side=True)
+            threading.Thread(target=https_server.serve_forever, daemon=True).start()
+            print(f"Local HTTPS Server  →  https://{lan_ip}:{HTTPS_PORT}", flush=True)
+        except Exception as ex:
+            print(f"[HTTPS] Failed to start on :{HTTPS_PORT}: {ex}", flush=True)
+
     server = ThreadingHTTPServer(("0.0.0.0", PORT), ShutterHandler)
     print(
         f"Order Scanner Multi-Session Server  →  http://0.0.0.0:{PORT}\n"

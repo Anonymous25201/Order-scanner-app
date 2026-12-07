@@ -143,6 +143,9 @@
             }
         }
 
+        const sharedCanvas = document.createElement('canvas');
+        const sharedCtx = sharedCanvas.getContext('2d');
+
         function renderCanvas(maxDim, quality) {
             const vw = video.videoWidth || 1280;
             const vh = video.videoHeight || 720;
@@ -153,16 +156,18 @@
                 if (tw > th) { th = Math.round((th * maxDim) / tw); tw = maxDim; }
                 else { tw = Math.round((tw * maxDim) / th); th = maxDim; }
             }
-            const c = document.createElement('canvas');
-            c.width = tw;
-            c.height = th;
-            const ctx = c.getContext('2d');
-            ctx.translate(tw / 2, th / 2);
-            ctx.rotate((rotOffset * Math.PI) / 180);
+            if (sharedCanvas.width !== tw) sharedCanvas.width = tw;
+            if (sharedCanvas.height !== th) sharedCanvas.height = th;
+            sharedCtx.save();
+            sharedCtx.setTransform(1, 0, 0, 1, 0, 0);
+            sharedCtx.clearRect(0, 0, tw, th);
+            sharedCtx.translate(tw / 2, th / 2);
+            sharedCtx.rotate((rotOffset * Math.PI) / 180);
             const dw = swap ? th : tw;
             const dh = swap ? tw : th;
-            ctx.drawImage(video, -dw / 2, -dh / 2, dw, dh);
-            return new Promise(res => c.toBlob(res, 'image/jpeg', quality));
+            sharedCtx.drawImage(video, -dw / 2, -dh / 2, dw, dh);
+            sharedCtx.restore();
+            return new Promise(res => sharedCanvas.toBlob(res, 'image/jpeg', quality));
         }
 
         async function startPreviewStream() {
@@ -170,18 +175,21 @@
                 if (!captureBusy && !previewBusy && video.readyState >= 2) {
                     previewBusy = true;
                     try {
-                        const blob = await renderCanvas(360, 0.45);
+                        const blob = await renderCanvas(320, 0.40);
                         if (blob && !captureBusy) {
+                            const ctrl = new AbortController();
+                            const tid = setTimeout(() => ctrl.abort(), 1500);
                             await fetch(`/api/phone-cam/frame/${SESSION_ID}`, {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'image/jpeg' },
-                                body: blob
-                            });
+                                body: blob,
+                                signal: ctrl.signal
+                            }).finally(() => clearTimeout(tid));
                         }
                     } catch {}
                     previewBusy = false;
                 }
-                await new Promise(r => setTimeout(r, 20));
+                await new Promise(r => setTimeout(r, 10));
             }
         }
 

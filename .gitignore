@@ -9,3 +9,6 @@ test_vercel_api.js
 run_validation_tests.js
 
 .vercel
+
+cert.pem
+key.pem

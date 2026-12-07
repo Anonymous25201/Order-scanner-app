@@ -1032,10 +1032,19 @@
                             id="btnBuiltInUsb"
                             onclick="connectBuiltInUsbPhone()"
                             class="bg-teal-600 hover:bg-teal-500 text-white font-bold px-3 py-2 rounded-lg transition flex items-center gap-1.5 text-xs shadow-sm"
-                            title="Built-in USB Phone Camera Connector (No 3rd-party app needed)"
+                            title="Built-in USB Phone Camera Connector (ADB / USB Debugging)"
                         >
                             <i class="fa-solid fa-plug text-sm"></i>
                             <span>USB Phone (Built-in)</span>
+                        </button>
+                        <button 
+                            id="btnHttpsCamQr"
+                            onclick="connectHttpsQrPhone()"
+                            class="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-3 py-2 rounded-lg transition flex items-center gap-1.5 text-xs shadow-sm"
+                            title="Open Phone Camera via HTTPS QR Code (No USB Debugging needed)"
+                        >
+                            <i class="fa-solid fa-qrcode text-sm"></i>
+                            <span>Phone QR (No USB Debug)</span>
                         </button>
                         <button 
                             id="btnRemoteShutter"
@@ -1927,9 +1936,10 @@ if (isIvCamActive) {
 
         async function pollUsbPhoneFrames() {
             const img = document.getElementById('usbPhoneBridgeImg');
+            const bridgeBase = getLocalBridgeBase();
             while (builtInUsbActive) {
                 try {
-                    const fRes = await fetch(`/api/phone-cam/frame/${encodeURIComponent(USER_SESSION_ID)}?since=${builtInUsbLastFrameTs}&wait=2`, { cache: 'no-store' });
+                    const fRes = await fetch(`${bridgeBase}/api/phone-cam/frame/${encodeURIComponent(USER_SESSION_ID)}?since=${builtInUsbLastFrameTs}&wait=2`, { cache: 'no-store' });
                     if (fRes.status === 200) {
                         const ts = parseFloat(fRes.headers.get('X-Frame-Time') || '0');
                         if (ts > builtInUsbLastFrameTs) builtInUsbLastFrameTs = ts;
@@ -1949,9 +1959,10 @@ if (isIvCamActive) {
         }
 
         async function pollUsbPhoneCaptures() {
+            const bridgeBase = getLocalBridgeBase();
             while (builtInUsbActive) {
                 try {
-                    const cRes = await fetch(`/api/phone-cam/capture/${encodeURIComponent(USER_SESSION_ID)}?since=${builtInUsbLastCapTs}&wait=15`, { cache: 'no-store' });
+                    const cRes = await fetch(`${bridgeBase}/api/phone-cam/capture/${encodeURIComponent(USER_SESSION_ID)}?since=${builtInUsbLastCapTs}&wait=15`, { cache: 'no-store' });
                     if (cRes.status === 200) {
                         const tsHeader = parseFloat(cRes.headers.get('X-Capture-Time') || '0');
                         if (tsHeader > builtInUsbLastCapTs) builtInUsbLastCapTs = tsHeader;
@@ -1967,6 +1978,11 @@ if (isIvCamActive) {
             }
         }
 
+        function getLocalBridgeBase() {
+            const h = window.location.hostname;
+            return (h === 'localhost' || h === '127.0.0.1') ? '' : 'http://localhost:8080';
+        }
+
         async function connectBuiltInUsbPhone() {
             const statusOverlay = document.getElementById('camStatusOverlay');
             const btn = document.getElementById('btnBuiltInUsb');
@@ -1975,8 +1991,10 @@ if (isIvCamActive) {
                 return;
             }
             if (statusOverlay) statusOverlay.innerHTML = `<span class="text-teal-300 font-bold">Connecting USB phone via built-in ADB bridge...</span>`;
+            const bridgeBase = getLocalBridgeBase();
             try {
-                const res = await fetch(`/api/usb-cam/connect?session=${encodeURIComponent(USER_SESSION_ID)}`);
+                const res = await fetch(`${bridgeBase}/api/usb-cam/connect?session=${encodeURIComponent(USER_SESSION_ID)}`);
+                if (!res.ok) throw new Error(`Bridge returned HTTP ${res.status}`);
                 const data = await res.json();
                 if (!data.connected) {
                     showToast(data.error || "USB phone not detected.");
@@ -1996,16 +2014,77 @@ if (isIvCamActive) {
                 const video = document.getElementById('scannerVideo');
                 const img = document.getElementById('usbPhoneBridgeImg');
                 if (video) video.classList.add('hidden');
-                if (img) img.classList.remove('hidden');
+                if (img) {
+                    img.src = `${bridgeBase}/api/phone-cam/stream/${encodeURIComponent(USER_SESSION_ID)}?t=${Date.now()}`;
+                    img.classList.remove('hidden');
+                }
                 if (btn) btn.innerHTML = `<i class="fa-solid fa-plug-circle-check text-emerald-300"></i> <span>USB Connected (Stop)</span>`;
                 if (statusOverlay) statusOverlay.innerHTML = `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-circle-check"></i> USB Phone Connected (${escapeHtml(data.device)})</span> — Tap SHUTTER on phone or press SPACEBAR`;
                 showToast(`✓ USB Phone Connected! Camera opened on ${data.device}.`);
 
-                // Start zero-lag sequential long-poll loops
-                pollUsbPhoneFrames();
+                // Start capture listener (live preview now streams over persistent MJPEG)
                 pollUsbPhoneCaptures();
             } catch (e) {
-                showToast("USB connector error: " + e.message);
+                const msg = "Local USB bridge not running on PC (start server.py on port 8080).";
+                showToast(msg);
+                if (statusOverlay) statusOverlay.innerHTML = `<span class="text-rose-300 font-bold">${escapeHtml(msg)}</span>`;
+            }
+        }
+
+        async function connectHttpsQrPhone() {
+            const statusOverlay = document.getElementById('camStatusOverlay');
+            if (statusOverlay) statusOverlay.innerHTML = `<span class="text-emerald-300 font-bold">Starting HTTPS QR link (no USB debugging needed)...</span>`;
+            const bridgeBase = getLocalBridgeBase();
+            try {
+                const res = await fetch(`${bridgeBase}/api/tunnel/start`);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                if (!data.ok || !data.url) {
+                    const err = data.error || 'Could not start HTTPS tunnel.';
+                    showToast(err);
+                    if (statusOverlay) statusOverlay.innerHTML = `<span class="text-amber-300 font-bold">${escapeHtml(err)}</span>`;
+                    return;
+                }
+                const tunnelUrl = data.url;
+
+                const phoneCamUrl = `${tunnelUrl}/phone-cam.html?session=${encodeURIComponent(USER_SESSION_ID)}`;
+                const bar = document.getElementById('remoteShutterBar');
+                const linkEl = document.getElementById('remoteShutterLink');
+                const sessEl = document.getElementById('shutterSessionDisplay');
+                const qrEl = document.getElementById('remoteShutterQR');
+                const infoEl = document.getElementById('tunnelPasswordDisplay');
+
+                if (sessEl) sessEl.innerText = USER_SESSION_ID;
+                if (linkEl) { linkEl.href = phoneCamUrl; linkEl.innerText = phoneCamUrl; }
+                if (infoEl) infoEl.innerText = 'Scan QR on same Wi-Fi / USB-Tether (if Chrome warns, tap Advanced → Proceed) — No USB Debugging!';
+                if (qrEl) {
+                    const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=${encodeURIComponent(phoneCamUrl)}`;
+                    qrEl.innerHTML = `<img src="${qrImgUrl}" alt="Phone Camera QR" class="w-24 h-24 rounded" />`;
+                }
+                if (bar) bar.classList.remove('hidden');
+
+                if (activeStream) {
+                    activeStream.getTracks().forEach(t => t.stop());
+                    activeStream = null;
+                }
+                builtInUsbActive = true;
+                builtInUsbLastFrameTs = 0;
+                builtInUsbLastCapTs = Date.now();
+
+                const video = document.getElementById('scannerVideo');
+                const img = document.getElementById('usbPhoneBridgeImg');
+                if (video) video.classList.add('hidden');
+                if (img) {
+                    img.src = `${bridgeBase}/api/phone-cam/stream/${encodeURIComponent(USER_SESSION_ID)}?t=${Date.now()}`;
+                    img.classList.remove('hidden');
+                }
+                if (statusOverlay) statusOverlay.innerHTML = `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-qrcode"></i> HTTPS QR Ready</span> — Scan QR code on phone camera to stream live!`;
+                showToast('✓ HTTPS QR ready! Scan the QR code with your phone camera.');
+                pollUsbPhoneCaptures();
+            } catch (e) {
+                const msg = 'Could not start HTTPS QR tunnel (make sure server.py is running on PC).';
+                showToast(msg);
+                if (statusOverlay) statusOverlay.innerHTML = `<span class="text-rose-300 font-bold">${escapeHtml(msg)}</span>`;
             }
         }
 
@@ -2015,13 +2094,16 @@ if (isIvCamActive) {
             const img = document.getElementById('usbPhoneBridgeImg');
             const btn = document.getElementById('btnBuiltInUsb');
             if (video) video.classList.remove('hidden');
-            if (img) img.classList.add('hidden');
+            if (img) {
+                img.src = '';
+                img.classList.add('hidden');
+            }
             if (btn) btn.innerHTML = `<i class="fa-solid fa-plug text-sm"></i> <span>USB Phone (Built-in)</span>`;
         }
 
         function capturePageFromVideo() {
             if (builtInUsbActive) {
-                fetch(`/api/shutter/${encodeURIComponent(USER_SESSION_ID)}`, {
+                fetch(`${getLocalBridgeBase()}/api/shutter/${encodeURIComponent(USER_SESSION_ID)}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ type: 'PC_CAPTURE' })
@@ -4170,6 +4252,35 @@ CRITICAL INSTRUCTIONS:
                 const col = target.dataset.col;
                 const rowId = target.dataset.rowId;
 
+                const ddMenu = document.getElementById('cellDropdownMenu');
+                const ddOpen = cellDropdownState.open && ddMenu && !ddMenu.classList.contains('hidden');
+                if (ddOpen && (col === 'article' || col === 'colour')) {
+                    const ddBtns = ddMenu.querySelectorAll('button[data-pick-val]');
+                    if (e.key === 'ArrowDown' && ddBtns.length > 0) {
+                        e.preventDefault();
+                        const next = cellDropdownState.index < 0 ? 0 : (cellDropdownState.index + 1) % ddBtns.length;
+                        setCellDropdownActive(next);
+                        return;
+                    } else if (e.key === 'ArrowUp' && ddBtns.length > 0) {
+                        e.preventDefault();
+                        const prev = cellDropdownState.index <= 0 ? ddBtns.length - 1 : cellDropdownState.index - 1;
+                        setCellDropdownActive(prev);
+                        return;
+                    } else if (e.key === 'Enter' && cellDropdownState.index >= 0 && cellDropdownState.index < ddBtns.length) {
+                        e.preventDefault();
+                        pickCellDropdownOption(cellDropdownState.index);
+                        if (col === 'article') focusRowCell(rowId, 'colour');
+                        else if (col === 'colour') focusRowCell(rowId, 'size');
+                        return;
+                    } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        closeCellDropdown();
+                        return;
+                    } else if (e.key === 'Tab') {
+                        closeCellDropdown();
+                    }
+                }
+
                 if (e.key === 'Enter') {
                     e.preventDefault();
                     if (target.onchange) target.onchange();
@@ -4488,9 +4599,42 @@ CRITICAL INSTRUCTIONS:
             panel.classList.toggle('hidden', !shouldShow);
         }
 
+        let cellDropdownState = { open: false, rowId: null, field: null, anchorEl: null, index: -1 };
+
         function closeCellDropdown() {
             const menu = document.getElementById('cellDropdownMenu');
             if (menu) menu.classList.add('hidden');
+            cellDropdownState.open = false;
+            cellDropdownState.index = -1;
+        }
+
+        function setCellDropdownActive(idx) {
+            const menu = document.getElementById('cellDropdownMenu');
+            if (!menu) return;
+            const btns = menu.querySelectorAll('button[data-pick-val]');
+            if (!btns.length) return;
+            const clamped = Math.max(0, Math.min(btns.length - 1, idx));
+            cellDropdownState.index = clamped;
+            btns.forEach((b, i) => {
+                const active = i === clamped;
+                b.classList.toggle('bg-teal-900/80', active);
+                b.classList.toggle('text-white', active);
+                b.classList.toggle('ring-1', active);
+                b.classList.toggle('ring-teal-400/60', active);
+            });
+            btns[clamped].scrollIntoView({ block: 'nearest' });
+        }
+
+        function pickCellDropdownOption(idx) {
+            const menu = document.getElementById('cellDropdownMenu');
+            if (!menu) return;
+            const btns = menu.querySelectorAll('button[data-pick-val]');
+            const btn = btns[idx];
+            if (!btn || !cellDropdownState.anchorEl) return;
+            const chosen = btn.getAttribute('data-pick-val');
+            cellDropdownState.anchorEl.value = chosen;
+            updateCell(cellDropdownState.rowId, cellDropdownState.field, chosen);
+            closeCellDropdown();
         }
 
         function openCellDropdown(rowId, field, anchorEl, filterQuery = '') {
@@ -4528,19 +4672,19 @@ CRITICAL INSTRUCTIONS:
             menu.innerHTML = options.map(opt => `
                 <button type="button"
                     data-pick-val="${escapeHtml(opt.val)}"
-                    class="w-full text-left px-3 py-1.5 hover:bg-teal-900/60 flex items-center justify-between gap-2 text-slate-100 font-semibold transition">
+                    class="w-full text-left px-3 py-1.5 flex items-center justify-between gap-2 text-slate-100 font-semibold transition">
                     <span>${escapeHtml(opt.val)}</span>
                     ${opt.isCatalog ? '<span class="text-[10px] text-emerald-400 font-bold">✓</span>' : ''}
                 </button>
             `).join('');
 
-            menu.querySelectorAll('button[data-pick-val]').forEach(btn => {
+            cellDropdownState = { open: true, rowId, field, anchorEl, index: 0 };
+
+            menu.querySelectorAll('button[data-pick-val]').forEach((btn, idx) => {
+                btn.addEventListener('mouseenter', () => setCellDropdownActive(idx));
                 btn.addEventListener('mousedown', (e) => {
                     e.preventDefault();
-                    const chosen = btn.getAttribute('data-pick-val');
-                    anchorEl.value = chosen;
-                    updateCell(rowId, field, chosen);
-                    closeCellDropdown();
+                    pickCellDropdownOption(idx);
                 });
             });
 
@@ -4549,6 +4693,7 @@ CRITICAL INSTRUCTIONS:
             menu.style.top = `${Math.min(window.innerHeight - 260, rect.bottom + 4)}px`;
             menu.style.minWidth = `${Math.max(180, rect.width)}px`;
             menu.classList.remove('hidden');
+            setCellDropdownActive(0);
         }
 
         document.addEventListener('click', (e) => {
