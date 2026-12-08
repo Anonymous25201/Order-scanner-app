@@ -12,3 +12,5 @@ run_validation_tests.js
 
 cert.pem
 key.pem
+
+cert.pem.ip

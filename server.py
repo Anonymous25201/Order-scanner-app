@@ -56,8 +56,14 @@ def _get_lan_ip() -> str:
 
 
 def _ensure_self_signed_cert(cert_path: str, key_path: str, lan_ip: str) -> bool:
-    if os.path.exists(cert_path) and os.path.exists(key_path):
-        return True
+    ip_stamp = cert_path + ".ip"
+    if os.path.exists(cert_path) and os.path.exists(key_path) and os.path.exists(ip_stamp):
+        try:
+            with open(ip_stamp, "r", encoding="utf-8") as sf:
+                if sf.read().strip() == lan_ip:
+                    return True
+        except Exception:
+            pass
     try:
         from cryptography import x509
         from cryptography.x509.oid import NameOID
@@ -97,6 +103,8 @@ def _ensure_self_signed_cert(cert_path: str, key_path: str, lan_ip: str) -> bool
             ))
         with open(cert_path, "wb") as cf:
             cf.write(cert.public_bytes(serialization.Encoding.PEM))
+        with open(ip_stamp, "w", encoding="utf-8") as sf:
+            sf.write(lan_ip)
         return True
     except Exception as ex:
         # Fallback for Linux / systems without python cryptography package: use openssl CLI
@@ -110,6 +118,8 @@ def _ensure_self_signed_cert(cert_path: str, key_path: str, lan_ip: str) -> bool
                     "-addext", f"subjectAltName=DNS:localhost,IP:127.0.0.1,IP:{lan_ip}",
                 ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
                 if os.path.exists(cert_path) and os.path.exists(key_path):
+                    with open(ip_stamp, "w", encoding="utf-8") as sf:
+                        sf.write(lan_ip)
                     return True
             except Exception as oex:
                 print(f"[HTTPS] openssl fallback failed: {oex}", flush=True)
