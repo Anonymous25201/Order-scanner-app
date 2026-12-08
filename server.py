@@ -35,7 +35,7 @@ CONFIG_PATH = os.path.join(DIRECTORY, "config.json")
 
 
 def _get_lan_ip() -> str:
-    for target in ("192.168.1.1", "8.8.8.8"):
+    for target in ("192.168.1.1", "8.8.8.8", "1.1.1.1"):
         try:
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             s.connect((target, 80))
@@ -45,6 +45,13 @@ def _get_lan_ip() -> str:
                 return ip
         except Exception:
             pass
+    try:
+        out = subprocess.check_output(["hostname", "-I"], text=True, timeout=2).strip()
+        for tok in out.split():
+            if "." in tok and not tok.startswith("127."):
+                return tok
+    except Exception:
+        pass
     return "127.0.0.1"
 
 
@@ -92,6 +99,20 @@ def _ensure_self_signed_cert(cert_path: str, key_path: str, lan_ip: str) -> bool
             cf.write(cert.public_bytes(serialization.Encoding.PEM))
         return True
     except Exception as ex:
+        # Fallback for Linux / systems without python cryptography package: use openssl CLI
+        openssl_exe = shutil.which("openssl")
+        if openssl_exe:
+            try:
+                subprocess.check_call([
+                    openssl_exe, "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                    "-keyout", key_path, "-out", cert_path, "-days", "825",
+                    "-subj", f"/CN={lan_ip}/O=Indus Order Scanner",
+                    "-addext", f"subjectAltName=DNS:localhost,IP:127.0.0.1,IP:{lan_ip}",
+                ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+                if os.path.exists(cert_path) and os.path.exists(key_path):
+                    return True
+            except Exception as oex:
+                print(f"[HTTPS] openssl fallback failed: {oex}", flush=True)
         print(f"[HTTPS] Could not generate self-signed cert: {ex}", flush=True)
         return False
 

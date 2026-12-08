@@ -1988,7 +1988,11 @@ if (isIvCamActive) {
 
         function getLocalBridgeBase() {
             const h = window.location.hostname;
-            return (h === 'localhost' || h === '127.0.0.1') ? '' : 'http://localhost:8080';
+            const p = window.location.port;
+            if (p === '8080' || p === '8443' || h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0') {
+                return '';
+            }
+            return 'http://localhost:8080';
         }
 
         async function connectBuiltInUsbPhone() {
@@ -2090,7 +2094,7 @@ if (isIvCamActive) {
                 showToast('✓ HTTPS QR ready! Scan the QR code with your phone camera.');
                 pollUsbPhoneCaptures();
             } catch (e) {
-                const msg = 'Could not start HTTPS QR tunnel (make sure server.py is running on PC).';
+                const msg = `Could not start HTTPS QR tunnel (${e.message || 'bridge unreachable'}). Make sure server.py is running on PC.`;
                 showToast(msg);
                 if (statusOverlay) statusOverlay.innerHTML = `<span class="text-rose-300 font-bold">${escapeHtml(msg)}</span>`;
             }
