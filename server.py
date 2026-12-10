@@ -107,8 +107,17 @@ def _ensure_self_signed_cert(cert_path: str, key_path: str, lan_ip: str) -> bool
             sf.write(lan_ip)
         return True
     except Exception as ex:
-        # Fallback for Linux / systems without python cryptography package: use openssl CLI
+        # Fallback for Linux or Windows (including Git for Windows bundled openssl.exe)
         openssl_exe = shutil.which("openssl")
+        if not openssl_exe and os.name == "nt":
+            for cand in (
+                r"C:\Program Files\Git\usr\bin\openssl.exe",
+                r"C:\Program Files\Git\mingw64\bin\openssl.exe",
+                r"C:\Program Files (x86)\Git\usr\bin\openssl.exe",
+            ):
+                if os.path.exists(cand):
+                    openssl_exe = cand
+                    break
         if openssl_exe:
             try:
                 subprocess.check_call([
