@@ -74,23 +74,29 @@
           display: flex;
           flex-direction: column;
           gap: 8px;
-          overflow: hidden;
+          overflow-y: auto;
         }
         .scan-body > .scan-row {
           width: 100%;
+          flex: 0 0 auto;
         }
         #videoFrame {
           width: 100%;
           height: auto;
-          max-height: 60vh;
+          max-height: 55vh;
         }
         .scan-actions {
-          flex-wrap: wrap;
+          flex-wrap: nowrap;
           justify-content: center;
         }
+        .scan-actions #btnSnap {
+          display: none !important;
+        }
         .scan-actions button {
-          flex: 1 1 auto;
+          flex: 1 1 0;
           min-width: 60px;
+          padding-top: 10px;
+          padding-bottom: 10px;
         }
       }
       
@@ -98,18 +104,22 @@
       @media (orientation: landscape) and (max-width: 1023px) {
         .scan-body {
           flex-direction: row;
+          flex-wrap: wrap;
           align-items: stretch;
+        }
+        .scan-body > .scan-row {
+          flex: 0 0 100%;
         }
         #videoFrame {
           flex: 1;
-          max-height: none;
-          max-width: 60vw;
+          max-height: 62vh;
+          max-width: 65vw;
         }
         .scan-actions {
           flex-direction: column;
           flex: 0 0 auto;
           width: auto;
-          min-width: 140px;
+          min-width: 130px;
           justify-content: center;
         }
         .scan-actions button {
@@ -128,15 +138,15 @@
         }
         #videoFrame {
           width: 100%;
-          max-height: 55vh;
+          max-height: 50vh;
         }
         .scan-actions {
           flex-direction: row;
-          flex-wrap: wrap;
+          flex-wrap: nowrap;
           justify-content: center;
         }
         .scan-actions button {
-          flex: 1 1 45%;
+          flex: 1 1 0;
           min-width: 70px;
         }
         #mobileCaptureBar {
@@ -148,25 +158,30 @@
       @media (min-width: 1024px) {
         .scan-body {
           display: grid;
-          grid-template-columns: 1fr auto;
-          grid-template-rows: auto 1fr;
+          grid-template-columns: 1fr 220px;
+          grid-template-rows: auto minmax(300px, 1fr) auto;
           gap: 12px;
           align-content: start;
         }
-        .scan-body > .scan-row {
+        .scan-body > .scan-row,
+        .scan-body > .scan-hint {
           grid-column: 1 / -1;
         }
         #videoFrame {
           grid-row: 2;
+          grid-column: 1;
           height: auto;
+          min-height: 300px;
           align-self: stretch;
-          width: auto;
+          width: 100%;
           max-width: 100%;
         }
         .scan-actions {
           grid-row: 2;
+          grid-column: 2;
           flex-direction: column;
           align-items: stretch;
+          justify-content: center;
         }
         .scan-actions button {
           width: 100%;
@@ -205,13 +220,12 @@
         }
       }
       
-      /* Improve touch targets on mobile */
+      /* Improve touch targets on mobile scanner buttons without inflating table icons */
       @media (max-width: 1023px) {
-        button, 
         .scan-actions button,
-        #mobileCaptureBar button {
-          min-height: 48px;
-          min-width: 48px;
+        #mobileCaptureBar button,
+        .scan-row button {
+          min-height: 44px;
         }
         .scan-actions button span {
           white-space: nowrap;
@@ -1003,22 +1017,22 @@
          7. USB / SMARTPHONE CAMERA SCANNER MODAL
          ========================================== -->
     <div id="usbCamModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 sm:bg-slate-950/80 backdrop-blur-md flex items-center justify-center sm:p-4 p-0">
-        <div class="bg-slate-900 border-slate-700 sm:border rounded-none sm:rounded-3xl max-w-3xl w-full shadow-2xl overflow-hidden flex flex-col h-full sm:h-auto sm:max-h-[90vh]">
+        <div class="bg-slate-900 border-slate-700 sm:border rounded-none sm:rounded-3xl max-w-4xl w-full shadow-2xl overflow-hidden flex flex-col h-full sm:h-auto sm:max-h-[92vh]">
             
-            <div class="p-4 bg-slate-800 border-b border-slate-700 flex justify-between items-center shrink-0">
+            <div class="p-3.5 sm:p-4 bg-slate-800 border-b border-slate-700 flex justify-between items-center shrink-0">
                 <div class="flex items-center gap-2">
                     <span class="w-3 h-3 rounded-full bg-emerald-400 animate-ping"></span>
                     <h3 class="text-sm sm:text-base font-bold text-white">Phone Page Scanner / पेज स्कैनर</h3>
                 </div>
-                <button onclick="toggleUsbCamModal()" class="text-slate-400 hover:text-white p-1 text-lg">✕</button>
+                <button onclick="toggleUsbCamModal()" class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-700 text-lg leading-none">✕</button>
             </div>
 
-            <div class="p-4 space-y-3 flex-1 overflow-y-auto scan-body">
+            <div class="p-3 sm:p-4 space-y-3 flex-1 overflow-y-auto scan-body">
                 <!-- Video source selector + Camera App Info + Remote Shutter Toggle -->
-                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-xs scan-row">
-                    <div class="flex items-center gap-2 flex-1 min-w-0">
+                <div class="flex flex-col md:flex-row md:flex-wrap items-stretch md:items-center justify-between gap-2 bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-xs scan-row">
+                    <div class="flex items-center gap-2 flex-1 min-w-[200px]">
                         <span class="text-slate-400 whitespace-nowrap">Camera Source:</span>
-                        <select id="cameraSourceSelect" onchange="switchCameraSource()" class="bg-slate-900 border border-slate-700 text-white px-2 py-1 rounded-lg flex-1 min-w-0">
+                        <select id="cameraSourceSelect" onchange="switchCameraSource()" class="bg-slate-900 border border-slate-700 text-white px-2 py-1.5 rounded-lg flex-1 min-w-0">
                             <option value="">Detecting phone webcam...</option>
                         </select>
                     </div>
@@ -1085,7 +1099,7 @@
                     <button 
                         onclick="capturePageFromVideo()" 
                         id="btnSnap"
-                        class="flex-1 min-w-0 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-black py-4 rounded-xl shadow-lg transition items-center justify-center gap-2 text-sm select-none"
+                        class="flex-1 min-w-0 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-black py-4 px-4 rounded-xl shadow-lg transition flex items-center justify-center gap-2 text-sm select-none"
                     >
                         <i class="fa-solid fa-camera text-lg"></i>
                         <span class="hidden sm:inline">Capture & Auto-Read Page</span>
@@ -1159,9 +1173,9 @@
             </div>
 
             <!-- Remote Shutter Info Bar -->
-            <div id="remoteShutterBar" class="shrink-0 px-4 py-3 bg-gradient-to-r from-emerald-950/90 via-slate-900 to-indigo-950/90 border-t border-emerald-500/40 hidden">
+            <div id="remoteShutterBar" class="shrink-0 max-h-[36vh] overflow-y-auto px-4 py-3 bg-gradient-to-r from-emerald-950/90 via-slate-900 to-indigo-950/90 border-t border-emerald-500/40 hidden">
                 <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 text-xs">
-                    <div class="flex flex-wrap items-center gap-2 text-slate-200">
+                    <div class="flex flex-wrap items-center gap-2 text-slate-200 min-w-0">
                         <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping shrink-0"></span>
                         <span class="font-bold text-emerald-400">Remote Shutter Active!</span>
                         <span class="text-slate-300">Session: <span id="shutterSessionDisplay" class="font-mono text-amber-300 font-bold"></span></span>
@@ -1170,7 +1184,7 @@
                             id="remoteShutterLink"
                             href="#" 
                             target="_blank" 
-                            class="bg-emerald-900/60 hover:bg-emerald-800 text-emerald-200 font-mono font-bold px-2 py-0.5 rounded border border-emerald-500/50 underline text-[11px]"
+                            class="bg-emerald-900/60 hover:bg-emerald-800 text-emerald-200 font-mono font-bold px-2 py-0.5 rounded border border-emerald-500/50 underline text-[11px] break-all max-w-full"
                             title="Works anywhere (Wi-Fi or Mobile Data)"
                         >
                             loading...

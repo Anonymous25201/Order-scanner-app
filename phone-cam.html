@@ -31,10 +31,16 @@
             border-radius: 18px; overflow: hidden; position: relative;
             display: flex; align-items: center; justify-content: center;
         }
-        video { width: 100%; height: 100%; object-fit: cover; }
+        video { width: 100%; height: 100%; object-fit: contain; }
         .reticle {
             position: absolute; inset: 14px; border: 1.5px dashed rgba(45, 212, 191, 0.45);
             border-radius: 12px; pointer-events: none;
+        }
+        @media (orientation: landscape) and (max-height: 520px) {
+            body { flex-direction: row; flex-wrap: wrap; padding: 8px 12px; }
+            .top-bar { flex: 0 0 100%; }
+            .view-wrap { flex: 1 1 0; height: calc(100dvh - 76px); max-width: none; }
+            .controls { flex-direction: column; padding-top: 0; padding-left: 8px; }
         }
         .toast {
             position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
