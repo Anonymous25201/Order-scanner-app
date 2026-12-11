@@ -1945,6 +1945,7 @@ if (isIvCamActive) {
         async function pollUsbPhoneFrames() {
             const img = document.getElementById('usbPhoneBridgeImg');
             const bridgeBase = getLocalBridgeBase();
+            const cloudMode = isCloudHostedOrigin();
             while (builtInUsbActive) {
                 try {
                     const fRes = await fetch(`${bridgeBase}/api/phone-cam/frame/${encodeURIComponent(USER_SESSION_ID)}?since=${builtInUsbLastFrameTs}&wait=2`, { cache: 'no-store' });
@@ -1959,6 +1960,8 @@ if (isIvCamActive) {
                             img.dataset.objUrl = url;
                             if (old) URL.revokeObjectURL(old);
                         }
+                    } else if (cloudMode) {
+                        await new Promise(r => setTimeout(r, 150));
                     }
                 } catch {
                     await new Promise(r => setTimeout(r, 300));
@@ -1968,6 +1971,7 @@ if (isIvCamActive) {
 
         async function pollUsbPhoneCaptures() {
             const bridgeBase = getLocalBridgeBase();
+            const cloudMode = isCloudHostedOrigin();
             while (builtInUsbActive) {
                 try {
                     const cRes = await fetch(`${bridgeBase}/api/phone-cam/capture/${encodeURIComponent(USER_SESSION_ID)}?since=${builtInUsbLastCapTs}&wait=15`, { cache: 'no-store' });
@@ -1979,6 +1983,8 @@ if (isIvCamActive) {
                         const file = new File([blob], `usb_phone_page_${Date.now()}.jpg`, { type: 'image/jpeg' });
                         addFiles([file]);
                         showToast('✓ Captured page from USB Phone!');
+                    } else if (cloudMode) {
+                        await new Promise(r => setTimeout(r, 350));
                     }
                 } catch {
                     await new Promise(r => setTimeout(r, 400));
@@ -1986,10 +1992,16 @@ if (isIvCamActive) {
             }
         }
 
+        function isCloudHostedOrigin() {
+            const h = window.location.hostname;
+            const p = window.location.port;
+            return window.location.protocol === 'https:' && p !== '8443' && h !== 'localhost' && h !== '127.0.0.1' && h !== '0.0.0.0';
+        }
+
         function getLocalBridgeBase() {
             const h = window.location.hostname;
             const p = window.location.port;
-            if (p === '8080' || p === '8443' || h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0') {
+            if (isCloudHostedOrigin() || p === '8080' || p === '8443' || h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0') {
                 return '';
             }
             return 'http://localhost:8080';
@@ -2045,19 +2057,25 @@ if (isIvCamActive) {
 
         async function connectHttpsQrPhone() {
             const statusOverlay = document.getElementById('camStatusOverlay');
-            if (statusOverlay) statusOverlay.innerHTML = `<span class="text-emerald-300 font-bold">Starting HTTPS QR link (no USB debugging needed)...</span>`;
+            if (statusOverlay) statusOverlay.innerHTML = `<span class="text-emerald-300 font-bold">Preparing HTTPS QR link (no USB debugging needed)...</span>`;
+            const cloudMode = isCloudHostedOrigin();
             const bridgeBase = getLocalBridgeBase();
             try {
-                const res = await fetch(`${bridgeBase}/api/tunnel/start`);
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const data = await res.json();
-                if (!data.ok || !data.url) {
-                    const err = data.error || 'Could not start HTTPS tunnel.';
-                    showToast(err);
-                    if (statusOverlay) statusOverlay.innerHTML = `<span class="text-amber-300 font-bold">${escapeHtml(err)}</span>`;
-                    return;
+                let tunnelUrl = '';
+                if (cloudMode) {
+                    tunnelUrl = window.location.origin;
+                } else {
+                    const res = await fetch(`${bridgeBase}/api/tunnel/start`);
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    const data = await res.json();
+                    if (!data.ok || !data.url) {
+                        const err = data.error || 'Could not start HTTPS tunnel.';
+                        showToast(err);
+                        if (statusOverlay) statusOverlay.innerHTML = `<span class="text-amber-300 font-bold">${escapeHtml(err)}</span>`;
+                        return;
+                    }
+                    tunnelUrl = data.url;
                 }
-                const tunnelUrl = data.url;
 
                 const phoneCamUrl = `${tunnelUrl}/phone-cam.html?session=${encodeURIComponent(USER_SESSION_ID)}`;
                 const bar = document.getElementById('remoteShutterBar');
@@ -2068,7 +2086,11 @@ if (isIvCamActive) {
 
                 if (sessEl) sessEl.innerText = USER_SESSION_ID;
                 if (linkEl) { linkEl.href = phoneCamUrl; linkEl.innerText = phoneCamUrl; }
-                if (infoEl) infoEl.innerText = 'Scan QR on same Wi-Fi / USB-Tether (if Chrome warns, tap Advanced → Proceed) — No USB Debugging!';
+                if (infoEl) {
+                    infoEl.innerText = cloudMode
+                        ? 'Scan QR with any iPhone or Android camera — No PC setup needed!'
+                        : 'Scan QR on same Wi-Fi / USB-Tether (if Chrome warns, tap Advanced → Proceed) — No USB Debugging!';
+                }
                 if (qrEl) {
                     const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=${encodeURIComponent(phoneCamUrl)}`;
                     qrEl.innerHTML = `<img src="${qrImgUrl}" alt="Phone Camera QR" class="w-24 h-24 rounded" />`;
@@ -2087,11 +2109,16 @@ if (isIvCamActive) {
                 const img = document.getElementById('usbPhoneBridgeImg');
                 if (video) video.classList.add('hidden');
                 if (img) {
-                    img.src = `${bridgeBase}/api/phone-cam/stream/${encodeURIComponent(USER_SESSION_ID)}?t=${Date.now()}`;
                     img.classList.remove('hidden');
+                    if (!cloudMode) {
+                        img.src = `${bridgeBase}/api/phone-cam/stream/${encodeURIComponent(USER_SESSION_ID)}?t=${Date.now()}`;
+                    }
                 }
                 if (statusOverlay) statusOverlay.innerHTML = `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-qrcode"></i> HTTPS QR Ready</span> — Scan QR code on phone camera to stream live!`;
                 showToast('✓ HTTPS QR ready! Scan the QR code with your phone camera.');
+                if (cloudMode) {
+                    pollUsbPhoneFrames();
+                }
                 pollUsbPhoneCaptures();
             } catch (e) {
                 const msg = `Could not start HTTPS QR tunnel (${e.message || 'bridge unreachable'}). Make sure server.py is running on PC.`;
