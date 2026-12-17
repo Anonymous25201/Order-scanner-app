@@ -1727,9 +1727,9 @@ if (isIvCamActive) {
                 }
                 updateQueueBadge();
             } catch (err) {
-                console.error("Camera access error:", err);
-                statusOverlay.innerText = "Camera access error: " + err.message;
-                alert("Could not start the camera. On your phone: allow camera permission when the browser asks, and make sure you are on https://. On PC: check that no other app is using the camera.");
+                console.warn("Camera access note:", err);
+                statusOverlay.innerHTML = `<span class="text-teal-300 font-bold">No PC webcam found — starting Phone QR automatically...</span>`;
+                connectHttpsQrPhone();
             }
         }
 
@@ -1953,16 +1953,18 @@ if (isIvCamActive) {
         }
 
         let builtInUsbActive = false;
+        let builtInUsbCloudRelay = false;
         let builtInUsbLastFrameTs = 0;
         let builtInUsbLastCapTs = Date.now();
+        const CLOUD_RELAY_ORIGIN = 'https://order-scanner-app.vercel.app';
 
         async function pollUsbPhoneFrames() {
             const img = document.getElementById('usbPhoneBridgeImg');
-            const bridgeBase = getLocalBridgeBase();
-            const cloudMode = isCloudHostedOrigin();
+            const cloudMode = builtInUsbCloudRelay || isCloudHostedOrigin();
+            const base = cloudMode ? (isCloudHostedOrigin() ? '' : CLOUD_RELAY_ORIGIN) : getLocalBridgeBase();
             while (builtInUsbActive) {
                 try {
-                    const fRes = await fetch(`${bridgeBase}/api/phone-cam/frame/${encodeURIComponent(USER_SESSION_ID)}?since=${builtInUsbLastFrameTs}&wait=2`, { cache: 'no-store' });
+                    const fRes = await fetch(`${base}/api/phone-cam/frame/${encodeURIComponent(USER_SESSION_ID)}?since=${builtInUsbLastFrameTs}&wait=2`, { cache: 'no-store' });
                     if (fRes.status === 200) {
                         const ts = parseFloat(fRes.headers.get('X-Frame-Time') || '0');
                         if (ts > builtInUsbLastFrameTs) builtInUsbLastFrameTs = ts;
@@ -1984,19 +1986,19 @@ if (isIvCamActive) {
         }
 
         async function pollUsbPhoneCaptures() {
-            const bridgeBase = getLocalBridgeBase();
-            const cloudMode = isCloudHostedOrigin();
+            const cloudMode = builtInUsbCloudRelay || isCloudHostedOrigin();
+            const base = cloudMode ? (isCloudHostedOrigin() ? '' : CLOUD_RELAY_ORIGIN) : getLocalBridgeBase();
             while (builtInUsbActive) {
                 try {
-                    const cRes = await fetch(`${bridgeBase}/api/phone-cam/capture/${encodeURIComponent(USER_SESSION_ID)}?since=${builtInUsbLastCapTs}&wait=15`, { cache: 'no-store' });
+                    const cRes = await fetch(`${base}/api/phone-cam/capture/${encodeURIComponent(USER_SESSION_ID)}?since=${builtInUsbLastCapTs}&wait=15`, { cache: 'no-store' });
                     if (cRes.status === 200) {
                         const tsHeader = parseFloat(cRes.headers.get('X-Capture-Time') || '0');
-                        if (tsHeader > builtInUsbLastCapTs) builtInUsbLastCapTs = tsHeader;
-                        else builtInUsbLastCapTs = Date.now();
+                        if (tsHeader && tsHeader <= builtInUsbLastCapTs) continue;
+                        builtInUsbLastCapTs = tsHeader || Date.now();
                         const blob = await cRes.blob();
                         const file = new File([blob], `usb_phone_page_${Date.now()}.jpg`, { type: 'image/jpeg' });
                         addFiles([file]);
-                        showToast('✓ Captured page from USB Phone!');
+                        showToast('✓ Captured page from Phone!');
                     } else if (cloudMode) {
                         await new Promise(r => setTimeout(r, 350));
                     }
@@ -2046,6 +2048,7 @@ if (isIvCamActive) {
                     activeStream = null;
                 }
                 builtInUsbActive = true;
+                builtInUsbCloudRelay = false;
                 builtInUsbLastFrameTs = 0;
                 builtInUsbLastCapTs = Date.now();
 
@@ -2071,26 +2074,9 @@ if (isIvCamActive) {
 
         async function connectHttpsQrPhone() {
             const statusOverlay = document.getElementById('camStatusOverlay');
-            if (statusOverlay) statusOverlay.innerHTML = `<span class="text-emerald-300 font-bold">Preparing HTTPS QR link (no USB debugging needed)...</span>`;
-            const cloudMode = isCloudHostedOrigin();
-            const bridgeBase = getLocalBridgeBase();
+            if (statusOverlay) statusOverlay.innerHTML = `<span class="text-emerald-300 font-bold">Preparing Wireless QR link (works on any Wi-Fi or Mobile Data)...</span>`;
             try {
-                let tunnelUrl = '';
-                if (cloudMode) {
-                    tunnelUrl = window.location.origin;
-                } else {
-                    const res = await fetch(`${bridgeBase}/api/tunnel/start`);
-                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                    const data = await res.json();
-                    if (!data.ok || !data.url) {
-                        const err = data.error || 'Could not start HTTPS tunnel.';
-                        showToast(err);
-                        if (statusOverlay) statusOverlay.innerHTML = `<span class="text-amber-300 font-bold">${escapeHtml(err)}</span>`;
-                        return;
-                    }
-                    tunnelUrl = data.url;
-                }
-
+                const tunnelUrl = isCloudHostedOrigin() ? window.location.origin : CLOUD_RELAY_ORIGIN;
                 const phoneCamUrl = `${tunnelUrl}/phone-cam.html?session=${encodeURIComponent(USER_SESSION_ID)}`;
                 const bar = document.getElementById('remoteShutterBar');
                 const linkEl = document.getElementById('remoteShutterLink');
@@ -2101,9 +2087,7 @@ if (isIvCamActive) {
                 if (sessEl) sessEl.innerText = USER_SESSION_ID;
                 if (linkEl) { linkEl.href = phoneCamUrl; linkEl.innerText = phoneCamUrl; }
                 if (infoEl) {
-                    infoEl.innerText = cloudMode
-                        ? 'Scan QR with any iPhone or Android camera — No PC setup needed!'
-                        : 'Scan QR on same Wi-Fi / USB-Tether (if Chrome warns, tap Advanced → Proceed) — No USB Debugging!';
+                    infoEl.innerText = 'Scan QR with any iPhone or Android camera — Works on Wi-Fi or Mobile Data (No USB Debugging needed)!';
                 }
                 if (qrEl) {
                     const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=${encodeURIComponent(phoneCamUrl)}`;
@@ -2116,6 +2100,7 @@ if (isIvCamActive) {
                     activeStream = null;
                 }
                 builtInUsbActive = true;
+                builtInUsbCloudRelay = true;
                 builtInUsbLastFrameTs = 0;
                 builtInUsbLastCapTs = Date.now();
 
@@ -2123,19 +2108,15 @@ if (isIvCamActive) {
                 const img = document.getElementById('usbPhoneBridgeImg');
                 if (video) video.classList.add('hidden');
                 if (img) {
+                    img.src = '';
                     img.classList.remove('hidden');
-                    if (!cloudMode) {
-                        img.src = `${bridgeBase}/api/phone-cam/stream/${encodeURIComponent(USER_SESSION_ID)}?t=${Date.now()}`;
-                    }
                 }
-                if (statusOverlay) statusOverlay.innerHTML = `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-qrcode"></i> HTTPS QR Ready</span> — Scan QR code on phone camera to stream live!`;
-                showToast('✓ HTTPS QR ready! Scan the QR code with your phone camera.');
-                if (cloudMode) {
-                    pollUsbPhoneFrames();
-                }
+                if (statusOverlay) statusOverlay.innerHTML = `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-qrcode"></i> Wireless QR Ready</span> — Scan QR on any phone to stream live!`;
+                showToast('✓ Wireless QR ready! Scan with your phone camera (Wi-Fi or Mobile Data).');
+                pollUsbPhoneFrames();
                 pollUsbPhoneCaptures();
             } catch (e) {
-                const msg = `Could not start HTTPS QR tunnel (${e.message || 'bridge unreachable'}). Make sure server.py is running on PC.`;
+                const msg = `Could not start Wireless QR (${e.message || 'error'}).`;
                 showToast(msg);
                 if (statusOverlay) statusOverlay.innerHTML = `<span class="text-rose-300 font-bold">${escapeHtml(msg)}</span>`;
             }
@@ -2143,6 +2124,7 @@ if (isIvCamActive) {
 
         function stopBuiltInUsbPhone() {
             builtInUsbActive = false;
+            builtInUsbCloudRelay = false;
             const video = document.getElementById('scannerVideo');
             const img = document.getElementById('usbPhoneBridgeImg');
             const btn = document.getElementById('btnBuiltInUsb');
@@ -2156,7 +2138,10 @@ if (isIvCamActive) {
 
         function capturePageFromVideo() {
             if (builtInUsbActive) {
-                fetch(`${getLocalBridgeBase()}/api/shutter/${encodeURIComponent(USER_SESSION_ID)}`, {
+                const base = (builtInUsbCloudRelay || isCloudHostedOrigin())
+                    ? (isCloudHostedOrigin() ? '' : CLOUD_RELAY_ORIGIN)
+                    : getLocalBridgeBase();
+                fetch(`${base}/api/shutter/${encodeURIComponent(USER_SESSION_ID)}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ type: 'PC_CAPTURE' })
@@ -2339,18 +2324,13 @@ if (isIvCamActive) {
             }
         }
 
-        // Runs the Gemini OCR for one queued file and appends the split rows to the table
-        async function extractRowsForFile(fileObj) {
-            const pageLabel = `Page ${fileObj.seq}`;
-            const result = await processSinglePage(fileObj, pageLabel);
-            const newRows = [];
-
+        function buildRowsFromExtraction(result, pageLabel) {
+            const out = [];
             if (result && result.items && result.items.length > 0) {
                 const topDealer = document.getElementById('topDealerInput').value.trim();
                 const pageDealer = result.dealerName || topDealer;
                 const pageStation = result.station || "";
 
-                // Pre-resolve ditto marks, exclusions, brand prefixes on items before splitting!
                 resolveRawPageItems(result.items);
 
                 result.items.forEach(item => {
@@ -2363,15 +2343,41 @@ if (isIvCamActive) {
                         getMonthLabels(),
                         result.monthLabels
                     );
-                    newRows.push(...splitRows);
+                    out.push(...splitRows);
                 });
             }
+            globalExpandColours(out);
+            checkQtyValidity(out);
+            processDittoMarks(out);
+            return out;
+        }
 
-            globalExpandColours(newRows);
-            checkQtyValidity(newRows);
+        // Runs the Gemini OCR for one queued file and appends the split rows to the table
+        async function extractRowsForFile(fileObj) {
+            const pageLabel = `Page ${fileObj.seq}`;
+            let result = await processSinglePage(fileObj, pageLabel);
+            let newRows = buildRowsFromExtraction(result, pageLabel);
 
-            // Post-process: handle ditto marks for article numbers (e.g., "SLIDER-418" then "-417" → "SLIDER-417")
-            processDittoMarks(newRows);
+            // Auto-verify with full Gemini Flash pass if handwritten bottom pageTotal mismatches!
+            if (result && result.pageTotal) {
+                const pageTargetTotal = parseInt(String(result.pageTotal).replace(/[^\d]/g, ''), 10);
+                let totalExtracted = newRows.reduce((sum, r) => sum + (parseInt(r.qty, 10) || 0), 0);
+                if (pageTargetTotal > 0 && totalExtracted !== pageTargetTotal) {
+                    try {
+                        showToast(`🔎 ${pageLabel}: Re-verifying ${totalExtracted} vs Pad ${pageTargetTotal} with high-accuracy AI...`);
+                        const verifyHint = `VERIFICATION PASS: Previous scan summed to ${totalExtracted}, but the handwritten TOTAL on the sheet is ${pageTargetTotal} (difference: ${totalExtracted - pageTargetTotal}). Carefully re-check EVERY row on BOTH left and right halves, every handwritten digit ("2" vs "12", "1+1" vs "12", "3+3+3" vs "5+5+5"), and ditto marks so the sum matches ${pageTargetTotal}!`;
+                        const verifiedResult = await processSinglePage(fileObj, pageLabel, verifyHint, "gemini-3.5-flash");
+                        const verifiedRows = buildRowsFromExtraction(verifiedResult, pageLabel);
+                        const verifiedTotal = verifiedRows.reduce((sum, r) => sum + (parseInt(r.qty, 10) || 0), 0);
+                        if (Math.abs(verifiedTotal - pageTargetTotal) < Math.abs(totalExtracted - pageTargetTotal)) {
+                            result = verifiedResult;
+                            newRows = verifiedRows;
+                        }
+                    } catch (verErr) {
+                        console.warn('Verification pass skipped:', verErr);
+                    }
+                }
+            }
 
             // Verify extracted total against handwritten bottom total if present
             if (result && result.pageTotal) {
@@ -3256,13 +3262,13 @@ if (isIvCamActive) {
             });
         }
 
-        async function callGeminiApiWithFallback(payload, key) {
+        async function callGeminiApiWithFallback(payload, key, preferredModel = null) {
             // 1. Primary: Use secure server backend proxy (API key permanently integrated into backend)
             try {
                 const proxyResp = await fetch("/api/gemini/generate", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ payload: payload, api_key: key || "" })
+                    body: JSON.stringify({ payload: payload, api_key: key || "", model: preferredModel || "" })
                 });
 
                 if (proxyResp.ok) {
@@ -3294,10 +3300,11 @@ if (isIvCamActive) {
                 throw new Error("Please configure your Gemini API Key in the server setup.");
             }
 
-            // Prioritize cached working model first to eliminate 404 fallback delays
+            // Prioritize preferredModel or cached working model first to eliminate 404 fallback delays
+            const firstModel = preferredModel || cachedWorkingModel;
             const modelsToTry = [
-                cachedWorkingModel,
-                ...MODEL_SEQUENCE.filter(m => m !== cachedWorkingModel)
+                firstModel,
+                ...MODEL_SEQUENCE.filter(m => m !== firstModel)
             ];
 
             let lastError = null;
@@ -3335,8 +3342,17 @@ if (isIvCamActive) {
         // --- TOKENIZERS & SPLIT ENGINE ---
         function colourTokens(valRaw) {
             if (!valRaw) return [];
-            const majorParts = String(valRaw).split(/[+,]+/).map(p => p.trim()).filter(Boolean);
+            const majorParts = String(valRaw).split(/[+,;&]+/).map(p => p.trim()).filter(Boolean);
             const result = [];
+            if (majorParts.length > 1) {
+                majorParts.forEach(part => {
+                    const cleaned = part.replace(/^-+|-+$/g, "").trim();
+                    if (cleaned && cleaned !== "/" && !/^\d+$/.test(cleaned)) {
+                        result.push(cleaned);
+                    }
+                });
+                return result;
+            }
             majorParts.forEach(part => {
                 const rawTokens = part.split(/\s+/).filter(Boolean);
                 let i = 0;
@@ -3534,29 +3550,41 @@ if (isIvCamActive) {
             }
 
             const colours = resolveColourTokens(item.colour, qtys.length);
+            const artKeyUpper = String(item.article || '').trim().toUpperCase();
+            const catItemForSplit = (typeof window !== 'undefined' && window.MASTER_CATALOG_ITEMS) ? window.MASTER_CATALOG_ITEMS[artKeyUpper] : null;
+            const isExactDualCatalogColor = Boolean(
+                catItemForSplit && Array.isArray(catItemForSplit.co) &&
+                catItemForSplit.co.some(c => c.toUpperCase() === String(item.colour || '').trim().toUpperCase())
+            );
+            const slashColours = (colours.length === 1 && item.colour && item.colour.includes('/'))
+                ? item.colour.split('/').map(c => c.trim()).filter(Boolean)
+                : [];
+            const effectiveColours = (colours.length === 1 && slashColours.length > 1 && (!isExactDualCatalogColor || qtys.length === slashColours.length))
+                ? slashColours
+                : colours;
 
-            if (colours.length > 1 && colours.length === qtys.length && sizes.length === qtys.length) {
-                colours.forEach((c, idx) => push(c, sizes[idx], qtys[idx]));
-            } else if (colours.length > 1 && colours.length === qtys.length) {
-                colours.forEach((c, idx) => push(c, item.size, qtys[idx]));
-            } else if (colours.length === 1 && sizes.length > 1 && sizes.length === qtys.length) {
+            if (effectiveColours.length > 1 && effectiveColours.length === qtys.length && sizes.length === qtys.length) {
+                effectiveColours.forEach((c, idx) => push(c, sizes[idx], qtys[idx]));
+            } else if (effectiveColours.length > 1 && effectiveColours.length === qtys.length) {
+                effectiveColours.forEach((c, idx) => push(c, item.size, qtys[idx]));
+            } else if (effectiveColours.length > 1 && qtys.length === 1) {
+                // Multi-color written with '+', ',', or '/' (e.g. "BL+BR", "TAN+BK", "BLUE/BROWN") with single qty (e.g. "2" or "12")
+                const totalQ = evalQtyString(item.qty);
+                if (effectiveMode === 'colour' && totalQ > 0 && totalQ % effectiveColours.length === 0) {
+                    const perCol = Math.floor(totalQ / effectiveColours.length);
+                    effectiveColours.forEach(c => push(c, item.size, perCol, null, null, String(perCol)));
+                } else {
+                    push(item.colour, item.size, item.qty, null, null, String(item.qty || ""));
+                }
+            } else if (effectiveColours.length === 1 && sizes.length > 1 && sizes.length === qtys.length) {
                 sizes.forEach((s, idx) => push(item.colour, s, qtys[idx]));
-            } else if (qtys.length > 1 && colours.length > 1) {
-                const note = `${colours.length} colours vs ${qtys.length} qty numbers — kept combined, check "${item.colour}" / "${item.qty}".`;
+            } else if (qtys.length > 1 && effectiveColours.length > 1) {
+                const note = `${effectiveColours.length} colours vs ${qtys.length} qty numbers — kept combined, check "${item.colour}" / "${item.qty}".`;
                 push(item.colour, item.size, qtys.reduce((s, q) => s + (parseInt(q, 10) || 0), 0), null, note, String(item.qty || ""));
             } else if (qtys.length > 1) {
-                // If dual colors are separated by slash (e.g. "BLACK/G.BLUE") and mode is 'colour', split them:
-                let dualColours = [];
-                if (item.colour && item.colour.includes('/')) {
-                    dualColours = item.colour.split('/').map(c => c.trim()).filter(Boolean);
-                }
-                if (effectiveMode === 'colour' && dualColours.length === qtys.length) {
-                    dualColours.forEach((c, idx) => push(c, item.size, qtys[idx], null, null, String(qtys[idx])));
-                } else {
-                    // In auto mode, preserve the single row matching the pad with its formula (e.g. "6+6") and computed total
-                    const sumQ = qtys.reduce((s, q) => s + (parseInt(q, 10) || 0), 0);
-                    push(item.colour, item.size, sumQ, null, null, String(item.qty || ""));
-                }
+                // Preserve the single row matching the pad with its formula (e.g. "6+6") and computed total
+                const sumQ = qtys.reduce((s, q) => s + (parseInt(q, 10) || 0), 0);
+                push(item.colour, item.size, sumQ, null, null, String(item.qty || ""));
             } else {
                 push(item.colour, item.size, item.qty, null, null, String(item.qty || ""));
             }
@@ -3646,13 +3674,14 @@ if (isIvCamActive) {
             await autoExtractQueue();
         }
 
-        async function processSinglePage(fileObj, pageLabel) {
+        async function processSinglePage(fileObj, pageLabel, extraHint = '', preferredModel = null) {
             const activeKey = getActiveApiKey();
             const base64Data = await fileToNormalizedBase64(fileObj.file);
             const topDealer = document.getElementById('topDealerInput').value.trim();
 
             const prompt = `You are an expert handwriting OCR engine for Indian footwear order pads.
 Analyze this order form page line-by-line and return a JSON object with 100% accuracy.
+${extraHint ? '\n' + extraHint + '\n' : ''}
 
 CRITICAL INSTRUCTIONS:
 1. "pageNo": "${pageLabel}"
@@ -3680,7 +3709,7 @@ CRITICAL INSTRUCTIONS:
        - Read small cursive names carefully against Indus Footwear models such as "ORTHO FRESH", "ORTHO CARE", "HEALTH PLUS", "KGF-04", "BLUFF-01", "VIRAT-22", "WM-88", "YAHOO-172", "5404". Never guess "ACUPRESS" when "Ortho fresh" is written.
    - "colour":
      * ALL COLOURS IN UPPERCASE SHORT FORMS: e.g. "MIX", "BLACK", "CHERRY", "BROWN", "TAN", "BROWN/TAN", "FIG", "WHITE", "N.BLUE", "D.GREY", "L.GREY", "MEHANDI", "GRAPE", "ONION".
-     * COMMA-SEPARATED MULTI-COLOR ROWS (e.g. "BK, Br, tn" with qty "5+5+5" or "BK, Br" with qty "2+2"): Keep them comma-separated ("BLACK, BROWN, TAN" or "BLACK, BROWN") so each color splits 1-to-1 with its qty! Only use slash ("BLACK/BROWN") for dual-tone single shoes written with hyphen/slash ("BK-BR" or "BK/BR").
+     * PLUS (+) OR COMMA-SEPARATED MULTI-COLOR ROWS (e.g. "BL+BR", "TAN+BK", "MHD+BRN", "BK, Br, tn"): ALWAYS output them comma-separated ("BLUE, BROWN", "TAN, BLACK", "MEHANDI, BROWN", "BLACK, BROWN, TAN") so each color splits into its own row! NEVER turn "+" into "/" for two separate colours. Only use slash ("BLACK/G.BLUE") for dual-tone single shoes written with hyphen/slash ("BK-G.BL").
      * ABBREVIATIONS & HANDWRITING: "DK"/"OK"/"BK"/"B.K"/"BLK" -> "BLACK"; "DN"/"DM"/"DR"/"BR"/"BRN" -> "BROWN"; "T1"/"TR"/"TN" -> "TAN"; "N.BL"/"NAVY BLUE" -> "N.BLUE"; "D.GRY"/"DARK GREY" -> "D.GREY"; "L.GRY"/"LIGHT GREY" -> "L.GREY"; "MHD" -> "MEHANDI"; "P.GRN"/"P.GREEN" -> "PEACOCK GREEN"; "GRP" -> "GRAPE" (NOT GREY); "MT" -> "MINT"; "BG" -> "BEIGE"; "PCH" -> "PEACH"; "CHR" -> "CHERRY"; "G.BL" -> "G.BLUE".
      * EXCLUSION NOTES REMOVAL: Do NOT include packing exclusion notes like "(P. 405 नही)", "(P.405 nahi)", "(डाक नही)", "(Dk नही)", "(P.407 नही)", "P.900 नही" in the colour! Omit them completely.
      * NO "M/P": There is no colour named "M/P", "Mip", or "M.P" — it is always "MIX".
@@ -3743,7 +3772,7 @@ CRITICAL INSTRUCTIONS:
                 }
             };
 
-            const responseJson = await callGeminiApiWithFallback(payload, activeKey);
+            const responseJson = await callGeminiApiWithFallback(payload, activeKey, preferredModel);
             const rawText = responseJson.candidates?.[0]?.content?.parts?.[0]?.text;
             if (!rawText) throw new Error("Empty AI response.");
             
@@ -4376,26 +4405,6 @@ CRITICAL INSTRUCTIONS:
                         if (target.onchange) target.onchange();
                         focusRowCell(masterRows[currentIdx + 1].id, col);
                     }
-                } else if (e.key === 'Tab' && !e.shiftKey) {
-                    if (col === 'qty') {
-                        const currentIdx = masterRows.findIndex(r => r.id === rowId);
-                        if (currentIdx !== -1 && currentIdx < masterRows.length - 1) {
-                            e.preventDefault();
-                            if (target.onchange) target.onchange();
-                            const nextRow = masterRows[currentIdx + 1];
-                            focusRowCell(nextRow.id, 'article');
-                        }
-                    }
-                } else if (e.key === 'Tab' && e.shiftKey) {
-                    if (col === 'article') {
-                        const currentIdx = masterRows.findIndex(r => r.id === rowId);
-                        if (currentIdx > 0) {
-                            e.preventDefault();
-                            if (target.onchange) target.onchange();
-                            const prevRow = masterRows[currentIdx - 1];
-                            focusRowCell(prevRow.id, 'qty');
-                        }
-                    }
                 }
             });
         }
@@ -4547,7 +4556,7 @@ CRITICAL INSTRUCTIONS:
                                 />
                                 <div class="absolute right-1.5 flex items-center gap-1">
                                     <span id="artBadge-${r.id}">${catalogBadgeHtml}</span>
-                                    <button type="button" tabindex="-1" onclick="event.stopPropagation(); openCellDropdown('${r.id}', 'article', document.getElementById('artInput-${r.id}'), document.getElementById('artInput-${r.id}').value)" class="text-teal-400 hover:text-teal-200 hover:bg-slate-700 rounded px-1 py-0.5 text-[10px] transition" title="Choose article from datasheet">
+                                    <button type="button" onclick="event.stopPropagation(); openCellDropdown('${r.id}', 'article', document.getElementById('artInput-${r.id}'), document.getElementById('artInput-${r.id}').value)" class="text-teal-400 hover:text-teal-200 hover:bg-slate-700 focus:ring-2 focus:ring-teal-400 focus:outline-none rounded px-1 py-0.5 text-[10px] transition" title="Choose article from datasheet">
                                         <i class="fa-solid fa-caret-down"></i>
                                     </button>
                                 </div>
@@ -4570,7 +4579,7 @@ CRITICAL INSTRUCTIONS:
                                 />
                                 <div class="absolute right-1.5 flex items-center gap-1">
                                     <span id="colBadge-${r.id}" class="flex items-center">${colorBadgeHtml}</span>
-                                    <button type="button" tabindex="-1" onclick="event.stopPropagation(); openCellDropdown('${r.id}', 'colour', document.getElementById('colourInput-${r.id}'), '')" class="text-teal-400 hover:text-teal-200 hover:bg-slate-700 rounded px-1 py-0.5 text-[10px] transition" title="Choose color from datasheet">
+                                    <button type="button" onclick="event.stopPropagation(); openCellDropdown('${r.id}', 'colour', document.getElementById('colourInput-${r.id}'), '')" class="text-teal-400 hover:text-teal-200 hover:bg-slate-700 focus:ring-2 focus:ring-teal-400 focus:outline-none rounded px-1 py-0.5 text-[10px] transition" title="Choose color from datasheet">
                                         <i class="fa-solid fa-caret-down"></i>
                                     </button>
                                 </div>
@@ -4595,7 +4604,7 @@ CRITICAL INSTRUCTIONS:
                             <div class="flex items-center justify-end gap-1">
                                 <span id="splitBtnWrap-${r.id}">
                                     ${canSplitCarton ? `
-                                        <button type="button" tabindex="-1" onclick="splitRowCarton('${r.id}')" class="text-[10px] bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 hover:text-amber-200 border border-amber-500/30 px-1.5 py-1 rounded font-mono font-bold transition active:scale-95 whitespace-nowrap shadow-sm" title="Split into individual 6-pack cartons">
+                                        <button type="button" onclick="splitRowCarton('${r.id}')" class="text-[10px] bg-amber-500/15 hover:bg-amber-500/30 focus:ring-2 focus:ring-amber-400 focus:outline-none text-amber-300 hover:text-amber-200 border border-amber-500/30 px-1.5 py-1 rounded font-mono font-bold transition active:scale-95 whitespace-nowrap shadow-sm" title="Split into individual 6-pack cartons">
                                             ${(parsedQ === 18 || String(r.rawQty).includes('6+6+6')) ? '6+6+6' : '6+6'}
                                         </button>
                                     ` : ''}
@@ -4614,19 +4623,19 @@ CRITICAL INSTRUCTIONS:
                             </div>
                         </td>
                         <td class="py-1 px-1.5 text-center whitespace-nowrap">
-                            <button type="button" tabindex="-1" onclick="moveRowUp('${r.id}')" class="text-sky-400 hover:text-sky-300 bg-sky-950/60 hover:bg-sky-900 border border-sky-700/60 p-1.5 rounded-lg transition mr-0.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Move row up">
+                            <button type="button" onclick="moveRowUp('${r.id}')" class="text-sky-400 hover:text-sky-300 bg-sky-950/60 hover:bg-sky-900 focus:ring-2 focus:ring-sky-400 focus:outline-none border border-sky-700/60 p-1.5 rounded-lg transition mr-0.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Move row up">
                                 <i class="fa-solid fa-arrow-up text-[11px]"></i>
                             </button>
-                            <button type="button" tabindex="-1" onclick="moveRowDown('${r.id}')" class="text-sky-400 hover:text-sky-300 bg-sky-950/60 hover:bg-sky-900 border border-sky-700/60 p-1.5 rounded-lg transition mr-0.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Move row down">
+                            <button type="button" onclick="moveRowDown('${r.id}')" class="text-sky-400 hover:text-sky-300 bg-sky-950/60 hover:bg-sky-900 focus:ring-2 focus:ring-sky-400 focus:outline-none border border-sky-700/60 p-1.5 rounded-lg transition mr-0.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Move row down">
                                 <i class="fa-solid fa-arrow-down text-[11px]"></i>
                             </button>
-                            <button type="button" tabindex="-1" onclick="insertRowAfter('${r.id}')" class="text-emerald-400 hover:text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900 border border-emerald-700/60 p-1.5 rounded-lg transition mr-0.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Add blank row below this row">
+                            <button type="button" onclick="insertRowAfter('${r.id}')" class="text-emerald-400 hover:text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900 focus:ring-2 focus:ring-emerald-400 focus:outline-none border border-emerald-700/60 p-1.5 rounded-lg transition mr-0.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Add blank row below this row">
                                 <i class="fa-solid fa-plus text-[11px]"></i>
                             </button>
-                            <button type="button" tabindex="-1" onclick="duplicateRow('${r.id}')" class="text-teal-400 hover:text-teal-300 bg-teal-950/60 hover:bg-teal-900 border border-teal-700/60 p-1.5 rounded-lg transition mr-0.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Duplicate this row below">
+                            <button type="button" onclick="duplicateRow('${r.id}')" class="text-teal-400 hover:text-teal-300 bg-teal-950/60 hover:bg-teal-900 focus:ring-2 focus:ring-teal-400 focus:outline-none border border-teal-700/60 p-1.5 rounded-lg transition mr-0.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Duplicate this row below">
                                 <i class="fa-solid fa-copy text-[11px]"></i>
                             </button>
-                            <button type="button" tabindex="-1" onclick="deleteRow('${r.id}')" class="text-slate-500 hover:text-red-400 p-1.5 rounded-lg hover:bg-red-500/10 transition active:scale-95 inline-flex items-center justify-center" title="Delete Row">
+                            <button type="button" onclick="deleteRow('${r.id}')" class="text-slate-500 hover:text-red-400 focus:ring-2 focus:ring-red-400 focus:outline-none p-1.5 rounded-lg hover:bg-red-500/10 transition active:scale-95 inline-flex items-center justify-center" title="Delete Row">
                                 <i class="fa-solid fa-trash text-[11px]"></i>
                             </button>
                         </td>

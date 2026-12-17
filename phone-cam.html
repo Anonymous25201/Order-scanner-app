@@ -72,13 +72,14 @@
             <span id="statusDot" class="dot"></span>
             <span id="statusText">Starting camera...</span>
         </div>
-        <div style="display:flex; gap:6px;">
+        <div style="display:flex; align-items:center; gap:6px;">
+            <span id="sentBadge" class="btn-mini" style="background:#064e3b;border-color:#10b981;color:#6ee7b7;">Sent: 0</span>
             <button id="btnTorch" class="btn-mini" onclick="toggleTorch()" style="display:none;">Flash</button>
             <button class="btn-mini" onclick="rotateCam()">Rotate</button>
         </div>
     </div>
 
-    <div class="view-wrap">
+    <div class="view-wrap" onclick="captureAndSend()">
         <video id="camVideo" autoplay playsinline muted></video>
         <div class="reticle"></div>
         <div id="toast" class="toast">Sent to PC!</div>
@@ -105,7 +106,9 @@
         let torchOn = false;
         let previewBusy = false;
         let captureBusy = false;
+        let sentCount = 0;
         let lastRemoteTriggerTs = Date.now();
+        const isCloudMode = window.location.protocol === 'https:' && !['8443', '8080'].includes(window.location.port) && !['localhost', '127.0.0.1'].includes(window.location.hostname);
 
         function showToast(msg) {
             toastEl.textContent = msg;
@@ -132,7 +135,13 @@
         async function initCamera() {
             try {
                 stream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
+                    video: {
+                        facingMode: 'environment',
+                        width: { ideal: 2560 },
+                        height: { ideal: 1440 },
+                        frameRate: { ideal: 30 },
+                        advanced: [{ focusMode: 'continuous' }]
+                    },
                     audio: false
                 });
                 video.srcObject = stream;
@@ -141,7 +150,7 @@
                     document.getElementById('btnTorch').style.display = 'inline-block';
                 }
                 statusDot.classList.add('live');
-                statusText.textContent = 'USB / Live Connected';
+                statusText.textContent = isCloudMode ? 'Wireless Cloud Live' : 'Live Connected';
                 startPreviewStream();
                 pollPcTrigger();
             } catch (err) {
@@ -177,25 +186,39 @@
         }
 
         async function startPreviewStream() {
+            let delayMs = isCloudMode ? 180 : 30;
+            let prevDim = isCloudMode ? 240 : 320;
+            let prevQual = isCloudMode ? 0.36 : 0.42;
             while (stream) {
                 if (!captureBusy && !previewBusy && video.readyState >= 2) {
                     previewBusy = true;
+                    const t0 = performance.now();
                     try {
-                        const blob = await renderCanvas(320, 0.40);
+                        const blob = await renderCanvas(prevDim, prevQual);
                         if (blob && !captureBusy) {
                             const ctrl = new AbortController();
-                            const tid = setTimeout(() => ctrl.abort(), 1500);
-                            await fetch(`/api/phone-cam/frame/${SESSION_ID}`, {
+                            const tid = setTimeout(() => ctrl.abort(), 2000);
+                            const res = await fetch(`/api/phone-cam/frame/${SESSION_ID}`, {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'image/jpeg' },
                                 body: blob,
                                 signal: ctrl.signal
                             }).finally(() => clearTimeout(tid));
+                            const rtt = performance.now() - t0;
+                            if (!res.ok || rtt > 180) {
+                                prevDim = 220; prevQual = 0.34; delayMs = 260;
+                            } else if (rtt > 50) {
+                                prevDim = 260; prevQual = 0.38; delayMs = 110;
+                            } else {
+                                prevDim = 340; prevQual = 0.45; delayMs = 25;
+                            }
                         }
-                    } catch {}
+                    } catch {
+                        delayMs = 350;
+                    }
                     previewBusy = false;
                 }
-                await new Promise(r => setTimeout(r, 10));
+                await new Promise(r => setTimeout(r, delayMs));
             }
         }
 
@@ -204,21 +227,40 @@
             captureBusy = true;
             statusText.textContent = 'Sending page to PC...';
             try {
-                const blob = await renderCanvas(1800, 0.88);
+                const blob = await renderCanvas(2400, 0.92);
                 if (blob) {
-                    const res = await fetch(`/api/phone-cam/capture/${SESSION_ID}`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'image/jpeg' },
-                        body: blob
-                    });
-                    if (res.ok) {
-                        showToast('✓ Page captured & sent to PC!');
+                    let sent = false;
+                    let lastErr = '';
+                    for (let attempt = 0; attempt < 3 && !sent; attempt++) {
+                        try {
+                            const res = await fetch(`/api/phone-cam/capture/${SESSION_ID}`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'image/jpeg' },
+                                body: blob
+                            });
+                            if (res.ok) {
+                                sent = true;
+                                sentCount++;
+                                const sb = document.getElementById('sentBadge');
+                                if (sb) sb.textContent = `Sent: ${sentCount}`;
+                                showToast(`✓ Page ${sentCount} sent to PC!`);
+                            } else {
+                                lastErr = `HTTP ${res.status}`;
+                            }
+                        } catch (ex) {
+                            lastErr = ex.message;
+                        }
+                        if (!sent && attempt < 2) {
+                            statusText.textContent = `Retrying (${attempt + 2}/3)...`;
+                            await new Promise(r => setTimeout(r, 350 * (attempt + 1)));
+                        }
                     }
+                    if (!sent) showToast('Send failed: ' + (lastErr || 'network error'));
                 }
             } catch (e) {
                 showToast('Send failed: ' + e.message);
             }
-            statusText.textContent = 'USB / Live Connected';
+            statusText.textContent = isCloudMode ? 'Wireless Cloud Live' : 'Live Connected';
             captureBusy = false;
         }
 
@@ -236,6 +278,7 @@
                             }
                         }
                     }
+                    if (isCloudMode) await new Promise(r => setTimeout(r, 400));
                 } catch {
                     await new Promise(r => setTimeout(r, 500));
                 }
