@@ -110,17 +110,21 @@ window.matchCatalogArticle = function(raw) {
         }
     }
 
-    // 6. Safe similar-article fuzzy match (same trailing digits + edit distance <= 1 on >= 2-letter prefix)
-    // E.g. "UM-88" -> "WM-88", "KGF-04" typos; NEVER alters pure numeric articles like "33567"
-    const partsMatch = normKey.match(/^([A-Z]{2,})(\d+)$/);
+    // 6. Safe similar-article fuzzy match (same trailing digits + edit distance <= 1 on prefix)
+    // E.g. "GO-3138" -> "G-3138", "GO-11613" -> "G-11613", "UM-88" -> "WM-88", "KGF-04" typos; NEVER alters pure numeric articles
+    const partsMatch = normKey.match(/^([A-Z]+)(\d+)$/);
     if (partsMatch && window.MASTER_NORM_LOOKUP) {
         const [, alphaPart, numPart] = partsMatch;
+        // Common handwritten prefix confusions (e.g. "G." read as "GO" or "G0", "I." read as "IO")
+        if (alphaPart === 'GO' && window.MASTER_NORM_LOOKUP['G' + numPart]) {
+            return window.MASTER_NORM_LOOKUP['G' + numPart];
+        }
         let bestMatch = null;
         let bestDist = 2; // strictly < 2 (i.e. 1)
         for (const [catNorm, catReal] of Object.entries(window.MASTER_NORM_LOOKUP)) {
             if (!catNorm.endsWith(numPart)) continue;
             const catAlpha = catNorm.slice(0, catNorm.length - numPart.length);
-            if (!/^[A-Z]{2,}$/.test(catAlpha)) continue;
+            if (!/^[A-Z]+$/.test(catAlpha)) continue;
             const dist = _editDistance(alphaPart, catAlpha);
             if (dist < bestDist) {
                 bestDist = dist;
@@ -231,7 +235,15 @@ window.matchCatalogColor = function(article, rawColor) {
         }
     }
 
-    // 3. If dual/multiple colors separated by '/' or '+', resolve each token independently
+    // 3. If multiple comma/semicolon-separated colors, resolve each independently and preserve comma separation
+    if (cleanColor.includes(',') || cleanColor.includes(';')) {
+        const listParts = cleanColor.split(/[,;]+/).map(p => p.trim()).filter(Boolean);
+        if (listParts.length > 1) {
+            return listParts.map(p => window.matchCatalogColor(article, p)).join(', ');
+        }
+    }
+
+    // 4. If dual/multiple colors separated by '/' or '+', resolve each token independently
     if (cleanColor.includes('/') || cleanColor.includes('+')) {
         const sepParts = cleanColor.split(/[\/+]+/).map(p => p.trim()).filter(Boolean);
         if (sepParts.length > 1) {
@@ -403,14 +415,20 @@ window.getSimilarCatalogArticles = function(rawQuery, limit = 30) {
         }
     }
 
-    // 3. Strip common prefix (e.g. IV-14007 -> 14007) or search by trailing digits / 3-char prefix
+    // 3. Strip common prefix (e.g. IV-14007 -> 14007, GO-3138 -> 3138): prefer exact prefix/suffix match (e.g. G-3138 over 33138)
     const stripped = q.replace(/^[A-Z]{1,4}[\s.\-_]+/, '');
     const digits = (q.match(/\d{3,}/) || [])[0] || '';
     const sub3 = (stripped.length >= 3 ? stripped.slice(0, 3) : q.slice(0, 3));
 
     if (stripped && stripped !== q) {
         for (const a of list) {
-            if (a.startsWith(stripped) || a.includes(stripped)) {
+            if (a === stripped || a.endsWith('-' + stripped) || a.startsWith(stripped)) {
+                pushItem(a);
+                if (results.length >= limit) return results;
+            }
+        }
+        for (const a of list) {
+            if (a.includes(stripped)) {
                 pushItem(a);
                 if (results.length >= limit) return results;
             }

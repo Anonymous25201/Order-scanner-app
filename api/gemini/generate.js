@@ -14,23 +14,25 @@ const DEFAULT_MODELS = [
   "gemini-flash-latest"
 ];
 
-function getApiKey() {
-  const envKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-  if (envKey && envKey.trim()) {
-    return envKey.trim();
+let keyCursor = 0;
+
+function getApiKeys() {
+  const envKeys = process.env.GEMINI_API_KEYS || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "";
+  if (envKeys.trim()) {
+    return envKeys.split(/[\s,;]+/).map(k => k.trim()).filter(Boolean);
   }
   try {
     const configPath = path.join(process.cwd(), "config.json");
     if (fs.existsSync(configPath)) {
       const parsed = JSON.parse(fs.readFileSync(configPath, "utf-8"));
       if (parsed.gemini_api_key && parsed.gemini_api_key.trim()) {
-        return parsed.gemini_api_key.trim();
+        return parsed.gemini_api_key.split(/[\s,;]+/).map(k => k.trim()).filter(Boolean);
       }
     }
   } catch {
     // Ignore read errors
   }
-  return "";
+  return [];
 }
 
 export default async function handler(req, res) {
@@ -63,9 +65,17 @@ export default async function handler(req, res) {
 
     const payload = body.payload;
     const clientKey = (body.api_key || "").trim();
-    const apiKey = clientKey || getApiKey();
+    const serverKeys = getApiKeys();
+    const keysToTry = clientKey ? [clientKey] : [];
+    if (!clientKey && serverKeys.length > 0) {
+      const startIdx = keyCursor % serverKeys.length;
+      keyCursor = (keyCursor + 1) % serverKeys.length;
+      for (let i = 0; i < serverKeys.length; i++) {
+        keysToTry.push(serverKeys[(startIdx + i) % serverKeys.length]);
+      }
+    }
 
-    if (!apiKey) {
+    if (keysToTry.length === 0) {
       return res.status(400).json({
         error: "Gemini API key is not configured on the Vercel backend. Please configure GEMINI_API_KEY in your Vercel Project Environment Variables.",
         code: "KEY_MISSING"
@@ -82,45 +92,51 @@ export default async function handler(req, res) {
     let lastError = null;
     const payloadJson = JSON.stringify(payload);
 
-    for (const model of modelsToTry) {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 28000);
+    for (const apiKey of keysToTry) {
+      for (const model of modelsToTry) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+        try {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 28000);
 
-        const geminiRes = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: payloadJson,
-          signal: controller.signal
-        });
-        clearTimeout(timeoutId);
-
-        if (geminiRes.ok) {
-          const respData = await geminiRes.json();
-          return res.status(200).json({
-            success: true,
-            model_used: model,
-            response: respData
+          const geminiRes = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: payloadJson,
+            signal: controller.signal
           });
-        }
+          clearTimeout(timeoutId);
 
-        const errText = await geminiRes.text();
-        console.warn(`[GEMINI PROXY] Model ${model} returned HTTP ${geminiRes.status}: ${errText.slice(0, 200)}`);
-        lastError = `HTTP ${geminiRes.status} (${model}): ${errText}`;
+          if (geminiRes.ok) {
+            const respData = await geminiRes.json();
+            return res.status(200).json({
+              success: true,
+              model_used: model,
+              response: respData
+            });
+          }
 
-        // If rate limit (429) or model not found (404) or server temporary error (503), try next model
-        if ([404, 429, 503].includes(geminiRes.status)) {
+          const errText = await geminiRes.text();
+          console.warn(`[GEMINI PROXY] Model ${model} returned HTTP ${geminiRes.status}: ${errText.slice(0, 200)}`);
+          lastError = `HTTP ${geminiRes.status} (${model}): ${errText}`;
+
+          // If rate limit (429) or server temporary error (503), brief jittered pause before next model/key
+          if (geminiRes.status === 429 || geminiRes.status === 503) {
+            await new Promise(r => setTimeout(r, 250 + Math.floor(Math.random() * 350)));
+            continue;
+          }
+          if (geminiRes.status === 404) {
+            continue;
+          }
+          // If 403 (invalid key / forbidden), try next key if available
+          if (geminiRes.status === 403) {
+            break;
+          }
+        } catch (fetchErr) {
+          console.warn(`[GEMINI PROXY] Model ${model} fetch error:`, fetchErr.message);
+          lastError = fetchErr.message;
           continue;
         }
-        // If 403 (invalid key / forbidden), stop immediately
-        if (geminiRes.status === 403) {
-          break;
-        }
-      } catch (fetchErr) {
-        console.warn(`[GEMINI PROXY] Model ${model} fetch error:`, fetchErr.message);
-        lastError = fetchErr.message;
-        continue;
       }
     }
 

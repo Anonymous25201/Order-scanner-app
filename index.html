@@ -3,7 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>AI Order Pad Scanner - Master Converter (USB Phone Scanner Ready)</title>
+    <title>Indus Order Pad Scanner</title>
+    <link rel="icon" type="image/png" href="indus-logo.png">
+    <link rel="shortcut icon" type="image/png" href="indus-logo.png">
+    <link rel="apple-touch-icon" href="indus-logo.png">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Indus Order Scanner">
     
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -2257,7 +2263,7 @@ if (isIvCamActive) {
 
         // --- AUTO-EXTRACT: page photo -> AI -> row in table (no batch tap needed) ---
         // Runs 2 pages in parallel to maximize speed while strictly avoiding Gemini rate-limit throttling
-        const EXTRACT_PARALLEL = 2;
+        const EXTRACT_PARALLEL = 3;
 
         async function autoExtractQueue() {
             if (isScanning) return;
@@ -2317,9 +2323,19 @@ if (isIvCamActive) {
                 }));
             } finally {
                 isScanning = false;
-                btn.disabled = !uploadedFiles.some(f => f.status === 'pending' || f.status === 'error');
-                setStatus('Ready', 'text-emerald-400');
-                progress.innerHTML = `<span class="text-emerald-400 font-semibold"><i class="fa-solid fa-check"></i> Auto-read complete — ${added} row(s) added to the Excel table.</span>`;
+                const pendingOrErr = uploadedFiles.filter(f => f.status === 'pending' || f.status === 'error').length;
+                btn.disabled = pendingOrErr === 0;
+                setStatus(pendingOrErr > 0 ? 'Check Failed' : 'Ready', pendingOrErr > 0 ? 'text-amber-400' : 'text-emerald-400');
+                const mismatchPages = Object.keys(pagePadTotals).filter(pk => {
+                    const padT = parseInt(pagePadTotals[pk], 10);
+                    if (!padT) return false;
+                    const extT = masterRows.filter(r => (r.page || 'Page 1') === pk).reduce((s, r) => s + (parseInt(r.qty, 10) || 0), 0);
+                    return extT !== padT;
+                });
+                const warnHtml = (pendingOrErr > 0 || mismatchPages.length > 0)
+                    ? ` <span class="text-amber-300 font-bold">(${pendingOrErr ? `${pendingOrErr} failed` : ''}${pendingOrErr && mismatchPages.length ? ', ' : ''}${mismatchPages.length ? `Qty mismatch: ${mismatchPages.join(', ')}` : ''})</span>`
+                    : '';
+                progress.innerHTML = `<span class="text-emerald-400 font-semibold"><i class="fa-solid fa-check"></i> Auto-read complete — ${added} row(s) added.${warnHtml}</span>`;
                 if (added > 0) showToast(`Done! ${added} row(s) in table — tap Export Excel when ready.`);
             }
         }
@@ -2550,15 +2566,21 @@ if (isIvCamActive) {
                     if (lastValidArticle) item.article = lastValidArticle;
                 } else {
                     const hasDittoMark = /^["'“”„,\s\-–—^/]+/.test(art) || /["'“”„^]+$/.test(art);
+                    const kDittoMatch = art.match(/^K[\s\-–—_]+(?:["'“”„,\-–—]+\s*)(\d+[A-Z0-9\-_/]*)$/i);
                     const cleanSuffix = art.replace(/^["'“”„,\s\-–—^/]+|["'“”„^]+$/g, '').trim();
-                    const curPrefix = getArticlePrefix(art);
+                    const curPrefix = kDittoMatch ? null : getArticlePrefix(art);
 
                     // Check if art or cleanSuffix is a standalone catalog article (e.g. 33567, 3324, 19001)
                     // or a standalone 4/5-digit numeric article (which should NEVER inherit a brand prefix)
                     const isStandaloneCatalog = isCatalogArticle(art) || isCatalogArticle(cleanSuffix);
                     const isLongNumeric = /^\d{4,5}[A-Z0-9\-_/]*$/i.test(art) || /^\d{4,5}[A-Z0-9\-_/]*$/i.test(cleanSuffix);
 
-                    if (curPrefix && /\d/.test(art)) {
+                    if (kDittoMatch && lastPrefix) {
+                        const basePfx = lastPrefix.replace(/^K[\-_]/i, '');
+                        const resolved = normalizeArticleName('K-' + basePfx + kDittoMatch[1]);
+                        item.article = resolved;
+                        lastValidArticle = resolved;
+                    } else if (curPrefix && /\d/.test(art)) {
                         lastPrefix = curPrefix;
                         const normalized = normalizeArticleName(art);
                         lastValidArticle = normalized;
@@ -3327,6 +3349,9 @@ if (isIvCamActive) {
                         return await response.json();
                     }
 
+                    if (response.status === 429 || response.status === 503) {
+                        await new Promise(r => setTimeout(r, 800));
+                    }
                     const errJson = await response.json().catch(() => ({}));
                     const errMsg = errJson.error?.message || `HTTP ${response.status} ${response.statusText}`;
                     lastError = new Error(`API Error (${response.status}): ${errMsg}`);
@@ -3705,7 +3730,7 @@ CRITICAL INSTRUCTIONS:
        - Expand "Sl" or "Sl-" + number ONLY to "SLIDER-" (e.g. "Sl - 436" -> "SLIDER-436", "Slider 434" -> "SLIDER-434"). Do NOT prepend "SLIDER-" when "SLIDE" / "SLIDES" is followed by another named model like "FINE-53" ("SLIDE FINE-53" -> "FINE-53").
        - "Evg" means "EVG-".
        - Strip leading "I-" / "I." brand prefix (except "I-PLUS-..."), e.g. "I-K.G.F-04" -> "KGF-04", "I-4259" -> "4259", "I-5404" -> "5404", "I-Ortho-Care" -> "ORTHO CARE", "I-Ortho-06" -> "ORTHO-06".
-       - Watch out for handwritten digits & prefixes: "5" can look like "S", "4" can look like "h"/"u", and looped "Ig-"/"IY-"/"IJ-" before digits (e.g. "Ig-801", "Iy-428", "K-Iy-230") is ALWAYS "IG-" / "K-IG-" (e.g. "IG-801", "IG-428", "K-IG-230"). Also recognize "K-CLS-", "CLS-", "KGF-", "JAVA-", "MARIO-", "REENA-", "K-PHANTOM-", "TROPHY-", "TAJ-", "FLIGHT-", "ZUDIO-", "KARAK".
+       - Watch out for handwritten digits & prefixes: "5" can look like "S", "4" can look like "h"/"u", handwritten "G." / "Go-" / "G0-" before digits (e.g. "Go 3139", "G.3138", "Go 11611", "Go 11613", "Go 12417") is ALWAYS "G-" (e.g. "G-3139", "G-3138", "G-11611", "G-11613", "G-12417") — NEVER "GO-". Looped "Ig-"/"IY-"/"IJ-" before digits (e.g. "Ig-801", "Iy-428", "K-Iy-230") is ALWAYS "IG-" / "K-IG-" (e.g. "IG-801", "IG-428", "K-IG-230"). Also recognize "K-CLS-", "CLS-", "KGF-", "JAVA-", "MARIO-", "REENA-", "K-PHANTOM-", "TROPHY-", "TAJ-", "FLIGHT-", "ZUDIO-", "KARAK".
        - Read small cursive names carefully against Indus Footwear models such as "ORTHO FRESH", "ORTHO CARE", "HEALTH PLUS", "KGF-04", "BLUFF-01", "VIRAT-22", "WM-88", "YAHOO-172", "5404". Never guess "ACUPRESS" when "Ortho fresh" is written.
    - "colour":
      * ALL COLOURS IN UPPERCASE SHORT FORMS: e.g. "MIX", "BLACK", "CHERRY", "BROWN", "TAN", "BROWN/TAN", "FIG", "WHITE", "N.BLUE", "D.GREY", "L.GREY", "MEHANDI", "GRAPE", "ONION".
@@ -3732,7 +3757,17 @@ CRITICAL INSTRUCTIONS:
 
 9. CANCELLED / STRUCK-THROUGH ROWS: If a horizontal pen line is drawn through an entire row (e.g. "Speed 13" or "Speed - 05" crossed out), that row is CANCELLED! DO NOT include cancelled rows in "items"!
 
-10. VERIFY WITH BOTTOM TOTAL: Before completing, sum all the quantities in "items" and check against the handwritten number in the printed "TOTAL" box at the bottom right. If they do not match (for example if your sum is +10 too high because a "2" or "1+1" was misread as "12"), re-read each row carefully so every digit ("2", "1+1", "12") matches the exact page total!`;
+10. VERIFY WITH BOTTOM TOTAL: Before completing, sum all the quantities in "items" and check against the handwritten number in the printed "TOTAL" box at the bottom right. If they do not match (for example if your sum is +10 too high because a "2" or "1+1" was misread as "12"), re-read each row carefully so every digit ("2", "1+1", "12") matches the exact page total!
+
+11. PLAIN PAPER / FREE-FORM INLINE HANDWRITTEN NOTES (without printed table grid):
+    - INLINE COLOUR-QTY PAIRS (e.g. "TROPHY-21 BK-20 BR-20 7x10" or "IG-222 6x9 - BK-10 BR-10"):
+      Output comma-separated colours ("BLACK, BROWN"), size ("7X10" / "6X9"), and "+" separated quantities ("20+20" / "10+10").
+    - INLINE SIZE-QTY PAIRS (e.g. "K-MAX-18 BK- 11x1-3 2x5-5"):
+      Output colour ("BLACK"), comma-separated sizes ("11X1, 2X5"), and comma-separated quantities ("3, 5") in the same order!
+    - KIDS "K —" DITTO PREFIX (e.g. "K — 222" or "K — 243" below "IG-222"):
+      Copy the base brand prefix from above with "K-" in front ("K-IG-222", "K-IG-243"), and remember "PHANTOM", "MAX", "TROPHY", "KGF-41", "S-44220".
+    - MULTI-LINE MATRIX & CROSSED-OUT SUB-VALUES:
+      If a line lists colours across the top (e.g. "IG-1201 BK BR GRY" with "MHD" crossed out) and sizes/qtys underneath with some crossed out (e.g. crossed-out "6x9-5", active "8x10-10 7x10-10 7x10-10"), IGNORE all crossed-out colours/sizes/qtys and output clean separate item objects for each active (non-crossed-out) combination!`;
 
             const payload = {
                 contents: [{
@@ -4468,6 +4503,7 @@ CRITICAL INSTRUCTIONS:
             sortPageGroups(pageGroups);
 
             let grandTotal = 0;
+            const tableFrag = document.createDocumentFragment();
 
             pageGroups.forEach((group, gIdx) => {
                 // Page Header Banner (keep display:table-cell on td so colspan="6" works cleanly)
@@ -4495,7 +4531,7 @@ CRITICAL INSTRUCTIONS:
                         </div>
                     </td>
                 `;
-                tbody.appendChild(pageHeaderTr);
+                tableFrag.appendChild(pageHeaderTr);
 
                 // Render editable rows for this page
                 const isCatalogActive = isCatalogMatchEnabled();
@@ -4640,7 +4676,7 @@ CRITICAL INSTRUCTIONS:
                             </button>
                         </td>
                     `;
-                    tbody.appendChild(tr);
+                    tableFrag.appendChild(tr);
                 });
 
                 // Distinct Page Subtotal Row for 1-Page Verification against Paper Order Pad
@@ -4661,10 +4697,12 @@ CRITICAL INSTRUCTIONS:
                         <span id="pageMatchBadge-${pageSafeId}">${getPageMatchStatusHtml(group.page, group.totalQty)}</span>
                     </td>
                 `;
-                tbody.appendChild(subtotalTr);
+                tableFrag.appendChild(subtotalTr);
 
                 grandTotal += group.totalQty;
             });
+
+            tbody.appendChild(tableFrag);
 
             document.getElementById('visibleBadge').innerText = `${rows.length} rows`;
             document.getElementById('footGrandTotal').innerText = `${grandTotal.toLocaleString()} Pairs`;
