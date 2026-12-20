@@ -101,9 +101,10 @@ window.matchCatalogArticle = function(raw) {
         }
     }
 
-    // 5. Bare 4-5 digit numeric code missing 'S-' or 'G-' prefix (e.g. "44216" -> "S-44216")
+    // 5. Bare 4-5 digit numeric code missing 'S-', 'G-', 'K-', 'L-', or 'IV-' (Ivanta) prefix
+    // (e.g. "44216" -> "S-44216", "14008" -> "IV-14008", "14007" -> "IV-14007")
     if (/^\d{4,5}$/.test(normKey) && window.MASTER_NORM_LOOKUP) {
-        for (const pfx of ['S', 'G', 'K', 'L']) {
+        for (const pfx of ['S', 'G', 'K', 'L', 'IV']) {
             if (window.MASTER_NORM_LOOKUP[pfx + normKey]) {
                 return window.MASTER_NORM_LOOKUP[pfx + normKey];
             }
@@ -119,6 +120,27 @@ window.matchCatalogArticle = function(raw) {
         if (alphaPart === 'GO' && window.MASTER_NORM_LOOKUP['G' + numPart]) {
             return window.MASTER_NORM_LOOKUP['G' + numPart];
         }
+        // Cursive "MARIO-39" misread as "MAX-039" (spurious leading 0 from 'o' in "mario")
+        if (alphaPart === 'MAX' && numPart.startsWith('0')) {
+            const strippedZero = numPart.replace(/^0+/, '');
+            if (strippedZero && window.MASTER_NORM_LOOKUP['MARIO' + strippedZero]) {
+                return window.MASTER_NORM_LOOKUP['MARIO' + strippedZero];
+            }
+        }
+        // Catalog spells "BARBIE" as "BARBY" (and most models carry "G-BARBY-*")
+        if (alphaPart.includes('BARBIE')) {
+            const asBarby = alphaPart.replace(/BARBIE/g, 'BARBY');
+            if (window.MASTER_NORM_LOOKUP[asBarby + numPart]) {
+                return window.MASTER_NORM_LOOKUP[asBarby + numPart];
+            }
+            if (!asBarby.startsWith('G') && window.MASTER_NORM_LOOKUP['G' + asBarby + numPart]) {
+                return window.MASTER_NORM_LOOKUP['G' + asBarby + numPart];
+            }
+        }
+        // Also resolve bare "BARBY-<num>" to "G-BARBY-<num>" when exact bare BARBY-<num> isn't in catalog
+        if (alphaPart === 'BARBY' && window.MASTER_NORM_LOOKUP['GBARBY' + numPart]) {
+            return window.MASTER_NORM_LOOKUP['GBARBY' + numPart];
+        }
         let bestMatch = null;
         let bestDist = 2; // strictly < 2 (i.e. 1)
         for (const [catNorm, catReal] of Object.entries(window.MASTER_NORM_LOOKUP)) {
@@ -133,6 +155,11 @@ window.matchCatalogArticle = function(raw) {
             }
         }
         if (bestMatch) return bestMatch;
+    }
+
+    // Handle bare "BARBIE" / "G-BARBIE" / "BARBY" with no trailing digits -> "G-BARBY"
+    if ((normKey === 'BARBIE' || normKey === 'GBARBIE' || normKey === 'BARBY') && window.MASTER_NORM_LOOKUP && window.MASTER_NORM_LOOKUP['GBARBY']) {
+        return window.MASTER_NORM_LOOKUP['GBARBY'];
     }
     
     // If not matched in catalog, return null (preserves user-typed articles)

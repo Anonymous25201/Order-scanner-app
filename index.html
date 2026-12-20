@@ -23,7 +23,7 @@
         }
     </script>
     <!-- Master Datasheet Catalog (7,580+ official models) -->
-    <script src="catalog_data.js?v=20261130_2"></script>
+    <script src="catalog_data.js?v=20261220_3"></script>
     <!-- FontAwesome 6 Icons -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
 
@@ -249,6 +249,50 @@
             bottom: max(100px, env(safe-area-inset-bottom) + 80px);
           }
         }
+      }
+
+      .excel-col-letter {
+        display: inline-block;
+        color: #2dd4bf;
+        font-weight: 800;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 10px;
+        margin-right: 4px;
+        opacity: 0.85;
+      }
+      .excel-row-num {
+        color: #64748b;
+        background: rgba(15, 23, 42, 0.55);
+        border-right: 1px solid rgba(51, 65, 85, 0.7);
+      }
+      #masterTable tbody tr.xl-active-row {
+        background: rgba(20, 184, 166, 0.08) !important;
+      }
+      #masterTable tbody tr.xl-active-row td.excel-row-num {
+        color: #5eead4 !important;
+        background: rgba(20, 184, 166, 0.16) !important;
+        font-weight: 800;
+      }
+      #masterTable thead th.xl-active-col-hdr {
+        background: rgba(20, 184, 166, 0.18) !important;
+        color: #5eead4 !important;
+        box-shadow: inset 0 -2px 0 #2dd4bf;
+      }
+      #masterTable tbody input.xl-selected-cell {
+        background: rgba(45, 212, 191, 0.18) !important;
+        border-color: #2dd4bf !important;
+        box-shadow: inset 0 0 0 1px rgba(45, 212, 191, 0.5);
+      }
+      .xl-sort-hdr {
+        cursor: pointer;
+        user-select: none;
+      }
+      .xl-sort-hdr:hover {
+        color: #5eead4;
+      }
+      #excelFormulaBar,
+      #excelStatusBar {
+        display: flex;
       }
     </style>
     <!-- QR Code library for remote shutter -->
@@ -904,6 +948,9 @@
                             <button id="btnFindReplaceToggle" type="button" onclick="toggleFindReplaceBar()" class="bg-amber-600/90 hover:bg-amber-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition shadow-sm active:scale-95" title="Find &amp; Replace across extracted table">
                                 <i class="fa-solid fa-arrow-right-arrow-left"></i> Find &amp; Replace
                             </button>
+                            <button id="btnExcelFilterToggle" type="button" onclick="toggleExcelFilterRow()" class="bg-slate-700 hover:bg-slate-600 text-slate-100 font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition shadow-sm active:scale-95" title="Toggle Excel Column Filters (Ctrl+Shift+L)">
+                                <i class="fa-solid fa-filter text-teal-400"></i> <span id="excelFilterToggleLabel">Filters</span>
+                            </button>
                         </div>
                         <datalist id="articleCatalogList"></datalist>
                         <div class="w-full sm:w-56 relative">
@@ -981,34 +1028,95 @@
                         </div>
 
                         <!-- Main Table View -->
-                        <div class="flex-1 min-w-0 overflow-x-auto max-h-[680px] custom-scrollbar">
+                        <div class="flex-1 min-w-0 flex flex-col">
+                            <!-- Excel Formula Bar (Dark Theme) -->
+                            <div id="excelFormulaBar" class="flex flex-wrap items-center gap-1.5 px-2 py-1.5 bg-slate-900 border-b border-slate-700 text-xs">
+                                <input id="excelNameBox" type="text" readonly value="B1" tabindex="-1" title="Active Cell Reference (F2 to edit formula bar)" class="w-14 text-center font-mono font-bold px-1.5 py-1 bg-slate-950 text-teal-300 border border-slate-700 rounded text-[11px]" />
+                                <span class="font-serif italic font-bold text-emerald-400 px-1.5 select-none">fx</span>
+                                <input id="excelFormulaInput" type="text" tabindex="-1" placeholder="Formula or value (e.g. =6+6, =SUM(E1:E5), =AVERAGE(6,12))..." class="flex-1 min-w-[180px] font-mono px-2 py-1 bg-slate-950 text-slate-100 placeholder-slate-500 border border-slate-700 rounded text-xs focus:outline-none focus:ring-2 focus:ring-teal-500" />
+                                <span id="excelFormulaPreview" class="hidden px-2 py-1 rounded bg-emerald-950/90 border border-emerald-600/60 text-emerald-300 font-mono font-bold text-[11px] whitespace-nowrap"></span>
+                                <button type="button" tabindex="-1" onclick="excelFillDownActive()" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-semibold text-[11px] whitespace-nowrap" title="Fill Down active cell or range (Ctrl+D)">
+                                    <i class="fa-solid fa-arrow-down-short-wide mr-1 text-teal-400"></i>Fill ↓
+                                </button>
+                                <button type="button" tabindex="-1" onclick="copyTableAsTSV()" class="px-2 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-white font-semibold text-[11px] whitespace-nowrap" title="Copy table as TSV to paste straight into Microsoft Excel (Ctrl+V)">
+                                    <i class="fa-regular fa-copy mr-1"></i>Copy TSV
+                                </button>
+                                <button type="button" tabindex="-1" onclick="promptPasteFromExcel()" class="px-2 py-1 rounded bg-teal-700 hover:bg-teal-600 text-white font-semibold text-[11px] whitespace-nowrap" title="Paste rows copied from Microsoft Excel (Ctrl+C → Paste)">
+                                    <i class="fa-solid fa-paste mr-1"></i>Paste Excel
+                                </button>
+                                <button type="button" tabindex="-1" onclick="toggleExcelShortcutsModal(true)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-teal-300 border border-slate-600 font-bold text-[11px] whitespace-nowrap" title="View all Excel keyboard shortcuts (F1 or Ctrl+/)">
+                                    <i class="fa-solid fa-keyboard mr-1"></i>Keys
+                                </button>
+                            </div>
+                            <div class="flex-1 min-w-0 overflow-x-auto max-h-[640px] custom-scrollbar">
                             <table class="w-full text-left text-xs border-collapse" id="masterTable">
                                 <thead class="bg-slate-950 text-slate-300 sticky top-0 z-10 uppercase tracking-wider font-semibold border-b border-slate-700">
                                     <tr>
-                                        <th class="py-2.5 px-2 whitespace-nowrap w-16">Page</th>
-                                        <th class="py-2.5 px-1.5 min-w-[175px]">Article No.</th>
-                                        <th class="py-2.5 px-1.5 min-w-[155px]">Colour</th>
-                                        <th class="py-2.5 px-1.5 min-w-[75px]">Size</th>
-                                        <th class="py-2.5 px-1.5 text-right min-w-[70px]">Qty</th>
-                                        <th class="py-2.5 px-1.5 text-center whitespace-nowrap min-w-[130px]">Action</th>
+                                        <th class="py-2.5 px-1.5 text-center whitespace-nowrap w-10">#</th>
+                                        <th data-xl-col="page" onclick="sortExcelColumn('page')" class="xl-sort-hdr py-2.5 px-2 whitespace-nowrap w-16" title="Click to sort by Page"><span class="excel-col-letter">A</span>Page <span id="xlSortIcon-page" class="text-[9px] text-slate-500"></span></th>
+                                        <th data-xl-col="article" onclick="sortExcelColumn('article')" class="xl-sort-hdr py-2.5 px-1.5 min-w-[175px]" title="Click to sort by Article No."><span class="excel-col-letter">B</span>Article No. <span id="xlSortIcon-article" class="text-[9px] text-slate-500"></span></th>
+                                        <th data-xl-col="colour" onclick="sortExcelColumn('colour')" class="xl-sort-hdr py-2.5 px-1.5 min-w-[155px]" title="Click to sort by Colour"><span class="excel-col-letter">C</span>Colour <span id="xlSortIcon-colour" class="text-[9px] text-slate-500"></span></th>
+                                        <th data-xl-col="size" onclick="sortExcelColumn('size')" class="xl-sort-hdr py-2.5 px-1.5 min-w-[75px]" title="Click to sort by Size"><span class="excel-col-letter">D</span>Size <span id="xlSortIcon-size" class="text-[9px] text-slate-500"></span></th>
+                                        <th data-xl-col="qty" onclick="sortExcelColumn('qty')" class="xl-sort-hdr py-2.5 px-1.5 text-right min-w-[70px]" title="Click to sort by Qty"><span class="excel-col-letter">E</span>Qty <span id="xlSortIcon-qty" class="text-[9px] text-slate-500"></span></th>
+                                        <th data-xl-col="action" class="py-2.5 px-1.5 text-center whitespace-nowrap min-w-[100px]"><span class="excel-col-letter">F</span>Action</th>
+                                    </tr>
+                                    <tr id="excelFilterRow" class="hidden bg-slate-900/95 border-t border-slate-700/80 normal-case font-normal">
+                                        <th class="py-1 px-1 text-center">
+                                            <button type="button" tabindex="-1" onclick="clearExcelFilters()" class="text-slate-400 hover:text-rose-400 px-1 py-0.5 rounded transition" title="Clear all filters">
+                                                <i class="fa-solid fa-filter-circle-xmark text-xs"></i>
+                                            </button>
+                                        </th>
+                                        <th class="py-1 px-1">
+                                            <select id="xlFilterPage" tabindex="-1" onchange="filterTable()" class="w-full bg-slate-950 text-slate-200 border border-slate-700 rounded px-1 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-teal-500">
+                                                <option value="">All</option>
+                                            </select>
+                                        </th>
+                                        <th class="py-1 px-1">
+                                            <input type="text" id="xlFilterArticle" tabindex="-1" oninput="filterTable()" placeholder="Filter article..." class="w-full bg-slate-950 text-slate-200 placeholder-slate-500 border border-slate-700 rounded px-1.5 py-1 text-[11px] uppercase focus:outline-none focus:ring-1 focus:ring-teal-500" />
+                                        </th>
+                                        <th class="py-1 px-1">
+                                            <input type="text" id="xlFilterColour" tabindex="-1" oninput="filterTable()" placeholder="Filter colour..." class="w-full bg-slate-950 text-slate-200 placeholder-slate-500 border border-slate-700 rounded px-1.5 py-1 text-[11px] uppercase focus:outline-none focus:ring-1 focus:ring-teal-500" />
+                                        </th>
+                                        <th class="py-1 px-1">
+                                            <input type="text" id="xlFilterSize" tabindex="-1" oninput="filterTable()" placeholder="Size..." class="w-full bg-slate-950 text-slate-200 placeholder-slate-500 border border-slate-700 rounded px-1.5 py-1 text-[11px] uppercase focus:outline-none focus:ring-1 focus:ring-teal-500" />
+                                        </th>
+                                        <th class="py-1 px-1">
+                                            <input type="text" id="xlFilterQty" tabindex="-1" oninput="filterTable()" placeholder=">6, =12" title="Examples: 12, >6, >=12, <10, 6-12" class="w-full text-right bg-slate-950 text-emerald-300 placeholder-slate-500 border border-slate-700 rounded px-1.5 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-teal-500" />
+                                        </th>
+                                        <th class="py-1 px-1 text-center">
+                                            <button type="button" tabindex="-1" onclick="clearExcelFilters()" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 text-[10px] font-semibold whitespace-nowrap">Clear</button>
+                                        </th>
                                     </tr>
                                 </thead>
                                 <tbody id="tableBody" class="divide-y divide-slate-700/60 text-slate-300 font-medium">
                                     <tr id="emptyRow">
-                                        <td colspan="6" class="text-center py-12 text-slate-500">
+                                        <td colspan="7" class="text-center py-12 text-slate-500">
                                             <i class="fa-solid fa-folder-open text-3xl mb-2 block text-slate-600"></i>
-                                            Upload photos, import a PDF, or tap Mobile Camera to start scanning.
+                                            Upload photos, import a PDF, tap Mobile Camera, or paste rows from Excel.
                                         </td>
                                     </tr>
                                 </tbody>
                                 <tfoot class="bg-slate-950/90 font-bold text-slate-100 border-t border-slate-700 sticky bottom-0">
                                     <tr>
-                                        <td colspan="4" class="py-3 px-4 text-right uppercase text-xs tracking-wider">Grand Total Quantity:</td>
+                                        <td colspan="5" class="py-3 px-4 text-right uppercase text-xs tracking-wider">Grand Total Quantity:</td>
                                         <td class="py-3 px-4 text-right text-sm text-emerald-400 font-black" id="footGrandTotal">0 Pairs</td>
                                         <td></td>
                                     </tr>
                                 </tfoot>
                             </table>
+                            </div>
+                            <!-- Excel Live Status Bar -->
+                            <div id="excelStatusBar" class="flex flex-wrap items-center justify-between gap-2 px-3 py-1 bg-slate-900 border-t border-slate-700 text-[11px] text-slate-300 font-mono">
+                                <span id="excelStatusHint">Ready • Arrows: 2D Nav • Tab: Fields Only • Shift+↑/↓: Select Range • Ctrl+D Fill • Ctrl+Shift+L Filters • F1 Keys</span>
+                                <div class="flex flex-wrap items-center gap-3 font-semibold">
+                                    <span id="xlSelStatsBadge" class="hidden px-2 py-0.5 rounded bg-teal-950 border border-teal-500/60 text-teal-300"></span>
+                                    <span>Count: <b id="xlStatCount">0</b></span>
+                                    <span>Sum: <b id="xlStatSum">0</b></span>
+                                    <span>Avg: <b id="xlStatAvg">0</b></span>
+                                    <span>Min: <b id="xlStatMin">0</b></span>
+                                    <span>Max: <b id="xlStatMax">0</b></span>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -2942,8 +3050,9 @@ if (isIvCamActive) {
             document.getElementById('btnStartScan').disabled = uploadedFiles.length === 0;
         }
 
-        // --- UNDO / REVERT HISTORY STACK (Ctrl + Z) ---
+        // --- UNDO / REDO HISTORY STACK (Ctrl + Z / Ctrl + Y) ---
         const undoStack = [];
+        const redoStack = [];
         const MAX_UNDO_STEPS = 30;
 
         function updateUndoButton() {
@@ -2959,6 +3068,7 @@ if (isIvCamActive) {
             try {
                 undoStack.push(JSON.parse(JSON.stringify(masterRows)));
                 if (undoStack.length > MAX_UNDO_STEPS) undoStack.shift();
+                redoStack.length = 0;
                 updateUndoButton();
             } catch (e) {}
         }
@@ -2968,23 +3078,44 @@ if (isIvCamActive) {
                 showToast("Nothing to revert.");
                 return;
             }
+            try { redoStack.push(JSON.parse(JSON.stringify(masterRows))); } catch (e) {}
             masterRows = undoStack.pop();
             saveState();
-            renderTable(masterRows);
+            filterTable();
             updateStats();
             updateUndoButton();
-            showToast("↺ Reverted last change");
+            showToast("↺ Undid last change (Ctrl+Y to redo)");
+        }
+
+        function redoLastChange() {
+            if (redoStack.length === 0) {
+                showToast("Nothing to redo.");
+                return;
+            }
+            try { undoStack.push(JSON.parse(JSON.stringify(masterRows))); } catch (e) {}
+            masterRows = redoStack.pop();
+            saveState();
+            filterTable();
+            updateStats();
+            updateUndoButton();
+            showToast("↻ Redid last change");
         }
 
         document.addEventListener('keydown', (e) => {
+            const active = document.activeElement;
+            const isTableCell = active && active.dataset && active.dataset.col;
+            const isOtherInput = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') && !isTableCell;
             if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
-                const active = document.activeElement;
-                const isTableCell = active && active.dataset && active.dataset.col;
-                const isOtherInput = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') && !isTableCell;
                 if (isOtherInput) return;
                 if (undoStack.length > 0) {
                     e.preventDefault();
                     undoLastChange();
+                }
+            } else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) {
+                if (isOtherInput) return;
+                if (redoStack.length > 0) {
+                    e.preventDefault();
+                    redoLastChange();
                 }
             }
         });
@@ -3584,7 +3715,7 @@ if (isIvCamActive) {
             const slashColours = (colours.length === 1 && item.colour && item.colour.includes('/'))
                 ? item.colour.split('/').map(c => c.trim()).filter(Boolean)
                 : [];
-            const effectiveColours = (colours.length === 1 && slashColours.length > 1 && (!isExactDualCatalogColor || qtys.length === slashColours.length))
+            const effectiveColours = (colours.length === 1 && slashColours.length > 1 && qtys.length > 1 && qtys.length === slashColours.length && !isExactDualCatalogColor)
                 ? slashColours
                 : colours;
 
@@ -3730,11 +3861,12 @@ CRITICAL INSTRUCTIONS:
        - Expand "Sl" or "Sl-" + number ONLY to "SLIDER-" (e.g. "Sl - 436" -> "SLIDER-436", "Slider 434" -> "SLIDER-434"). Do NOT prepend "SLIDER-" when "SLIDE" / "SLIDES" is followed by another named model like "FINE-53" ("SLIDE FINE-53" -> "FINE-53").
        - "Evg" means "EVG-".
        - Strip leading "I-" / "I." brand prefix (except "I-PLUS-..."), e.g. "I-K.G.F-04" -> "KGF-04", "I-4259" -> "4259", "I-5404" -> "5404", "I-Ortho-Care" -> "ORTHO CARE", "I-Ortho-06" -> "ORTHO-06".
-       - Watch out for handwritten digits & prefixes: "5" can look like "S", "4" can look like "h"/"u", handwritten "G." / "Go-" / "G0-" before digits (e.g. "Go 3139", "G.3138", "Go 11611", "Go 11613", "Go 12417") is ALWAYS "G-" (e.g. "G-3139", "G-3138", "G-11611", "G-11613", "G-12417") — NEVER "GO-". Looped "Ig-"/"IY-"/"IJ-" before digits (e.g. "Ig-801", "Iy-428", "K-Iy-230") is ALWAYS "IG-" / "K-IG-" (e.g. "IG-801", "IG-428", "K-IG-230"). Also recognize "K-CLS-", "CLS-", "KGF-", "JAVA-", "MARIO-", "REENA-", "K-PHANTOM-", "TROPHY-", "TAJ-", "FLIGHT-", "ZUDIO-", "KARAK".
+       - Watch out for handwritten digits & prefixes: "5" can look like "S", "4" can look like "h"/"u", handwritten "G." / "Go-" / "G0-" before digits (e.g. "Go 3139", "G.3138", "Go 11611", "Go 11613", "Go 12417") is ALWAYS "G-" (e.g. "G-3139", "G-3138", "G-11611", "G-11613", "G-12417") — NEVER "GO-". Looped "Ig-"/"IY-"/"IJ-" before digits (e.g. "Ig-801", "Iy-428", "K-Iy-230") is ALWAYS "IG-" / "K-IG-" (e.g. "IG-801", "IG-428", "K-IG-230"). Cursive "mario" + number (where looped "r"+"i"+"o" can look like "x"+"0" or "max 0", e.g. "mario 39") is ALWAYS "MARIO-" (e.g. "MARIO-39") — NEVER "MAX-039"! Also recognize "K-CLS-", "CLS-", "KGF-", "JAVA-", "MARIO-", "REENA-", "PERFECT-", "K-PERFECT-", "K-PHANTOM-", "TROPHY-", "TAJ-", "FLIGHT-", "ZUDIO-", "KARAK".
        - Read small cursive names carefully against Indus Footwear models such as "ORTHO FRESH", "ORTHO CARE", "HEALTH PLUS", "KGF-04", "BLUFF-01", "VIRAT-22", "WM-88", "YAHOO-172", "5404". Never guess "ACUPRESS" when "Ortho fresh" is written.
    - "colour":
      * ALL COLOURS IN UPPERCASE SHORT FORMS: e.g. "MIX", "BLACK", "CHERRY", "BROWN", "TAN", "BROWN/TAN", "FIG", "WHITE", "N.BLUE", "D.GREY", "L.GREY", "MEHANDI", "GRAPE", "ONION".
-     * PLUS (+) OR COMMA-SEPARATED MULTI-COLOR ROWS (e.g. "BL+BR", "TAN+BK", "MHD+BRN", "BK, Br, tn"): ALWAYS output them comma-separated ("BLUE, BROWN", "TAN, BLACK", "MEHANDI, BROWN", "BLACK, BROWN, TAN") so each color splits into its own row! NEVER turn "+" into "/" for two separate colours. Only use slash ("BLACK/G.BLUE") for dual-tone single shoes written with hyphen/slash ("BK-G.BL").
+     * SLASH (/) DUAL-TONE COLOURS (e.g. "Red/BK", "BK/BR", "BR/TN", "BK-G.BL"): ALWAYS keep the slash ("RED/BLACK", "BLACK/BROWN", "BROWN/TAN", "BLACK/G.BLUE") — NEVER turn "/" into a comma ","!
+     * PLUS (+) OR COMMA-SEPARATED MULTI-COLOR ROWS (e.g. "BL+BR", "TAN+BK", "MHD+BRN", "BK, Br, tn"): ALWAYS output them comma-separated ("BLUE, BROWN", "TAN, BLACK", "MEHANDI, BROWN", "BLACK, BROWN, TAN") so each color splits into its own row! NEVER turn "+" into "/" for two separate colours.
      * ABBREVIATIONS & HANDWRITING: "DK"/"OK"/"BK"/"B.K"/"BLK" -> "BLACK"; "DN"/"DM"/"DR"/"BR"/"BRN" -> "BROWN"; "T1"/"TR"/"TN" -> "TAN"; "N.BL"/"NAVY BLUE" -> "N.BLUE"; "D.GRY"/"DARK GREY" -> "D.GREY"; "L.GRY"/"LIGHT GREY" -> "L.GREY"; "MHD" -> "MEHANDI"; "P.GRN"/"P.GREEN" -> "PEACOCK GREEN"; "GRP" -> "GRAPE" (NOT GREY); "MT" -> "MINT"; "BG" -> "BEIGE"; "PCH" -> "PEACH"; "CHR" -> "CHERRY"; "G.BL" -> "G.BLUE".
      * EXCLUSION NOTES REMOVAL: Do NOT include packing exclusion notes like "(P. 405 नही)", "(P.405 nahi)", "(डाक नही)", "(Dk नही)", "(P.407 नही)", "P.900 नही" in the colour! Omit them completely.
      * NO "M/P": There is no colour named "M/P", "Mip", or "M.P" — it is always "MIX".
@@ -3850,6 +3982,8 @@ CRITICAL INSTRUCTIONS:
         function updateCell(id, field, val) {
             const row = masterRows.find(r => r.id === id);
             if (!row) return;
+            const prevArticleKey = field === 'article' ? String(row.article || '').trim().toUpperCase() : '';
+            const rowPageKey = row.page || 'Page 1';
             pushUndoState();
 
             let cleanVal = (val || "").trim();
@@ -3909,6 +4043,46 @@ CRITICAL INSTRUCTIONS:
                 updateArticleBadge(id, cleanVal);
                 updateColorDatalistForRow(id, cleanVal);
                 updateColorBadge(id, cleanVal, row.colour);
+
+                // Auto-sync all other rows on the same page that share the exact same old article (e.g. split multi-color / multi-size rows)
+                const newArtKey = String(cleanVal || '').trim().toUpperCase();
+                if (prevArticleKey && newArtKey && prevArticleKey !== newArtKey) {
+                    let syncedCount = 0;
+                    masterRows.forEach(other => {
+                        if (other.id === id) return;
+                        if ((other.page || 'Page 1') !== rowPageKey) return;
+                        if (String(other.article || '').trim().toUpperCase() !== prevArticleKey) return;
+
+                        let siblingVal = cleanVal;
+                        if (window.resolveCatalogArticleWithSize && other.size) {
+                            siblingVal = window.resolveCatalogArticleWithSize(siblingVal, other.size);
+                        }
+                        other.article = siblingVal;
+                        const sibArtInp = document.getElementById(`artInput-${other.id}`);
+                        if (sibArtInp) {
+                            sibArtInp.value = siblingVal;
+                            sibArtInp.title = siblingVal;
+                        }
+                        if (isCatalogMatchEnabled() && window.MASTER_CATALOG_ITEMS) {
+                            const catInfo = window.MASTER_CATALOG_ITEMS[siblingVal.toUpperCase()];
+                            if (catInfo && window.matchCatalogColor && other.colour && other.colour !== '-') {
+                                const matchedCol = window.matchCatalogColor(siblingVal, expandColourValue(other.colour));
+                                if (matchedCol && matchedCol !== other.colour) {
+                                    other.colour = matchedCol;
+                                    const sibColInp = document.getElementById(`colourInput-${other.id}`);
+                                    if (sibColInp) sibColInp.value = matchedCol;
+                                }
+                            }
+                        }
+                        updateArticleBadge(other.id, siblingVal);
+                        updateColorDatalistForRow(other.id, siblingVal);
+                        updateColorBadge(other.id, siblingVal, other.colour);
+                        syncedCount++;
+                    });
+                    if (syncedCount > 0) {
+                        showToast(`✓ Updated ${prevArticleKey} → ${cleanVal} (${syncedCount + 1} rows on ${rowPageKey})`);
+                    }
+                }
             } else if (field === 'colour') {
                 updateColorBadge(id, row.article, cleanVal);
             } else if (field === 'size') {
@@ -3979,14 +4153,33 @@ CRITICAL INSTRUCTIONS:
             if (!row) return;
             if (finalize) pushUndoState();
 
-            // Keep quantity input strictly numeric (allow '+' while typing, resolve to pure number on change)
-            const sanitized = String(val || "").replace(/[^0-9+]/g, '');
+            const rawStr = String(val ?? "").trim();
+            const isExcelFormula = rawStr.startsWith('=') || /[*\-/(A-Za-z]/.test(rawStr);
             const qtyInp = document.getElementById(`qtyInput-${id}`);
-            if (qtyInp && !finalize && qtyInp.value !== sanitized) {
-                qtyInp.value = sanitized;
+
+            let evaluated = 0;
+            let sanitized = rawStr;
+            if (isExcelFormula) {
+                if (finalize) {
+                    const fRes = evalExcelQtyFormula(rawStr);
+                    evaluated = (fRes !== null && isFinite(fRes)) ? Math.max(0, Math.round(fRes)) : evalQtyString(rawStr);
+                    row.qtyFormula = rawStr.startsWith('=') ? rawStr : '';
+                    sanitized = String(evaluated);
+                } else {
+                    const fRes = evalExcelQtyFormula(rawStr);
+                    evaluated = (fRes !== null && isFinite(fRes)) ? Math.max(0, Math.round(fRes)) : (parseInt(row.qty, 10) || 0);
+                    row.qtyFormula = rawStr.startsWith('=') ? rawStr : '';
+                }
+            } else {
+                // Keep plain quantity input strictly numeric (allow '+' while typing, resolve to pure number on change)
+                sanitized = rawStr.replace(/[^0-9+]/g, '');
+                if (qtyInp && !finalize && qtyInp.value !== sanitized) {
+                    qtyInp.value = sanitized;
+                }
+                evaluated = evalQtyString(sanitized);
+                if (finalize) row.qtyFormula = '';
             }
 
-            const evaluated = evalQtyString(sanitized);
             row.qty = evaluated;
             row.rawQty = finalize ? String(evaluated) : sanitized;
             if (finalize && qtyInp) {
@@ -4014,6 +4207,11 @@ CRITICAL INSTRUCTIONS:
             if (footEl) footEl.innerText = `${grandTotal.toLocaleString()} Pairs`;
             const statEl = document.getElementById('statTotalQty');
             if (statEl) statEl.innerText = `${grandTotal.toLocaleString()} Pairs`;
+
+            if (typeof updateExcelStatusBar === 'function') updateExcelStatusBar();
+            if (typeof syncExcelFormulaBar === 'function' && activeExcelCell && activeExcelCell.rowId === id && activeExcelCell.col === 'qty') {
+                syncExcelFormulaBar();
+            }
 
             // Update split button visibility only if multi-color (12/18 with '/' or MIX), keep single-color 12/18 unsplit
             const splitBtnContainer = document.getElementById(`splitBtnWrap-${id}`);
@@ -4358,16 +4556,69 @@ CRITICAL INSTRUCTIONS:
             if (!tbody || tbody._keyboardNavBound) return;
             tbody._keyboardNavBound = true;
 
-            // Auto-sync Side-by-Side Image Preview when user focuses any row in the table
+            // Auto-sync Side-by-Side Image Preview & Excel Formula Bar when user focuses any cell in the table
             tbody.addEventListener('focusin', (e) => {
-                if (!sidePreviewOpen) return;
                 const target = e.target;
                 const rowId = target && target.dataset && target.dataset.rowId;
-                if (!rowId) return;
+                const col = target && target.dataset && target.dataset.col;
+                if (rowId && col && typeof setActiveExcelCell === 'function') {
+                    const rowNum = parseInt(target.dataset.excelRow, 10) || 1;
+                    setActiveExcelCell(rowId, col, rowNum);
+                }
+                if (!sidePreviewOpen || !rowId) return;
                 const row = masterRows.find(r => r.id === rowId);
                 if (row && row.page && row.page !== sidePreviewPage) {
                     sidePreviewPage = row.page;
                     renderSidePreview();
+                }
+            });
+
+            // Shift+Click selects a vertical range in the same column (Excel range selection)
+            tbody.addEventListener('mousedown', (e) => {
+                const target = e.target;
+                if (!target || !target.dataset || !target.dataset.col) return;
+                const rowId = target.dataset.rowId;
+                const col = target.dataset.col;
+                if (e.shiftKey && typeof setExcelRangeTo === 'function' && activeExcelCell.rowId && activeExcelCell.col === col) {
+                    e.preventDefault();
+                    setExcelRangeTo(rowId, col);
+                    target.focus();
+                } else if (typeof clearExcelRange === 'function') {
+                    clearExcelRange(rowId, col);
+                }
+            });
+
+            // Sync Formula Bar live while typing in table cells
+            tbody.addEventListener('input', (e) => {
+                const target = e.target;
+                if (target && target.dataset && target.dataset.col && typeof syncExcelFormulaBar === 'function') {
+                    if (activeExcelCell && activeExcelCell.rowId === target.dataset.rowId && activeExcelCell.col === target.dataset.col) {
+                        const fInput = document.getElementById('excelFormulaInput');
+                        if (fInput && document.activeElement !== fInput) {
+                            fInput.value = target.value;
+                            if (typeof updateFormulaPreview === 'function') updateFormulaPreview(target.value);
+                        }
+                    }
+                }
+            });
+
+            // Copy selected range as TSV (Ctrl+C) when multiple cells are selected
+            tbody.addEventListener('copy', (e) => {
+                if (typeof copyExcelRangeAsTSV === 'function' && copyExcelRangeAsTSV(e)) {
+                    return;
+                }
+            });
+
+            // Direct multi-row TSV paste from Microsoft Excel
+            tbody.addEventListener('paste', (e) => {
+                const text = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+                if (text && (text.includes('\t') || text.trim().includes('\n'))) {
+                    e.preventDefault();
+                    if (typeof importTSVText === 'function') {
+                        const targetRowId = e.target && e.target.dataset && e.target.dataset.rowId;
+                        const row = targetRowId ? masterRows.find(r => r.id === targetRowId) : null;
+                        importTSVText(text, row ? row.page : undefined);
+                    }
                 }
             });
 
@@ -4377,22 +4628,87 @@ CRITICAL INSTRUCTIONS:
 
                 const col = target.dataset.col;
                 const rowId = target.dataset.rowId;
+                const colOrder = ['article', 'colour', 'size', 'qty'];
+                const visIds = typeof getVisibleRowIds === 'function' ? getVisibleRowIds() : masterRows.map(r => r.id);
+                const visIdx = visIds.indexOf(rowId);
+                const colIdx = colOrder.indexOf(col);
 
+                const isAtStart = (target.selectionStart === 0 && target.selectionEnd === 0);
+                const isAtEnd = (target.selectionStart === target.value.length && target.selectionEnd === target.value.length);
+                const isAllSelected = (target.selectionStart === 0 && target.selectionEnd === target.value.length);
+
+                // F2: jump to Excel Formula Bar
+                if (e.key === 'F2') {
+                    const fInput = document.getElementById('excelFormulaInput');
+                    if (fInput) {
+                        e.preventDefault();
+                        fInput.focus();
+                        fInput.select();
+                    }
+                    return;
+                }
+
+                // Alt+ArrowDown: open dropdown list (Excel shortcut)
+                if (e.altKey && e.key === 'ArrowDown' && (col === 'article' || col === 'colour')) {
+                    e.preventDefault();
+                    openCellDropdown(rowId, col, target, col === 'colour' ? '' : target.value);
+                    return;
+                }
+
+                // Alt+Enter: open dropdown on Article/Colour, or split carton on Qty
+                if (e.altKey && e.key === 'Enter') {
+                    e.preventDefault();
+                    if (col === 'article' || col === 'colour') {
+                        openCellDropdown(rowId, col, target, col === 'colour' ? '' : target.value);
+                    } else if (col === 'qty' && typeof splitRowCarton === 'function') {
+                        splitRowCarton(rowId);
+                    }
+                    return;
+                }
+
+                // Ctrl+Shift+D: duplicate entire row below
+                if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'd') {
+                    e.preventDefault();
+                    closeCellDropdown();
+                    if (typeof duplicateRow === 'function') duplicateRow(rowId);
+                    return;
+                }
+
+                // Ctrl+Plus / Ctrl+Shift+=: insert blank row below active row
+                if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === '+' || (e.key === '=' && e.shiftKey))) {
+                    e.preventDefault();
+                    closeCellDropdown();
+                    if (typeof insertRowAfter === 'function') insertRowAfter(rowId);
+                    return;
+                }
+
+                // Ctrl+Minus: delete active row and move focus cleanly
+                if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key === '-') {
+                    e.preventDefault();
+                    closeCellDropdown();
+                    const nextFocusId = (visIdx !== -1 && visIdx < visIds.length - 1) ? visIds[visIdx + 1] : (visIdx > 0 ? visIds[visIdx - 1] : null);
+                    deleteRow(rowId);
+                    if (nextFocusId) setTimeout(() => focusRowCell(nextFocusId, col), 20);
+                    showToast('Deleted row (Ctrl+Z to undo)');
+                    return;
+                }
+
+                // Dropdown keyboard navigation
                 const ddMenu = document.getElementById('cellDropdownMenu');
                 const ddOpen = cellDropdownState.open && ddMenu && !ddMenu.classList.contains('hidden');
                 if (ddOpen && (col === 'article' || col === 'colour')) {
                     const ddBtns = ddMenu.querySelectorAll('button[data-pick-val]');
-                    if (e.key === 'ArrowDown' && ddBtns.length > 0) {
+                    if (e.key === 'ArrowDown' && !e.shiftKey && !e.ctrlKey && ddBtns.length > 0) {
                         e.preventDefault();
                         const next = cellDropdownState.index < 0 ? 0 : (cellDropdownState.index + 1) % ddBtns.length;
                         setCellDropdownActive(next);
                         return;
-                    } else if (e.key === 'ArrowUp' && ddBtns.length > 0) {
+                    } else if (e.key === 'ArrowUp' && !e.shiftKey && !e.ctrlKey && ddBtns.length > 0) {
                         e.preventDefault();
                         const prev = cellDropdownState.index <= 0 ? ddBtns.length - 1 : cellDropdownState.index - 1;
                         setCellDropdownActive(prev);
                         return;
-                    } else if (e.key === 'Enter' && cellDropdownState.index >= 0 && cellDropdownState.index < ddBtns.length) {
+                    } else if (e.key === 'Enter' && !e.shiftKey && cellDropdownState.index >= 0 && cellDropdownState.index < ddBtns.length) {
                         e.preventDefault();
                         pickCellDropdownOption(cellDropdownState.index);
                         if (col === 'article') focusRowCell(rowId, 'colour');
@@ -4407,38 +4723,178 @@ CRITICAL INSTRUCTIONS:
                     }
                 }
 
+                // Escape: clear multi-cell selection
+                if (e.key === 'Escape') {
+                    if (typeof hasMultiExcelSelection === 'function' && hasMultiExcelSelection()) {
+                        e.preventDefault();
+                        clearExcelRange(rowId, col);
+                        return;
+                    }
+                }
+
+                // Delete: clear multi-cell range selection (single Undo step)
+                if (e.key === 'Delete' && typeof hasMultiExcelSelection === 'function' && hasMultiExcelSelection()) {
+                    e.preventDefault();
+                    clearSelectedExcelCells();
+                    return;
+                }
+
+                // Ctrl+D: Fill Down (fills entire range if multi-selected, else copies from row above)
+                if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'd') {
+                    e.preventDefault();
+                    closeCellDropdown();
+                    if (typeof hasMultiExcelSelection === 'function' && hasMultiExcelSelection()) {
+                        excelFillDownRange();
+                        return;
+                    }
+                    if (visIdx > 0) {
+                        const aboveRow = masterRows.find(r => r.id === visIds[visIdx - 1]);
+                        if (aboveRow) {
+                            const val = aboveRow[col] !== undefined && aboveRow[col] !== null ? String(aboveRow[col]) : '';
+                            target.value = val;
+                            if (col === 'qty') updateCellQty(rowId, val, true);
+                            else updateCell(rowId, col, val);
+                            target.select();
+                            showToast(`✓ Filled ${col} down from above`);
+                        }
+                    } else {
+                        showToast('No visible row above to copy from');
+                    }
+                    return;
+                }
+
+                // Tab / Shift+Tab: strictly move between data input fields (never land on buttons)
+                if (e.key === 'Tab') {
+                    e.preventDefault();
+                    closeCellDropdown();
+                    if (typeof clearExcelRange === 'function') clearExcelRange();
+                    if (target.onchange) target.onchange();
+                    if (colIdx === -1 || visIdx === -1) return;
+                    if (!e.shiftKey) {
+                        if (colIdx < colOrder.length - 1) focusRowCell(rowId, colOrder[colIdx + 1]);
+                        else if (visIdx < visIds.length - 1) focusRowCell(visIds[visIdx + 1], colOrder[0]);
+                    } else {
+                        if (colIdx > 0) focusRowCell(rowId, colOrder[colIdx - 1]);
+                        else if (visIdx > 0) focusRowCell(visIds[visIdx - 1], colOrder[colOrder.length - 1]);
+                    }
+                    return;
+                }
+
+                // Ctrl+Home / Ctrl+End: jump to first cell (B1) or last cell (E<last>)
+                if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'Home' || e.key === 'End')) {
+                    e.preventDefault();
+                    closeCellDropdown();
+                    if (typeof clearExcelRange === 'function') clearExcelRange();
+                    if (target.onchange) target.onchange();
+                    if (visIds.length > 0) {
+                        if (e.key === 'Home') focusRowCell(visIds[0], 'article');
+                        else focusRowCell(visIds[visIds.length - 1], 'qty');
+                    }
+                    return;
+                }
+
+                // Home / End (when all text selected): jump to Article or Qty of current row
+                if (!e.ctrlKey && !e.altKey && !e.shiftKey && isAllSelected && (e.key === 'Home' || e.key === 'End')) {
+                    e.preventDefault();
+                    closeCellDropdown();
+                    if (target.onchange) target.onchange();
+                    focusRowCell(rowId, e.key === 'Home' ? 'article' : 'qty');
+                    return;
+                }
+
+                // PageUp / PageDown: jump 10 visible rows up / down in same column
+                if (!e.ctrlKey && !e.altKey && (e.key === 'PageUp' || e.key === 'PageDown')) {
+                    if (visIds.length > 0 && visIdx !== -1) {
+                        e.preventDefault();
+                        closeCellDropdown();
+                        if (typeof clearExcelRange === 'function') clearExcelRange();
+                        if (target.onchange) target.onchange();
+                        const destIdx = e.key === 'PageUp' ? Math.max(0, visIdx - 10) : Math.min(visIds.length - 1, visIdx + 10);
+                        focusRowCell(visIds[destIdx], col);
+                    }
+                    return;
+                }
+
+                // Ctrl+ArrowUp / Ctrl+ArrowDown: Excel jump to first / last visible row in same column
+                if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+                    e.preventDefault();
+                    closeCellDropdown();
+                    if (typeof clearExcelRange === 'function') clearExcelRange();
+                    if (target.onchange) target.onchange();
+                    if (visIds.length > 0) {
+                        const destId = e.key === 'ArrowUp' ? visIds[0] : visIds[visIds.length - 1];
+                        focusRowCell(destId, col);
+                    }
+                    return;
+                }
+
+                // Shift+ArrowUp / Shift+ArrowDown: extend/shrink vertical range selection
+                if (e.shiftKey && !e.ctrlKey && !e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+                    if (visIdx !== -1) {
+                        const nextIdx = e.key === 'ArrowUp' ? Math.max(0, visIdx - 1) : Math.min(visIds.length - 1, visIdx + 1);
+                        if (nextIdx !== visIdx) {
+                            e.preventDefault();
+                            if (typeof setExcelRangeTo === 'function') setExcelRangeTo(visIds[nextIdx], col);
+                            const el = document.getElementById(`${col === 'article' ? 'art' : col}Input-${visIds[nextIdx]}`);
+                            if (el) { el.focus(); el.select && el.select(); }
+                        }
+                    }
+                    return;
+                }
+
+                // ArrowLeft / ArrowRight: true 2D Excel navigation when at text edge or all selected
+                if (!e.ctrlKey && !e.altKey && !e.shiftKey && e.key === 'ArrowLeft' && (isAllSelected || isAtStart)) {
+                    e.preventDefault();
+                    closeCellDropdown();
+                    if (typeof clearExcelRange === 'function') clearExcelRange();
+                    if (target.onchange) target.onchange();
+                    if (colIdx > 0) focusRowCell(rowId, colOrder[colIdx - 1]);
+                    else if (visIdx > 0) focusRowCell(visIds[visIdx - 1], colOrder[colOrder.length - 1]);
+                    return;
+                }
+                if (!e.ctrlKey && !e.altKey && !e.shiftKey && e.key === 'ArrowRight' && (isAllSelected || isAtEnd)) {
+                    e.preventDefault();
+                    closeCellDropdown();
+                    if (typeof clearExcelRange === 'function') clearExcelRange();
+                    if (target.onchange) target.onchange();
+                    if (colIdx < colOrder.length - 1) focusRowCell(rowId, colOrder[colIdx + 1]);
+                    else if (visIdx !== -1 && visIdx < visIds.length - 1) focusRowCell(visIds[visIdx + 1], colOrder[0]);
+                    return;
+                }
+
+                // Enter / Shift+Enter
                 if (e.key === 'Enter') {
                     e.preventDefault();
+                    if (typeof clearExcelRange === 'function') clearExcelRange();
                     if (target.onchange) target.onchange();
-
-                    if (col === 'article') {
-                        focusRowCell(rowId, 'colour');
-                    } else if (col === 'colour') {
-                        focusRowCell(rowId, 'size');
-                    } else if (col === 'size') {
-                        focusRowCell(rowId, 'qty');
-                    } else if (col === 'qty') {
-                        const currentIdx = masterRows.findIndex(r => r.id === rowId);
-                        if (currentIdx !== -1 && currentIdx < masterRows.length - 1) {
-                            const nextRow = masterRows[currentIdx + 1];
-                            focusRowCell(nextRow.id, 'article');
-                        } else if (currentIdx === masterRows.length - 1) {
-                            addNewRow(masterRows[currentIdx].page);
+                    if (e.shiftKey) {
+                        if (visIdx > 0) focusRowCell(visIds[visIdx - 1], col);
+                        return;
+                    }
+                    if (col === 'article') focusRowCell(rowId, 'colour');
+                    else if (col === 'colour') focusRowCell(rowId, 'size');
+                    else if (col === 'size') focusRowCell(rowId, 'qty');
+                    else if (col === 'qty') {
+                        if (visIdx !== -1 && visIdx < visIds.length - 1) {
+                            focusRowCell(visIds[visIdx + 1], 'article');
+                        } else if (visIdx === visIds.length - 1) {
+                            const curRow = masterRows.find(r => r.id === rowId);
+                            addNewRow(curRow ? curRow.page : 'Page 1');
                         }
                     }
                 } else if (e.key === 'ArrowUp') {
-                    const currentIdx = masterRows.findIndex(r => r.id === rowId);
-                    if (currentIdx > 0) {
+                    if (visIdx > 0) {
                         e.preventDefault();
+                        if (typeof clearExcelRange === 'function') clearExcelRange();
                         if (target.onchange) target.onchange();
-                        focusRowCell(masterRows[currentIdx - 1].id, col);
+                        focusRowCell(visIds[visIdx - 1], col);
                     }
                 } else if (e.key === 'ArrowDown') {
-                    const currentIdx = masterRows.findIndex(r => r.id === rowId);
-                    if (currentIdx !== -1 && currentIdx < masterRows.length - 1) {
+                    if (visIdx !== -1 && visIdx < visIds.length - 1) {
                         e.preventDefault();
+                        if (typeof clearExcelRange === 'function') clearExcelRange();
                         if (target.onchange) target.onchange();
-                        focusRowCell(masterRows[currentIdx + 1].id, col);
+                        focusRowCell(visIds[visIdx + 1], col);
                     }
                 }
             });
@@ -4471,9 +4927,9 @@ CRITICAL INSTRUCTIONS:
             if (!rows || rows.length === 0) {
                 tbody.innerHTML = `
                     <tr id="emptyRow">
-                        <td colspan="6" class="text-center py-12 text-slate-500">
+                        <td colspan="7" class="text-center py-12 text-slate-500">
                             <i class="fa-solid fa-folder-open text-3xl mb-2 block text-slate-600"></i>
-                            No rows yet. Upload photos or use Phone Camera Scan Mode.
+                            Upload photos, import a PDF, tap Mobile Camera, or paste rows from Excel.
                         </td>
                     </tr>
                 `;
@@ -4481,6 +4937,7 @@ CRITICAL INSTRUCTIONS:
                 document.getElementById('footGrandTotal').innerText = '0 Pairs';
                 document.getElementById('statTotalQty').innerText = '0 Pairs';
                 document.getElementById('statRowsCount').innerText = '0 Rows';
+                if (typeof updateExcelStatusBar === 'function') updateExcelStatusBar();
                 return;
             }
 
@@ -4503,14 +4960,15 @@ CRITICAL INSTRUCTIONS:
             sortPageGroups(pageGroups);
 
             let grandTotal = 0;
+            let excelRowIdx = 0;
             const tableFrag = document.createDocumentFragment();
 
             pageGroups.forEach((group, gIdx) => {
-                // Page Header Banner (keep display:table-cell on td so colspan="6" works cleanly)
+                // Page Header Banner (keep display:table-cell on td so colspan="7" works cleanly)
                 const pageHeaderTr = document.createElement('tr');
-                pageHeaderTr.className = "bg-slate-950 text-teal-300 font-bold border-t-2 border-b border-slate-700/80 text-[11px] uppercase tracking-wider sticky top-[37px] z-10 shadow-sm";
+                pageHeaderTr.className = "excel-page-hdr bg-slate-950 text-teal-300 font-bold border-t-2 border-b border-slate-700/80 text-[11px] uppercase tracking-wider sticky top-[37px] z-10 shadow-sm";
                 pageHeaderTr.innerHTML = `
-                    <td colspan="6" class="py-2 px-3">
+                    <td colspan="7" class="py-2 px-3">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="flex items-center gap-2 whitespace-nowrap">
                                 <i class="fa-solid fa-file-lines text-teal-400"></i>
@@ -4569,7 +5027,11 @@ CRITICAL INSTRUCTIONS:
                     const isMultiSize = sizeTokens(r.size).length > 1;
                     const canSplitCarton = (parsedQ === 12 || parsedQ === 18) && (isMultiColor || isMultiSize);
 
+                    excelRowIdx++;
+                    tr.dataset.excelRowNum = String(excelRowIdx);
+
                     tr.innerHTML = `
+                        <td class="excel-row-num py-1 px-1 text-[11px] w-10 select-none text-center font-mono text-slate-500">${excelRowIdx}</td>
                         <td class="py-1 px-2 font-mono text-slate-400 text-xs whitespace-nowrap w-16">
                             <span class="bg-slate-800 border border-slate-700/80 text-slate-300 px-1.5 py-0.5 rounded text-[10px] font-semibold">
                                 ${escapeHtml(r.page)}
@@ -4582,6 +5044,7 @@ CRITICAL INSTRUCTIONS:
                                     id="artInput-${r.id}"
                                     data-row-id="${r.id}"
                                     data-col="article"
+                                    data-excel-row="${excelRowIdx}"
                                     value="${escapeHtml(r.article)}" 
                                     title="${escapeHtml(r.article)}"
                                     onclick="openCellDropdown('${r.id}', 'article', this, this.value)"
@@ -4592,7 +5055,7 @@ CRITICAL INSTRUCTIONS:
                                 />
                                 <div class="absolute right-1.5 flex items-center gap-1">
                                     <span id="artBadge-${r.id}">${catalogBadgeHtml}</span>
-                                    <button type="button" onclick="event.stopPropagation(); openCellDropdown('${r.id}', 'article', document.getElementById('artInput-${r.id}'), document.getElementById('artInput-${r.id}').value)" class="text-teal-400 hover:text-teal-200 hover:bg-slate-700 focus:ring-2 focus:ring-teal-400 focus:outline-none rounded px-1 py-0.5 text-[10px] transition" title="Choose article from datasheet">
+                                    <button type="button" tabindex="-1" onclick="event.stopPropagation(); openCellDropdown('${r.id}', 'article', document.getElementById('artInput-${r.id}'), document.getElementById('artInput-${r.id}').value)" class="text-teal-400 hover:text-teal-200 hover:bg-slate-700 focus:ring-2 focus:ring-teal-400 focus:outline-none rounded px-1 py-0.5 text-[10px] transition" title="Choose article from datasheet">
                                         <i class="fa-solid fa-caret-down"></i>
                                     </button>
                                 </div>
@@ -4605,6 +5068,7 @@ CRITICAL INSTRUCTIONS:
                                     id="colourInput-${r.id}"
                                     data-row-id="${r.id}"
                                     data-col="colour"
+                                    data-excel-row="${excelRowIdx}"
                                     value="${escapeHtml(r.colour)}" 
                                     title="${escapeHtml(r.colour)}"
                                     onclick="openCellDropdown('${r.id}', 'colour', this, '')"
@@ -4615,7 +5079,7 @@ CRITICAL INSTRUCTIONS:
                                 />
                                 <div class="absolute right-1.5 flex items-center gap-1">
                                     <span id="colBadge-${r.id}" class="flex items-center">${colorBadgeHtml}</span>
-                                    <button type="button" onclick="event.stopPropagation(); openCellDropdown('${r.id}', 'colour', document.getElementById('colourInput-${r.id}'), '')" class="text-teal-400 hover:text-teal-200 hover:bg-slate-700 focus:ring-2 focus:ring-teal-400 focus:outline-none rounded px-1 py-0.5 text-[10px] transition" title="Choose color from datasheet">
+                                    <button type="button" tabindex="-1" onclick="event.stopPropagation(); openCellDropdown('${r.id}', 'colour', document.getElementById('colourInput-${r.id}'), '')" class="text-teal-400 hover:text-teal-200 hover:bg-slate-700 focus:ring-2 focus:ring-teal-400 focus:outline-none rounded px-1 py-0.5 text-[10px] transition" title="Choose color from datasheet">
                                         <i class="fa-solid fa-caret-down"></i>
                                     </button>
                                 </div>
@@ -4630,6 +5094,7 @@ CRITICAL INSTRUCTIONS:
                                 id="sizeInput-${r.id}"
                                 data-row-id="${r.id}"
                                 data-col="size"
+                                data-excel-row="${excelRowIdx}"
                                 value="${escapeHtml(r.size)}" 
                                 onchange="updateCell('${r.id}', 'size', this.value)"
                                 placeholder="SIZE"
@@ -4640,7 +5105,7 @@ CRITICAL INSTRUCTIONS:
                             <div class="flex items-center justify-end gap-1">
                                 <span id="splitBtnWrap-${r.id}">
                                     ${canSplitCarton ? `
-                                        <button type="button" onclick="splitRowCarton('${r.id}')" class="text-[10px] bg-amber-500/15 hover:bg-amber-500/30 focus:ring-2 focus:ring-amber-400 focus:outline-none text-amber-300 hover:text-amber-200 border border-amber-500/30 px-1.5 py-1 rounded font-mono font-bold transition active:scale-95 whitespace-nowrap shadow-sm" title="Split into individual 6-pack cartons">
+                                        <button type="button" tabindex="-1" onclick="splitRowCarton('${r.id}')" class="text-[10px] bg-amber-500/15 hover:bg-amber-500/30 focus:ring-2 focus:ring-amber-400 focus:outline-none text-amber-300 hover:text-amber-200 border border-amber-500/30 px-1.5 py-1 rounded font-mono font-bold transition active:scale-95 whitespace-nowrap shadow-sm" title="Split into individual 6-pack cartons">
                                             ${(parsedQ === 18 || String(r.rawQty).includes('6+6+6')) ? '6+6+6' : '6+6'}
                                         </button>
                                     ` : ''}
@@ -4651,6 +5116,7 @@ CRITICAL INSTRUCTIONS:
                                     id="qtyInput-${r.id}"
                                     data-row-id="${r.id}"
                                     data-col="qty"
+                                    data-excel-row="${excelRowIdx}"
                                     value="${escapeHtml(String(r.qty || 0))}" 
                                     oninput="updateCellQty('${r.id}', this.value, false)"
                                     onchange="updateCellQty('${r.id}', this.value, true)"
@@ -4659,19 +5125,13 @@ CRITICAL INSTRUCTIONS:
                             </div>
                         </td>
                         <td class="py-1 px-1.5 text-center whitespace-nowrap">
-                            <button type="button" onclick="moveRowUp('${r.id}')" class="text-sky-400 hover:text-sky-300 bg-sky-950/60 hover:bg-sky-900 focus:ring-2 focus:ring-sky-400 focus:outline-none border border-sky-700/60 p-1.5 rounded-lg transition mr-0.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Move row up">
-                                <i class="fa-solid fa-arrow-up text-[11px]"></i>
-                            </button>
-                            <button type="button" onclick="moveRowDown('${r.id}')" class="text-sky-400 hover:text-sky-300 bg-sky-950/60 hover:bg-sky-900 focus:ring-2 focus:ring-sky-400 focus:outline-none border border-sky-700/60 p-1.5 rounded-lg transition mr-0.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Move row down">
-                                <i class="fa-solid fa-arrow-down text-[11px]"></i>
-                            </button>
-                            <button type="button" onclick="insertRowAfter('${r.id}')" class="text-emerald-400 hover:text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900 focus:ring-2 focus:ring-emerald-400 focus:outline-none border border-emerald-700/60 p-1.5 rounded-lg transition mr-0.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Add blank row below this row">
+                            <button type="button" tabindex="-1" onclick="insertRowAfter('${r.id}')" class="text-emerald-400 hover:text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900 focus:ring-2 focus:ring-emerald-400 focus:outline-none border border-emerald-700/60 p-1.5 rounded-lg transition mr-0.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Add blank row below this row">
                                 <i class="fa-solid fa-plus text-[11px]"></i>
                             </button>
-                            <button type="button" onclick="duplicateRow('${r.id}')" class="text-teal-400 hover:text-teal-300 bg-teal-950/60 hover:bg-teal-900 focus:ring-2 focus:ring-teal-400 focus:outline-none border border-teal-700/60 p-1.5 rounded-lg transition mr-0.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Duplicate this row below">
+                            <button type="button" tabindex="-1" onclick="duplicateRow('${r.id}')" class="text-teal-400 hover:text-teal-300 bg-teal-950/60 hover:bg-teal-900 focus:ring-2 focus:ring-teal-400 focus:outline-none border border-teal-700/60 p-1.5 rounded-lg transition mr-0.5 shadow-sm active:scale-95 inline-flex items-center justify-center" title="Duplicate this row below (Ctrl+Shift+D)">
                                 <i class="fa-solid fa-copy text-[11px]"></i>
                             </button>
-                            <button type="button" onclick="deleteRow('${r.id}')" class="text-slate-500 hover:text-red-400 focus:ring-2 focus:ring-red-400 focus:outline-none p-1.5 rounded-lg hover:bg-red-500/10 transition active:scale-95 inline-flex items-center justify-center" title="Delete Row">
+                            <button type="button" tabindex="-1" onclick="deleteRow('${r.id}')" class="text-slate-500 hover:text-red-400 focus:ring-2 focus:ring-red-400 focus:outline-none p-1.5 rounded-lg hover:bg-red-500/10 transition active:scale-95 inline-flex items-center justify-center" title="Delete Row">
                                 <i class="fa-solid fa-trash text-[11px]"></i>
                             </button>
                         </td>
@@ -4682,9 +5142,9 @@ CRITICAL INSTRUCTIONS:
                 // Distinct Page Subtotal Row for 1-Page Verification against Paper Order Pad
                 const pageSafeId = group.page.replace(/[^a-zA-Z0-9_-]/g, '_');
                 const subtotalTr = document.createElement('tr');
-                subtotalTr.className = "bg-gradient-to-r from-teal-950/80 via-slate-900 to-teal-950/80 border-y-2 border-teal-500/40 text-teal-200 font-bold shadow-inner";
+                subtotalTr.className = "excel-page-sub bg-gradient-to-r from-teal-950/80 via-slate-900 to-teal-950/80 border-y-2 border-teal-500/40 text-teal-200 font-bold shadow-inner";
                 subtotalTr.innerHTML = `
-                    <td colspan="4" class="py-2 px-4 text-right text-xs uppercase tracking-wider text-teal-300">
+                    <td colspan="5" class="py-2 px-4 text-right text-xs uppercase tracking-wider text-teal-300">
                         <i class="fa-solid fa-calculator text-teal-400 mr-1.5"></i>
                         <span>${escapeHtml(group.page)} Total / पेज का कुल जोड़:</span>
                     </td>
@@ -4708,6 +5168,9 @@ CRITICAL INSTRUCTIONS:
             document.getElementById('footGrandTotal').innerText = `${grandTotal.toLocaleString()} Pairs`;
             document.getElementById('statTotalQty').innerText = `${grandTotal.toLocaleString()} Pairs`;
             document.getElementById('statRowsCount').innerText = `${rows.length} Rows`;
+
+            if (typeof updateExcelStatusBar === 'function') updateExcelStatusBar();
+            if (typeof syncExcelPageFilterOptions === 'function') syncExcelPageFilterOptions();
 
             // Wire up keyboard tab & enter navigation on table body
             setupTableKeyboardNav();
@@ -4835,19 +5298,153 @@ CRITICAL INSTRUCTIONS:
             updateStats();
         }
 
-        function filterTable() {
-            const query = document.getElementById('searchInput').value.toLowerCase().trim();
-            if (!query) {
-                renderTable(masterRows);
-                return;
+        function toggleExcelFilterRow(forceState) {
+            const row = document.getElementById('excelFilterRow');
+            const btn = document.getElementById('btnExcelFilterToggle');
+            if (!row) return;
+            const shouldShow = typeof forceState === 'boolean' ? forceState : row.classList.contains('hidden');
+            row.classList.toggle('hidden', !shouldShow);
+            if (btn) {
+                btn.classList.toggle('bg-teal-700', shouldShow);
+                btn.classList.toggle('bg-slate-700', !shouldShow);
+                btn.classList.toggle('ring-2', shouldShow);
+                btn.classList.toggle('ring-teal-400', shouldShow);
             }
-            const filtered = masterRows.filter(r => 
-                (r.article && r.article.toLowerCase().includes(query)) ||
-                (r.colour && r.colour.toLowerCase().includes(query)) ||
-                (r.size && r.size.toLowerCase().includes(query)) ||
-                (r.page && r.page.toLowerCase().includes(query))
-            );
-            renderTable(filtered);
+            if (shouldShow) {
+                syncExcelPageFilterOptions();
+                const artInp = document.getElementById('xlFilterArticle');
+                if (artInp) setTimeout(() => artInp.focus(), 40);
+            }
+        }
+
+        function syncExcelPageFilterOptions() {
+            const sel = document.getElementById('xlFilterPage');
+            if (!sel) return;
+            const prevVal = sel.value;
+            const pages = Array.from(new Set((masterRows || []).map(r => r.page || 'Page 1')));
+            pages.sort((a, b) => {
+                const na = parseInt(String(a).replace(/\D/g, ''), 10) || 0;
+                const nb = parseInt(String(b).replace(/\D/g, ''), 10) || 0;
+                return na !== nb ? na - nb : String(a).localeCompare(String(b));
+            });
+            const desired = ['<option value="">All</option>'].concat(
+                pages.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`)
+            ).join('');
+            if (sel.innerHTML !== desired) {
+                sel.innerHTML = desired;
+                if (prevVal && pages.includes(prevVal)) sel.value = prevVal;
+            }
+        }
+
+        function matchQtyFilter(qty, exprRaw) {
+            const expr = String(exprRaw || '').trim();
+            if (!expr) return true;
+            const q = parseFloat(qty) || 0;
+            // Range filter e.g. 6-12
+            const rangeM = expr.match(/^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)$/);
+            if (rangeM) {
+                const lo = parseFloat(rangeM[1]), hi = parseFloat(rangeM[2]);
+                return q >= Math.min(lo, hi) && q <= Math.max(lo, hi);
+            }
+            const opM = expr.match(/^(>=|<=|!=|<>|>|<|=)\s*(\d+(?:\.\d+)?)$/);
+            if (opM) {
+                const op = opM[1], v = parseFloat(opM[2]);
+                if (op === '>=') return q >= v;
+                if (op === '<=') return q <= v;
+                if (op === '!=' || op === '<>') return q !== v;
+                if (op === '>') return q > v;
+                if (op === '<') return q < v;
+                if (op === '=') return q === v;
+            }
+            const exact = parseFloat(expr);
+            if (!isNaN(exact) && /^\d+(?:\.\d+)?$/.test(expr)) return q === exact;
+            return String(q).includes(expr);
+        }
+
+        function clearExcelFilters() {
+            const ids = ['searchInput', 'xlFilterPage', 'xlFilterArticle', 'xlFilterColour', 'xlFilterSize', 'xlFilterQty'];
+            ids.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+            filterTable();
+            showToast('Cleared all filters');
+        }
+
+        let xlSortState = { col: null, dir: 1 };
+
+        function sortExcelColumn(col) {
+            if (!col) return;
+            if (xlSortState.col === col) {
+                if (xlSortState.dir === 1) xlSortState.dir = -1;
+                else { xlSortState.col = null; xlSortState.dir = 1; }
+            } else {
+                xlSortState.col = col;
+                xlSortState.dir = 1;
+            }
+            ['page', 'article', 'colour', 'size', 'qty'].forEach(c => {
+                const ic = document.getElementById(`xlSortIcon-${c}`);
+                if (!ic) return;
+                if (xlSortState.col === c) {
+                    ic.innerText = xlSortState.dir === 1 ? '▲' : '▼';
+                    ic.className = 'text-[9px] text-teal-400';
+                } else {
+                    ic.innerText = '';
+                }
+            });
+            filterTable();
+            if (xlSortState.col) {
+                showToast(`Sorted by ${col.toUpperCase()} (${xlSortState.dir === 1 ? 'A→Z / Low→High' : 'Z→A / High→Low'})`);
+            } else {
+                showToast('Sort cleared (default order)');
+            }
+        }
+
+        function filterTable() {
+            const query = (document.getElementById('searchInput')?.value || '').toLowerCase().trim();
+            const fPage = (document.getElementById('xlFilterPage')?.value || '').trim();
+            const fArt = (document.getElementById('xlFilterArticle')?.value || '').toLowerCase().trim();
+            const fCol = (document.getElementById('xlFilterColour')?.value || '').toLowerCase().trim();
+            const fSize = (document.getElementById('xlFilterSize')?.value || '').toLowerCase().trim();
+            const fQty = (document.getElementById('xlFilterQty')?.value || '').trim();
+
+            const hasAny = Boolean(query || fPage || fArt || fCol || fSize || fQty);
+            const label = document.getElementById('excelFilterToggleLabel');
+            if (label) {
+                const activeCount = [fPage, fArt, fCol, fSize, fQty].filter(Boolean).length;
+                label.innerText = activeCount > 0 ? `Filters (${activeCount})` : 'Filters';
+            }
+
+            let list = !hasAny ? masterRows.slice() : masterRows.filter(r => {
+                if (query) {
+                    const hit = (r.article && r.article.toLowerCase().includes(query)) ||
+                                (r.colour && r.colour.toLowerCase().includes(query)) ||
+                                (r.size && r.size.toLowerCase().includes(query)) ||
+                                (r.page && r.page.toLowerCase().includes(query));
+                    if (!hit) return false;
+                }
+                if (fPage && (r.page || 'Page 1') !== fPage) return false;
+                if (fArt && !(r.article || '').toLowerCase().includes(fArt)) return false;
+                if (fCol && !(r.colour || '').toLowerCase().includes(fCol)) return false;
+                if (fSize && !(r.size || '').toLowerCase().includes(fSize)) return false;
+                if (fQty && !matchQtyFilter(r.qty, fQty)) return false;
+                return true;
+            });
+
+            if (xlSortState.col) {
+                const c = xlSortState.col;
+                const d = xlSortState.dir;
+                list.sort((a, b) => {
+                    if (c === 'qty') return ((parseFloat(a.qty) || 0) - (parseFloat(b.qty) || 0)) * d;
+                    if (c === 'page') {
+                        const na = parseInt(String(a.page || '').replace(/\D/g, ''), 10) || 0;
+                        const nb = parseInt(String(b.page || '').replace(/\D/g, ''), 10) || 0;
+                        if (na !== nb) return (na - nb) * d;
+                    }
+                    return String(a[c] || '').localeCompare(String(b[c] || ''), undefined, { numeric: true, sensitivity: 'base' }) * d;
+                });
+            }
+            renderTable(list);
         }
 
         // --- FIND & REPLACE ---
@@ -4981,6 +5578,629 @@ CRITICAL INSTRUCTIONS:
             XLSX.writeFile(workbook, filename);
             showToast("Excel spreadsheet downloaded successfully!");
         }
+
+        // ============================================================
+        // EXCEL FUNCTIONS & SHORTCUTS INTEGRATION (DARK THEME)
+        // ============================================================
+        const EXCEL_COL_LETTERS = { page: 'A', article: 'B', colour: 'C', size: 'D', qty: 'E', action: 'F' };
+        let activeExcelCell = { rowId: null, col: 'article', rowNum: 1 };
+        document.body.classList.remove('excel-theme');
+
+        function getVisibleRowIds() {
+            const inputs = document.querySelectorAll('#tableBody input[data-col="article"]');
+            return Array.from(inputs).map(el => el.dataset.rowId).filter(Boolean);
+        }
+
+        function getQtyByExcelRowNum(num) {
+            const rowIdx = parseInt(num, 10);
+            if (!rowIdx || rowIdx < 1) return 0;
+            const el = document.querySelector(`#tableBody input[data-col="qty"][data-excel-row="${rowIdx}"]`);
+            if (el) return parseFloat(el.value) || 0;
+            const visIds = getVisibleRowIds();
+            if (rowIdx <= visIds.length) {
+                const row = masterRows.find(r => r.id === visIds[rowIdx - 1]);
+                return row ? (parseFloat(row.qty) || 0) : 0;
+            }
+            return 0;
+        }
+
+        function resolveExcelCellRefs(expr) {
+            // Expand ranges like E1:E5 -> 6,6,4,12,2
+            let out = String(expr).replace(/\bE(\d+)\s*:\s*E(\d+)\b/gi, (_, a, b) => {
+                const start = Math.min(parseInt(a, 10), parseInt(b, 10));
+                const end = Math.max(parseInt(a, 10), parseInt(b, 10));
+                const vals = [];
+                for (let r = start; r <= end && vals.length < 500; r++) {
+                    vals.push(String(getQtyByExcelRowNum(r)));
+                }
+                return vals.length ? vals.join(',') : '0';
+            });
+            // Replace single refs like E3 -> qty of row 3
+            out = out.replace(/\bE(\d+)\b/gi, (_, n) => String(getQtyByExcelRowNum(n)));
+            return out;
+        }
+
+        function wireGlobalExcelShortcuts() {
+            if (window._xlGlobalShortcutsBound) return;
+            window._xlGlobalShortcutsBound = true;
+            document.addEventListener('keydown', (e) => {
+                // F1 or Ctrl+/: Toggle Excel Shortcuts Cheat-Sheet
+                if (e.key === 'F1' || ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key === '/')) {
+                    e.preventDefault();
+                    toggleExcelShortcutsModal();
+                    return;
+                }
+                // Escape closes Shortcuts Cheat-Sheet if open
+                if (e.key === 'Escape') {
+                    const modal = document.getElementById('excelShortcutsModal');
+                    if (modal && !modal.classList.contains('hidden')) {
+                        e.preventDefault();
+                        toggleExcelShortcutsModal(false);
+                        return;
+                    }
+                }
+                // Ctrl+Shift+L: Toggle Excel Column AutoFilters
+                if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'l') {
+                    e.preventDefault();
+                    toggleExcelFilterRow();
+                    return;
+                }
+                // Ctrl+F: Focus quick search input
+                if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
+                    const sInp = document.getElementById('searchInput');
+                    if (sInp) {
+                        e.preventDefault();
+                        sInp.focus();
+                        sInp.select();
+                    }
+                    return;
+                }
+                // Ctrl+H: Open Find & Replace bar
+                if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'h') {
+                    e.preventDefault();
+                    if (typeof toggleFindReplaceBar === 'function') toggleFindReplaceBar(true);
+                    return;
+                }
+            });
+        }
+
+        // Safe non-eval Excel formula parser: supports + - * / (), cell refs (E1, E1:E5), and SUM, AVERAGE/AVG, MIN, MAX
+        function evalExcelQtyFormula(raw) {
+            let expr = String(raw ?? '').trim();
+            if (!expr) return null;
+            if (expr.startsWith('=')) expr = expr.slice(1).trim();
+            if (!expr) return null;
+
+            // Resolve Excel cell references (e.g. E1, E1:E5) when DOM is available
+            if (typeof document !== 'undefined' && /\bE\d+\b/i.test(expr)) {
+                expr = resolveExcelCellRefs(expr);
+            }
+
+            // Replace aggregate functions (innermost first) with their numeric values
+            const fnRegex = /\b(SUM|AVERAGE|AVG|MIN|MAX)\s*\(([^()]*)\)/i;
+            let guard = 0;
+            while (fnRegex.test(expr) && guard++ < 20) {
+                expr = expr.replace(fnRegex, (_, fnName, argsStr) => {
+                    const nums = argsStr.split(',')
+                        .map(s => s.trim())
+                        .filter(Boolean)
+                        .map(part => evalSimpleArithmetic(part))
+                        .filter(n => n !== null && isFinite(n));
+                    if (nums.length === 0) return '0';
+                    const fn = fnName.toUpperCase();
+                    if (fn === 'SUM') return String(nums.reduce((a, b) => a + b, 0));
+                    if (fn === 'AVERAGE' || fn === 'AVG') return String(nums.reduce((a, b) => a + b, 0) / nums.length);
+                    if (fn === 'MIN') return String(Math.min(...nums));
+                    if (fn === 'MAX') return String(Math.max(...nums));
+                    return '0';
+                });
+            }
+
+            return evalSimpleArithmetic(expr);
+        }
+
+        function evalSimpleArithmetic(input) {
+            const s = String(input ?? '').replace(/\s+/g, '');
+            if (!s || !/^[0-9+\-*/().]+$/.test(s)) return null;
+            let i = 0;
+
+            function parseExpr() {
+                let left = parseTerm();
+                if (left === null) return null;
+                while (i < s.length && (s[i] === '+' || s[i] === '-')) {
+                    const op = s[i++];
+                    const right = parseTerm();
+                    if (right === null) return null;
+                    left = op === '+' ? left + right : left - right;
+                }
+                return left;
+            }
+
+            function parseTerm() {
+                let left = parseFactor();
+                if (left === null) return null;
+                while (i < s.length && (s[i] === '*' || s[i] === '/')) {
+                    const op = s[i++];
+                    const right = parseFactor();
+                    if (right === null) return null;
+                    if (op === '/') {
+                        if (right === 0) return null;
+                        left = left / right;
+                    } else {
+                        left = left * right;
+                    }
+                }
+                return left;
+            }
+
+            function parseFactor() {
+                if (s[i] === '+') { i++; return parseFactor(); }
+                if (s[i] === '-') { i++; const v = parseFactor(); return v === null ? null : -v; }
+                if (s[i] === '(') {
+                    i++;
+                    const v = parseExpr();
+                    if (s[i] !== ')') return null;
+                    i++;
+                    return v;
+                }
+                const start = i;
+                while (i < s.length && /[0-9.]/.test(s[i])) i++;
+                if (i === start) return null;
+                const num = parseFloat(s.slice(start, i));
+                return isFinite(num) ? num : null;
+            }
+
+            const result = parseExpr();
+            return (i === s.length && result !== null && isFinite(result)) ? result : null;
+        }
+
+        function updateExcelStatusBar() {
+            const countEl = document.getElementById('xlStatCount');
+            const sumEl = document.getElementById('xlStatSum');
+            const avgEl = document.getElementById('xlStatAvg');
+            const minEl = document.getElementById('xlStatMin');
+            const maxEl = document.getElementById('xlStatMax');
+            if (!countEl || !sumEl || !avgEl || !minEl || !maxEl) return;
+
+            const qtys = (masterRows || []).map(r => parseInt(r.qty, 10) || 0);
+            const count = qtys.length;
+            if (count === 0) {
+                countEl.innerText = '0';
+                sumEl.innerText = '0';
+                avgEl.innerText = '0';
+                minEl.innerText = '0';
+                maxEl.innerText = '0';
+                return;
+            }
+            const sum = qtys.reduce((a, b) => a + b, 0);
+            const avg = (sum / count);
+            const min = Math.min(...qtys);
+            const max = Math.max(...qtys);
+
+            countEl.innerText = count.toLocaleString();
+            sumEl.innerText = sum.toLocaleString();
+            avgEl.innerText = Number.isInteger(avg) ? String(avg) : avg.toFixed(1);
+            minEl.innerText = min.toLocaleString();
+            maxEl.innerText = max.toLocaleString();
+        }
+
+        let excelSelection = { col: null, anchorRowId: null, endRowId: null };
+
+        function hasMultiExcelSelection() {
+            return Boolean(excelSelection.col && excelSelection.anchorRowId && excelSelection.endRowId && excelSelection.anchorRowId !== excelSelection.endRowId);
+        }
+
+        function getSelectedExcelRowIds() {
+            if (!excelSelection.col || !excelSelection.anchorRowId) return [];
+            const visIds = getVisibleRowIds();
+            const a = visIds.indexOf(excelSelection.anchorRowId);
+            const b = excelSelection.endRowId ? visIds.indexOf(excelSelection.endRowId) : a;
+            if (a === -1) return [];
+            const lo = Math.min(a, b === -1 ? a : b);
+            const hi = Math.max(a, b === -1 ? a : b);
+            return visIds.slice(lo, hi + 1);
+        }
+
+        function setExcelRangeTo(rowId, col) {
+            if (!excelSelection.anchorRowId || excelSelection.col !== col) {
+                excelSelection = { col, anchorRowId: activeExcelCell.rowId || rowId, endRowId: rowId };
+            } else {
+                excelSelection.endRowId = rowId;
+            }
+            applyExcelRangeHighlight();
+            updateExcelSelectionStats();
+        }
+
+        function clearExcelRange(newAnchorId, newCol) {
+            excelSelection = {
+                col: newCol || null,
+                anchorRowId: newAnchorId || null,
+                endRowId: newAnchorId || null
+            };
+            applyExcelRangeHighlight();
+            updateExcelSelectionStats();
+        }
+
+        function applyExcelRangeHighlight() {
+            document.querySelectorAll('#tableBody input.xl-selected-cell').forEach(el => el.classList.remove('xl-selected-cell'));
+            if (!hasMultiExcelSelection()) return;
+            const ids = getSelectedExcelRowIds();
+            const prefix = excelSelection.col === 'article' ? 'art' : excelSelection.col;
+            ids.forEach(id => {
+                const el = document.getElementById(`${prefix}Input-${id}`);
+                if (el) el.classList.add('xl-selected-cell');
+            });
+        }
+
+        function updateExcelSelectionStats() {
+            const badge = document.getElementById('xlSelStatsBadge');
+            if (!badge) return;
+            if (!hasMultiExcelSelection()) {
+                badge.classList.add('hidden');
+                badge.innerText = '';
+                return;
+            }
+            const ids = getSelectedExcelRowIds();
+            if (excelSelection.col === 'qty') {
+                const vals = ids.map(id => {
+                    const r = masterRows.find(x => x.id === id);
+                    return r ? (parseFloat(r.qty) || 0) : 0;
+                });
+                const sum = vals.reduce((a, b) => a + b, 0);
+                const avg = vals.length ? sum / vals.length : 0;
+                const min = Math.min(...vals);
+                const max = Math.max(...vals);
+                badge.innerText = `Sel (${vals.length}): Sum=${sum.toLocaleString()} • Avg=${Number.isInteger(avg) ? avg : avg.toFixed(1)} • Min=${min} • Max=${max}`;
+            } else {
+                badge.innerText = `Sel (${ids.length} cells in ${excelSelection.col.toUpperCase()}) • Ctrl+D Fill • Ctrl+C Copy • Del Clear`;
+            }
+            badge.classList.remove('hidden');
+        }
+
+        function copyExcelRangeAsTSV(e) {
+            if (!hasMultiExcelSelection()) return false;
+            const ids = getSelectedExcelRowIds();
+            const col = excelSelection.col;
+            const lines = ids.map(id => {
+                const r = masterRows.find(x => x.id === id);
+                if (!r) return '';
+                return String(r[col] ?? '').replace(/[\t\r\n]+/g, ' ');
+            });
+            const tsv = lines.join('\n');
+            if (e && e.clipboardData) {
+                e.preventDefault();
+                e.clipboardData.setData('text/plain', tsv);
+                showToast(`✓ Copied ${ids.length} selected ${col} cells`);
+                return true;
+            }
+            return false;
+        }
+
+        function clearSelectedExcelCells() {
+            const ids = getSelectedExcelRowIds();
+            const col = excelSelection.col;
+            if (ids.length === 0 || !col) return;
+            pushUndoState();
+            ids.forEach(id => {
+                const r = masterRows.find(x => x.id === id);
+                if (!r) return;
+                if (col === 'qty') {
+                    r.qty = 0; r.rawQty = '0'; r.qtyFormula = '';
+                } else {
+                    r[col] = '';
+                }
+            });
+            saveState();
+            filterTable();
+            updateStats();
+            showToast(`Cleared ${ids.length} ${col} cells (Ctrl+Z to undo)`);
+        }
+
+        function excelFillDownRange() {
+            const ids = getSelectedExcelRowIds();
+            const col = excelSelection.col;
+            if (ids.length < 2 || !col) return;
+            const srcRow = masterRows.find(x => x.id === ids[0]);
+            if (!srcRow) return;
+            const srcVal = col === 'qty' ? String(srcRow.qty ?? 0) : String(srcRow[col] ?? '');
+            pushUndoState();
+            ids.slice(1).forEach(id => {
+                const r = masterRows.find(x => x.id === id);
+                if (!r) return;
+                if (col === 'qty') {
+                    const q = parseInt(srcVal, 10) || 0;
+                    r.qty = q; r.rawQty = String(q); r.qtyFormula = '';
+                } else {
+                    r[col] = srcVal;
+                }
+            });
+            saveState();
+            filterTable();
+            updateStats();
+            showToast(`✓ Filled "${srcVal}" down ${ids.length - 1} rows`);
+        }
+
+        function updateExcelCrosshair(rowId, col) {
+            document.querySelectorAll('#tableBody tr.xl-active-row').forEach(tr => tr.classList.remove('xl-active-row'));
+            document.querySelectorAll('#masterTable thead th.xl-active-col-hdr').forEach(th => th.classList.remove('xl-active-col-hdr'));
+            if (rowId) {
+                const inp = document.getElementById(`${col === 'article' ? 'art' : col}Input-${rowId}`);
+                const tr = inp && inp.closest('tr');
+                if (tr) tr.classList.add('xl-active-row');
+            }
+            if (col) {
+                const th = document.querySelector(`#masterTable thead th[data-xl-col="${col}"]`);
+                if (th) th.classList.add('xl-active-col-hdr');
+            }
+        }
+
+        function updateFormulaPreview(val) {
+            const pill = document.getElementById('excelFormulaPreview');
+            if (!pill) return;
+            const s = String(val ?? '').trim();
+            if (!s.startsWith('=') && !/[+\-*/()]/.test(s)) {
+                pill.classList.add('hidden');
+                return;
+            }
+            if (activeExcelCell && activeExcelCell.col !== 'qty') {
+                pill.classList.add('hidden');
+                return;
+            }
+            const res = evalExcelQtyFormula(s);
+            if (res !== null && isFinite(res)) {
+                pill.innerText = `= ${Math.round(res)}`;
+                pill.classList.remove('hidden');
+            } else {
+                pill.classList.add('hidden');
+            }
+        }
+
+        function toggleExcelShortcutsModal(forceState) {
+            const modal = document.getElementById('excelShortcutsModal');
+            if (!modal) return;
+            const shouldOpen = typeof forceState === 'boolean' ? forceState : modal.classList.contains('hidden');
+            modal.classList.toggle('hidden', !shouldOpen);
+        }
+
+        function setActiveExcelCell(rowId, col, rowNum) {
+            activeExcelCell = { rowId, col, rowNum: rowNum || 1 };
+            const nameBox = document.getElementById('excelNameBox');
+            if (nameBox) {
+                nameBox.value = `${EXCEL_COL_LETTERS[col] || 'B'}${activeExcelCell.rowNum}`;
+            }
+            updateExcelCrosshair(rowId, col);
+            syncExcelFormulaBar();
+        }
+
+        function syncExcelFormulaBar() {
+            const fInput = document.getElementById('excelFormulaInput');
+            if (!fInput || !activeExcelCell || !activeExcelCell.rowId) return;
+            const row = masterRows.find(r => r.id === activeExcelCell.rowId);
+            if (!row) return;
+            if (document.activeElement === fInput) return;
+            if (activeExcelCell.col === 'qty') {
+                fInput.value = row.qtyFormula ? row.qtyFormula : String(row.qty ?? 0);
+            } else {
+                fInput.value = row[activeExcelCell.col] !== undefined && row[activeExcelCell.col] !== null ? String(row[activeExcelCell.col]) : '';
+            }
+            updateFormulaPreview(fInput.value);
+        }
+
+        function wireExcelFormulaBar() {
+            const fInput = document.getElementById('excelFormulaInput');
+            if (!fInput || fInput._xlBound) return;
+            fInput._xlBound = true;
+
+            fInput.addEventListener('input', () => {
+                updateFormulaPreview(fInput.value);
+            });
+
+            fInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (!activeExcelCell || !activeExcelCell.rowId) return;
+                    const { rowId, col } = activeExcelCell;
+                    const val = fInput.value;
+                    if (col === 'qty') {
+                        updateCellQty(rowId, val, true);
+                    } else {
+                        updateCell(rowId, col, val);
+                        const cellId = `${col === 'article' ? 'art' : col}Input-${rowId}`;
+                        const cellEl = document.getElementById(cellId);
+                        if (cellEl) cellEl.value = val;
+                    }
+                    updateFormulaPreview('');
+                    focusRowCell(rowId, col);
+                    showToast(`✓ Applied ${val}`);
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    syncExcelFormulaBar();
+                    if (activeExcelCell && activeExcelCell.rowId) {
+                        focusRowCell(activeExcelCell.rowId, activeExcelCell.col);
+                    }
+                }
+            });
+        }
+
+        function excelFillDownActive() {
+            if (!activeExcelCell || !activeExcelCell.rowId) {
+                showToast('Select a table cell first');
+                return;
+            }
+            const { rowId, col } = activeExcelCell;
+            const currentIdx = masterRows.findIndex(r => r.id === rowId);
+            if (currentIdx <= 0) {
+                showToast('No row above to fill down from');
+                return;
+            }
+            const aboveRow = masterRows[currentIdx - 1];
+            const val = aboveRow[col] !== undefined && aboveRow[col] !== null ? String(aboveRow[col]) : '';
+            if (col === 'qty') {
+                updateCellQty(rowId, val, true);
+            } else {
+                updateCell(rowId, col, val);
+                const cellEl = document.getElementById(`${col === 'article' ? 'art' : col}Input-${rowId}`);
+                if (cellEl) cellEl.value = val;
+            }
+            syncExcelFormulaBar();
+            focusRowCell(rowId, col);
+            showToast(`✓ Filled ${col} down from row above`);
+        }
+
+        function copyTableAsTSV() {
+            if (!masterRows || masterRows.length === 0) {
+                showToast('No rows to copy');
+                return;
+            }
+            const lines = [['PAGE NO.', 'ARTICLE NO.', 'COLOUR', 'SIZE', 'QTY'].join('\t')];
+            masterRows.forEach(r => {
+                lines.push([
+                    (r.page || 'Page 1').toString().replace(/[\t\r\n]+/g, ' '),
+                    (r.article || '').toString().toUpperCase().replace(/[\t\r\n]+/g, ' '),
+                    (r.colour || '').toString().toUpperCase().replace(/[\t\r\n]+/g, ' '),
+                    (r.size || '').toString().toUpperCase().replace(/[\t\r\n]+/g, ' '),
+                    String(parseInt(r.qty, 10) || 0)
+                ].join('\t'));
+            });
+            const tsv = lines.join('\n');
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(tsv).then(() => {
+                    showToast(`✓ Copied ${masterRows.length} rows as TSV — paste directly into Excel`);
+                }).catch(() => fallbackCopyText(tsv));
+            } else {
+                fallbackCopyText(tsv);
+            }
+        }
+
+        function fallbackCopyText(text) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand('copy');
+                showToast(`✓ Copied ${masterRows.length} rows as TSV — paste directly into Excel`);
+            } catch (e) {
+                showToast('Copy failed — please allow clipboard access');
+            }
+            document.body.removeChild(ta);
+        }
+
+        function promptPasteFromExcel() {
+            const text = prompt('Copy rows in Microsoft Excel (Ctrl+C) and paste here (Ctrl+V):\n\nAccepted columns: [Article, Colour, Size, Qty] or [Page, Article, Colour, Size, Qty]');
+            if (text && text.trim()) {
+                importTSVText(text);
+            }
+        }
+
+        function importTSVText(text, defaultPage) {
+            const rawLines = String(text || '').split(/\r?\n/).map(l => l.trimEnd()).filter(l => l.trim() !== '');
+            if (rawLines.length === 0) return;
+
+            const fallbackPage = defaultPage || (masterRows.length > 0 ? (masterRows[masterRows.length - 1].page || 'Page 1') : 'Page 1');
+            const newRows = [];
+
+            rawLines.forEach((line, idx) => {
+                const cols = line.split('\t').map(c => c.trim());
+                if (cols.length < 2) return;
+
+                // Skip header row if detected
+                const joined = cols.join(' ').toUpperCase();
+                if (idx === 0 && joined.includes('ARTICLE') && (joined.includes('QTY') || joined.includes('COLOUR') || joined.includes('COLOR'))) {
+                    return;
+                }
+
+                let page = fallbackPage, article = '', colour = '', size = '', qtyRaw = '0';
+                if (cols.length >= 5) {
+                    page = cols[0] || fallbackPage;
+                    article = cols[1] || '';
+                    colour = cols[2] || '';
+                    size = cols[3] || '';
+                    qtyRaw = cols[4] || '0';
+                } else if (cols.length === 4) {
+                    article = cols[0] || '';
+                    colour = cols[1] || '';
+                    size = cols[2] || '';
+                    qtyRaw = cols[3] || '0';
+                } else if (cols.length === 3) {
+                    article = cols[0] || '';
+                    colour = cols[1] || '';
+                    qtyRaw = cols[2] || '0';
+                } else {
+                    article = cols[0] || '';
+                    qtyRaw = cols[1] || '0';
+                }
+
+                const fRes = evalExcelQtyFormula(qtyRaw);
+                const qty = (fRes !== null && isFinite(fRes)) ? Math.max(0, Math.round(fRes)) : evalQtyString(qtyRaw);
+
+                newRows.push({
+                    id: 'row_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7) + '_' + idx,
+                    page,
+                    article: article.toUpperCase(),
+                    colour: colour.toUpperCase(),
+                    size: size.toUpperCase(),
+                    qty,
+                    rawQty: String(qty),
+                    qtyFormula: String(qtyRaw).startsWith('=') ? String(qtyRaw) : ''
+                });
+            });
+
+            if (newRows.length === 0) {
+                showToast('No valid rows found in pasted text');
+                return;
+            }
+
+            pushUndoState();
+            masterRows.push(...newRows);
+            saveState();
+            renderTable(masterRows);
+            updateStats();
+            showToast(`✓ Pasted ${newRows.length} rows from Excel`);
+        }
+
+        // Initialize Excel formula bar, global shortcuts, filters, and status bar on load
+        wireExcelFormulaBar();
+        wireGlobalExcelShortcuts();
+        syncExcelPageFilterOptions();
+        updateExcelStatusBar();
     </script>
+
+    <!-- Excel Shortcuts Cheat-Sheet Modal (F1 or Ctrl+/) -->
+    <div id="excelShortcutsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onclick="if (event.target === this) toggleExcelShortcutsModal(false)">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl max-w-2xl w-full p-5 text-xs text-slate-200">
+            <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-700">
+                <h3 class="text-sm font-bold text-teal-300 flex items-center gap-2">
+                    <i class="fa-solid fa-keyboard"></i> Excel Navigation &amp; Shortcuts Cheat-Sheet
+                </h3>
+                <button type="button" onclick="toggleExcelShortcutsModal(false)" class="text-slate-400 hover:text-white px-2 py-1 rounded hover:bg-slate-800">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 font-mono">
+                <div class="flex justify-between gap-2"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-teal-300">Tab / Shift+Tab</kbd><span>Data fields only (no buttons)</span></div>
+                <div class="flex justify-between gap-2"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-teal-300">← → ↑ ↓</kbd><span>2D Grid Cell Navigation</span></div>
+                <div class="flex justify-between gap-2"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-teal-300">Shift + ↑/↓/Click</kbd><span>Select Vertical Range + Stats</span></div>
+                <div class="flex justify-between gap-2"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-teal-300">Enter / Shift+Enter</kbd><span>Next cell / Row above</span></div>
+                <div class="flex justify-between gap-2"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-teal-300">Ctrl + ↑ / ↓</kbd><span>Jump First / Last visible row</span></div>
+                <div class="flex justify-between gap-2"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-teal-300">Ctrl + Home / End</kbd><span>Jump B1 / Last Qty cell</span></div>
+                <div class="flex justify-between gap-2"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-teal-300">PgUp / PgDn</kbd><span>Jump 10 rows up / down</span></div>
+                <div class="flex justify-between gap-2"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-teal-300">Ctrl + D</kbd><span>Fill Down (cell or range)</span></div>
+                <div class="flex justify-between gap-2"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-teal-300">Ctrl + Shift + D</kbd><span>Duplicate full row below</span></div>
+                <div class="flex justify-between gap-2"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-teal-300">Ctrl + + / Ctrl + -</kbd><span>Insert row below / Delete row</span></div>
+                <div class="flex justify-between gap-2"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-teal-300">Alt + ↓ / Alt+Enter</kbd><span>Open List / Split 6+6 carton</span></div>
+                <div class="flex justify-between gap-2"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-teal-300">F2</kbd><span>Edit fx Formula Bar</span></div>
+                <div class="flex justify-between gap-2"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-teal-300">Ctrl + Shift + L</kbd><span>Toggle Column AutoFilters</span></div>
+                <div class="flex justify-between gap-2"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-teal-300">Ctrl + F / Ctrl + H</kbd><span>Quick Search / Find &amp; Replace</span></div>
+                <div class="flex justify-between gap-2"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-teal-300">Ctrl + Z / Ctrl + Y</kbd><span>Undo / Redo</span></div>
+                <div class="flex justify-between gap-2"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-teal-300">Ctrl + C / Ctrl + V</kbd><span>Copy / Paste TSV with Excel</span></div>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-700 text-[11px] text-slate-400">
+                Qty Formulas: <code class="text-emerald-300">=6+6</code>, <code class="text-emerald-300">=2*6</code>, <code class="text-emerald-300">=E1+E2</code>, <code class="text-emerald-300">=SUM(E1:E5)</code>, <code class="text-emerald-300">=AVERAGE(6,12)</code>, <code class="text-emerald-300">=MIN(...)</code>, <code class="text-emerald-300">=MAX(...)</code> &nbsp;|&nbsp; Qty Filter: <code class="text-teal-300">&gt;6</code>, <code class="text-teal-300">&gt;=12</code>, <code class="text-teal-300">6-12</code>, <code class="text-teal-300">=12</code>
+            </div>
+        </div>
+    </div>
 </body>
 </html>
