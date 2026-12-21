@@ -523,10 +523,10 @@
                 if (status) status.classList.replace('bg-slate-500', 'bg-emerald-400');
                 if (bar) bar.classList.remove('hidden');
 
-                // Build session-specific shutter URL (use current origin if opened via public URL, else active tunnel)
-                const isLocalHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
-                const tunnelBase = isLocalHost ? 'https://photograph-bands-columnists-parts.trycloudflare.com' : window.location.origin;
-                const shutterUrl = `${tunnelBase}/remote-shutter.html?session=${USER_SESSION_ID}`;
+                // Build session-specific shutter URL via Cloud Relay so it works across Wi-Fi & Mobile Data
+                const isCloudPage = window.location.protocol === 'https:' && window.location.port !== '8443' && !['localhost', '127.0.0.1', '0.0.0.0'].includes(window.location.hostname);
+                const tunnelBase = isCloudPage ? window.location.origin : 'https://order-scanner-app.vercel.app';
+                const shutterUrl = `${tunnelBase}/remote-shutter?session=${encodeURIComponent(USER_SESSION_ID)}`;
 
                 // Update link & session display
                 const link = document.getElementById('remoteShutterLink');
@@ -599,7 +599,9 @@
                             const blob = await new Promise(res => previewCanvas.toBlob(res, 'image/jpeg', 0.55));
                             if (blob && window.isRemoteShutterMode) {
                                 previewInFlight = true;
-                                fetch(`/api/preview/${USER_SESSION_ID}`, {
+                                const isCloudPage = window.location.protocol === 'https:' && window.location.port !== '8443' && !['localhost', '127.0.0.1', '0.0.0.0'].includes(window.location.hostname);
+                                const relayBase = isCloudPage ? '' : 'https://order-scanner-app.vercel.app';
+                                fetch(`${relayBase}/api/preview/${USER_SESSION_ID}`, {
                                     method: 'POST',
                                     headers: { 'Content-Type': 'image/jpeg' },
                                     body: blob
@@ -644,9 +646,9 @@
             }
 
             function copyShutterUrl() {
-                const isLocalHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
-                const tunnelBase = isLocalHost ? 'https://photograph-bands-columnists-parts.trycloudflare.com' : window.location.origin;
-                const shutterUrl = `${tunnelBase}/remote-shutter.html?session=${USER_SESSION_ID}`;
+                const isCloudPage = window.location.protocol === 'https:' && window.location.port !== '8443' && !['localhost', '127.0.0.1', '0.0.0.0'].includes(window.location.hostname);
+                const tunnelBase = isCloudPage ? window.location.origin : 'https://order-scanner-app.vercel.app';
+                const shutterUrl = `${tunnelBase}/remote-shutter?session=${encodeURIComponent(USER_SESSION_ID)}`;
                 navigator.clipboard.writeText(shutterUrl).then(() => {
                     showToast('📋 Copied shutter URL to clipboard!');
                 }).catch(() => {
@@ -2191,7 +2193,7 @@ if (isIvCamActive) {
             if (statusOverlay) statusOverlay.innerHTML = `<span class="text-emerald-300 font-bold">Preparing Wireless QR link (works on any Wi-Fi or Mobile Data)...</span>`;
             try {
                 const tunnelUrl = isCloudHostedOrigin() ? window.location.origin : CLOUD_RELAY_ORIGIN;
-                const phoneCamUrl = `${tunnelUrl}/phone-cam.html?session=${encodeURIComponent(USER_SESSION_ID)}`;
+                const phoneCamUrl = `${tunnelUrl}/phone-cam?session=${encodeURIComponent(USER_SESSION_ID)}`;
                 const bar = document.getElementById('remoteShutterBar');
                 const linkEl = document.getElementById('remoteShutterLink');
                 const sessEl = document.getElementById('shutterSessionDisplay');
@@ -2328,9 +2330,10 @@ if (isIvCamActive) {
 
                 showToast(`⚠️ Image Rejected: Photo is blurry (Score: ${Math.round(blurScore)}/45)! Please hold camera still.`);
 
-                // Notify phone remote shutter
+                // Notify phone remote shutter (via Cloud Relay when local so mobile data receives it)
                 if (window.isRemoteShutterMode && typeof USER_SESSION_ID !== 'undefined') {
-                    fetch(`/api/shutter/${USER_SESSION_ID}`, {
+                    const base = isCloudHostedOrigin() ? '' : CLOUD_RELAY_ORIGIN;
+                    fetch(`${base}/api/shutter/${encodeURIComponent(USER_SESSION_ID)}`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ type: 'BLURRY_REJECTED', score: Math.round(blurScore), timestamp: Date.now() })

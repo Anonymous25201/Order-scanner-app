@@ -30,8 +30,33 @@
             background: #000; border: 2px solid rgba(20, 184, 166, 0.5);
             border-radius: 18px; overflow: hidden; position: relative;
             display: flex; align-items: center; justify-content: center;
+            touch-action: none;
         }
-        video { width: 100%; height: 100%; object-fit: contain; }
+        video { width: 100%; height: 100%; object-fit: contain; transform-origin: center center; transition: transform 0.08s linear; }
+        .zoom-bar {
+            position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+            display: flex; align-items: center; gap: 6px;
+            background: rgba(2, 6, 23, 0.82); border: 1px solid rgba(45, 212, 191, 0.45);
+            backdrop-filter: blur(6px);
+            padding: 5px 8px; border-radius: 9999px; z-index: 5;
+            max-width: calc(100% - 16px);
+        }
+        .zoom-btn {
+            width: 30px; height: 30px; border-radius: 9999px; border: 1px solid #475569;
+            background: #1e293b; color: #f8fafc; font-size: 16px; font-weight: 800;
+            display: flex; align-items: center; justify-content: center; cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .zoom-btn:active { background: #0f766e; border-color: #2dd4bf; }
+        .zoom-pill {
+            background: transparent; color: #cbd5e1; border: 1px solid transparent;
+            padding: 3px 7px; border-radius: 9999px; font-size: 11px; font-weight: 800; cursor: pointer;
+            white-space: nowrap;
+        }
+        .zoom-pill.active { background: #0f766e; color: #fff; border-color: #5eead4; }
+        .zoom-slider {
+            width: 72px; accent-color: #14b8a6; cursor: pointer;
+        }
         .reticle {
             position: absolute; inset: 14px; border: 1.5px dashed rgba(45, 212, 191, 0.45);
             border-radius: 12px; pointer-events: none;
@@ -79,10 +104,20 @@
         </div>
     </div>
 
-    <div class="view-wrap" onclick="captureAndSend()">
+    <div id="viewWrap" class="view-wrap" onclick="onViewTap(event)">
         <video id="camVideo" autoplay playsinline muted></video>
         <div class="reticle"></div>
         <div id="toast" class="toast">Sent to PC!</div>
+        <div class="zoom-bar" onclick="event.stopPropagation()">
+            <button type="button" class="zoom-btn" onclick="stepZoom(-0.25)" aria-label="Zoom out">−</button>
+            <button type="button" class="zoom-pill active" data-z="1" onclick="setZoom(1)">1x</button>
+            <button type="button" class="zoom-pill" data-z="1.5" onclick="setZoom(1.5)">1.5x</button>
+            <button type="button" class="zoom-pill" data-z="2" onclick="setZoom(2)">2x</button>
+            <button type="button" class="zoom-pill" data-z="3" onclick="setZoom(3)">3x</button>
+            <input id="zoomSlider" type="range" class="zoom-slider" min="1" max="4" step="0.05" value="1" oninput="setZoom(parseFloat(this.value))" aria-label="Zoom level" />
+            <button type="button" class="zoom-btn" onclick="stepZoom(0.25)" aria-label="Zoom in">+</button>
+            <span id="zoomLabel" style="font-size:11px;font-weight:800;color:#5eead4;min-width:34px;text-align:center;" ondblclick="setZoom(1)">1.0x</span>
+        </div>
     </div>
 
     <div class="controls">
@@ -104,6 +139,14 @@
         let stream = null;
         let rotOffset = 0;
         let torchOn = false;
+        let zoomLevel = 1.0;
+        let zoomMin = 1.0;
+        let zoomMax = 4.0;
+        let hwZoomSupported = false;
+        let hwZoomApplied = 1.0;
+        let pinchStartDist = 0;
+        let pinchStartZoom = 1.0;
+        let recentlyPinched = false;
         let previewBusy = false;
         let captureBusy = false;
         let sentCount = 0;
@@ -116,9 +159,93 @@
             setTimeout(() => toastEl.classList.remove('show'), 1400);
         }
 
+        function applyVideoTransform() {
+            const softScale = hwZoomSupported ? Math.max(1, zoomLevel / (hwZoomApplied || 1)) : zoomLevel;
+            const parts = [];
+            if (rotOffset) parts.push(`rotate(${rotOffset}deg)`);
+            if (softScale > 1.001) parts.push(`scale(${softScale.toFixed(3)})`);
+            video.style.transform = parts.join(' ');
+        }
+
         function rotateCam() {
             rotOffset = (rotOffset + 90) % 360;
-            video.style.transform = rotOffset ? `rotate(${rotOffset}deg)` : '';
+            applyVideoTransform();
+        }
+
+        function updateZoomUI() {
+            const lbl = document.getElementById('zoomLabel');
+            if (lbl) lbl.textContent = `${zoomLevel.toFixed(1)}x`;
+            const slider = document.getElementById('zoomSlider');
+            if (slider) {
+                slider.min = String(zoomMin);
+                slider.max = String(zoomMax);
+                slider.value = String(zoomLevel);
+            }
+            document.querySelectorAll('.zoom-pill').forEach(btn => {
+                const z = parseFloat(btn.dataset.z || '1');
+                btn.classList.toggle('active', Math.abs(z - zoomLevel) < 0.08);
+            });
+        }
+
+        async function setZoom(val) {
+            const clamped = Math.max(zoomMin, Math.min(zoomMax, Math.round(val * 20) / 20));
+            zoomLevel = clamped;
+            if (hwZoomSupported && stream) {
+                const track = stream.getVideoTracks()[0];
+                if (track && track.applyConstraints) {
+                    const caps = track.getCapabilities ? track.getCapabilities() : {};
+                    const capMax = (caps.zoom && caps.zoom.max) ? caps.zoom.max : zoomMax;
+                    const capMin = (caps.zoom && caps.zoom.min) ? caps.zoom.min : 1;
+                    const hwTarget = Math.max(capMin, Math.min(capMax, clamped));
+                    try {
+                        await track.applyConstraints({ advanced: [{ zoom: hwTarget }] });
+                        hwZoomApplied = hwTarget;
+                    } catch {
+                        hwZoomSupported = false;
+                        hwZoomApplied = 1.0;
+                    }
+                }
+            }
+            applyVideoTransform();
+            updateZoomUI();
+        }
+
+        function stepZoom(delta) {
+            setZoom(zoomLevel + delta);
+        }
+
+        function onViewTap(e) {
+            if (recentlyPinched) return;
+            captureAndSend();
+        }
+
+        // Two-finger pinch-to-zoom on viewfinder (works on Oppo, Android & iPhone)
+        const viewWrap = document.getElementById('viewWrap');
+        if (viewWrap) {
+            viewWrap.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 2) {
+                    const dx = e.touches[0].clientX - e.touches[1].clientX;
+                    const dy = e.touches[0].clientY - e.touches[1].clientY;
+                    pinchStartDist = Math.hypot(dx, dy);
+                    pinchStartZoom = zoomLevel;
+                    recentlyPinched = true;
+                }
+            }, { passive: true });
+            viewWrap.addEventListener('touchmove', (e) => {
+                if (e.touches.length === 2 && pinchStartDist > 10) {
+                    e.preventDefault();
+                    const dx = e.touches[0].clientX - e.touches[1].clientX;
+                    const dy = e.touches[0].clientY - e.touches[1].clientY;
+                    const dist = Math.hypot(dx, dy);
+                    setZoom(pinchStartZoom * (dist / pinchStartDist));
+                }
+            }, { passive: false });
+            viewWrap.addEventListener('touchend', (e) => {
+                if (e.touches.length < 2) {
+                    pinchStartDist = 0;
+                    setTimeout(() => { recentlyPinched = false; }, 220);
+                }
+            }, { passive: true });
         }
 
         async function toggleTorch() {
@@ -146,11 +273,21 @@
                 });
                 video.srcObject = stream;
                 const track = stream.getVideoTracks()[0];
-                if (track && track.getCapabilities && track.getCapabilities().torch) {
-                    document.getElementById('btnTorch').style.display = 'inline-block';
+                if (track && track.getCapabilities) {
+                    const caps = track.getCapabilities();
+                    if (caps.torch) {
+                        document.getElementById('btnTorch').style.display = 'inline-block';
+                    }
+                    if (caps.zoom && typeof caps.zoom.max === 'number' && caps.zoom.max > 1.05) {
+                        hwZoomSupported = true;
+                        zoomMin = Math.max(1.0, caps.zoom.min || 1.0);
+                        zoomMax = Math.min(5.0, Math.max(3.0, caps.zoom.max));
+                        hwZoomApplied = zoomMin;
+                    }
                 }
+                updateZoomUI();
                 statusDot.classList.add('live');
-                statusText.textContent = isCloudMode ? 'Wireless Cloud Live' : 'Live Connected';
+                statusText.textContent = isCloudMode ? 'Mobile Data / Cloud Live' : 'Live Connected';
                 startPreviewStream();
                 pollPcTrigger();
             } catch (err) {
@@ -164,13 +301,21 @@
         function renderCanvas(maxDim, quality) {
             const vw = video.videoWidth || 1280;
             const vh = video.videoHeight || 720;
+            // Apply software center-crop if hardware zoom didn't cover full zoomLevel
+            const softScale = hwZoomSupported ? Math.max(1, zoomLevel / (hwZoomApplied || 1)) : zoomLevel;
+            const cropW = vw / softScale;
+            const cropH = vh / softScale;
+            const cropX = (vw - cropW) / 2;
+            const cropY = (vh - cropH) / 2;
+
             const swap = (rotOffset === 90 || rotOffset === 270);
-            let tw = swap ? vh : vw;
-            let th = swap ? vw : vh;
+            let tw = swap ? cropH : cropW;
+            let th = swap ? cropW : cropH;
             if (tw > maxDim || th > maxDim) {
                 if (tw > th) { th = Math.round((th * maxDim) / tw); tw = maxDim; }
                 else { tw = Math.round((tw * maxDim) / th); th = maxDim; }
             }
+            // Upscale back nicely if cropped smaller than maxDim while preserving sharpness
             if (sharedCanvas.width !== tw) sharedCanvas.width = tw;
             if (sharedCanvas.height !== th) sharedCanvas.height = th;
             sharedCtx.save();
@@ -180,7 +325,7 @@
             sharedCtx.rotate((rotOffset * Math.PI) / 180);
             const dw = swap ? th : tw;
             const dh = swap ? tw : th;
-            sharedCtx.drawImage(video, -dw / 2, -dh / 2, dw, dh);
+            sharedCtx.drawImage(video, cropX, cropY, cropW, cropH, -dw / 2, -dh / 2, dw, dh);
             sharedCtx.restore();
             return new Promise(res => sharedCanvas.toBlob(res, 'image/jpeg', quality));
         }
@@ -260,7 +405,7 @@
             } catch (e) {
                 showToast('Send failed: ' + e.message);
             }
-            statusText.textContent = isCloudMode ? 'Wireless Cloud Live' : 'Live Connected';
+            statusText.textContent = isCloudMode ? 'Mobile Data / Cloud Live' : 'Live Connected';
             captureBusy = false;
         }
 
