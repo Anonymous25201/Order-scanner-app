@@ -17,6 +17,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <!-- PDF.js for Client-Side PDF Page & Embedded Scanned Image Extraction -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script>
         if (window.pdfjsLib) {
             pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -850,36 +851,46 @@
                     </div>
                 </div>
 
-                <!-- CLEAN 3-OPTION SCANNER CARD -->
+                <!-- CLEAN 4-OPTION SCANNER CARD -->
                 <div class="bg-slate-800 border border-slate-700 rounded-3xl p-4 sm:p-5 shadow-lg space-y-3">
-                    <div class="grid grid-cols-1 md:grid-cols-12 gap-3.5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-3.5">
                         <!-- OPTION 1: DRAG & DROP PHOTOS -->
-                        <label for="imageInput" class="md:col-span-5 min-h-[175px] border-2 border-dashed border-teal-500/60 hover:border-teal-400 bg-slate-900/60 hover:bg-slate-900 transition rounded-2xl p-6 flex flex-col items-center justify-center cursor-pointer text-center group">
-                            <div class="w-14 h-14 rounded-2xl bg-teal-500/20 text-teal-400 flex items-center justify-center text-2xl mb-3 group-hover:scale-110 transition">
+                        <label for="imageInput" class="md:col-span-3 min-h-[175px] border-2 border-dashed border-teal-500/60 hover:border-teal-400 bg-slate-900/60 hover:bg-slate-900 transition rounded-2xl p-5 flex flex-col items-center justify-center cursor-pointer text-center group">
+                            <div class="w-12 h-12 rounded-2xl bg-teal-500/20 text-teal-400 flex items-center justify-center text-2xl mb-2.5 group-hover:scale-110 transition">
                                 <i class="fa-solid fa-cloud-arrow-up"></i>
                             </div>
-                            <span class="text-base font-extrabold text-white">1. Drag &amp; Drop Photos</span>
-                            <span class="text-xs text-slate-400 mt-1">फोटो यहाँ खींचकर डालें या क्लिक करें (JPG, PNG, PDF)</span>
-                            <input type="file" id="imageInput" multiple accept="image/*,.pdf,application/pdf" class="hidden" onchange="handleFilesSelect(event)">
+                            <span class="text-sm font-extrabold text-white">1. Drag &amp; Drop Photos</span>
+                            <span class="text-[11px] text-slate-400 mt-1">JPG, PNG, PDF, ZIP</span>
+                            <input type="file" id="imageInput" multiple accept="image/*,.pdf,application/pdf,.zip,application/zip" class="hidden" onchange="handleFilesSelect(event)">
                         </label>
 
                         <!-- OPTION 2: PDF IMPORT (Supports Drag & Drop) -->
-                        <label for="pdfInput" class="md:col-span-4 min-h-[175px] border-2 border-dashed border-emerald-500/50 hover:border-emerald-400 bg-slate-900/60 hover:bg-slate-900 transition rounded-2xl p-6 flex flex-col items-center justify-center cursor-pointer text-center group">
-                            <div class="w-14 h-14 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-2xl mb-3 group-hover:scale-110 transition">
+                        <label for="pdfInput" class="md:col-span-3 min-h-[175px] border-2 border-dashed border-emerald-500/50 hover:border-emerald-400 bg-slate-900/60 hover:bg-slate-900 transition rounded-2xl p-5 flex flex-col items-center justify-center cursor-pointer text-center group">
+                            <div class="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-2xl mb-2.5 group-hover:scale-110 transition">
                                 <i class="fa-solid fa-file-pdf"></i>
                             </div>
-                            <span class="text-base font-extrabold text-white">2. Import PDF</span>
-                            <span class="text-xs text-slate-400 mt-1">PDF फ़ाइल यहाँ खींचकर डालें या क्लिक करें (Drag &amp; Drop)</span>
+                            <span class="text-sm font-extrabold text-white">2. Import PDF</span>
+                            <span class="text-[11px] text-slate-400 mt-1">PDF फ़ाइल यहाँ डालें</span>
                             <input type="file" id="pdfInput" multiple accept=".pdf,application/pdf" class="hidden" onchange="handleFilesSelect(event)">
                         </label>
 
-                        <!-- OPTION 3: MOBILE CAMERA (Low-Latency / USB Ready) -->
+                        <!-- OPTION 3: WHATSAPP ZIP IMPORT (Extracts Order Pad Images) -->
+                        <label for="zipInput" class="md:col-span-3 min-h-[175px] border-2 border-dashed border-amber-500/60 hover:border-amber-400 bg-slate-900/60 hover:bg-slate-900 transition rounded-2xl p-5 flex flex-col items-center justify-center cursor-pointer text-center group">
+                            <div class="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-2xl mb-2.5 group-hover:scale-110 transition">
+                                <i class="fa-solid fa-file-zipper"></i>
+                            </div>
+                            <span class="text-sm font-extrabold text-white">3. Import ZIP</span>
+                            <span class="text-[11px] text-slate-400 mt-1">WhatsApp ZIP से फ़ोटो निकालें</span>
+                            <input type="file" id="zipInput" multiple accept=".zip,application/zip,application/x-zip-compressed" class="hidden" onchange="handleFilesSelect(event)">
+                        </label>
+
+                        <!-- OPTION 4: MOBILE CAMERA (Low-Latency / USB Ready) -->
                         <div class="md:col-span-3 min-h-[175px] border-2 border-teal-500/60 bg-gradient-to-br from-teal-700 to-emerald-700 text-white rounded-2xl p-5 flex flex-col items-center justify-center text-center shadow-md">
                             <button type="button" onclick="openPhoneScanner()" class="w-full flex flex-col items-center justify-center group cursor-pointer">
                                 <div class="w-12 h-12 rounded-2xl bg-white/15 text-white flex items-center justify-center text-xl mb-2.5 group-hover:scale-110 transition">
                                     <i class="fa-solid fa-camera"></i>
                                 </div>
-                                <span class="text-sm font-extrabold">3. Mobile Camera</span>
+                                <span class="text-sm font-extrabold">4. Mobile Camera</span>
                                 <span class="text-[11px] text-teal-100 mt-0.5">लाइव कैमरा / USB से स्कैन करें</span>
                             </button>
                             <div class="flex items-center gap-2 mt-2.5 pt-2 border-t border-white/20 w-full justify-center text-[10px]">
@@ -2903,23 +2914,83 @@ if (isIvCamActive) {
             return extractedFiles;
         }
 
+        async function extractImagesFromZip(zipFile) {
+            if (typeof JSZip === 'undefined') {
+                throw new Error('ZIP library not loaded yet — check internet connection and refresh.');
+            }
+            const zip = await JSZip.loadAsync(zipFile);
+            const imgMimeMap = {
+                jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
+                webp: 'image/webp', bmp: 'image/bmp', gif: 'image/gif',
+                heic: 'image/heic', heif: 'image/heif'
+            };
+            const validEntries = [];
+            zip.forEach((relativePath, entry) => {
+                if (entry.dir) return;
+                const cleanPath = String(relativePath || '').replace(/\\/g, '/');
+                if (cleanPath.startsWith('__MACOSX/') || cleanPath.includes('/__MACOSX/')) return;
+                const baseName = cleanPath.split('/').pop() || '';
+                if (!baseName || baseName.startsWith('._')) return;
+                const ext = (baseName.split('.').pop() || '').toLowerCase();
+                if (imgMimeMap[ext] || ext === 'pdf') {
+                    validEntries.push({ entry, baseName, ext, cleanPath });
+                }
+            });
+
+            // Natural sort so WhatsApp Image 2 comes before WhatsApp Image 10
+            validEntries.sort((a, b) => a.cleanPath.localeCompare(b.cleanPath, undefined, { numeric: true, sensitivity: 'base' }));
+
+            const extractedFiles = [];
+            for (const item of validEntries) {
+                if (item.ext === 'pdf') {
+                    const pdfBlob = await item.entry.async('blob');
+                    const pdfFile = new File([pdfBlob], item.baseName, { type: 'application/pdf' });
+                    const pages = await extractImagesFromPdf(pdfFile);
+                    extractedFiles.push(...pages);
+                } else {
+                    const blob = await item.entry.async('blob');
+                    const mime = imgMimeMap[item.ext] || 'image/jpeg';
+                    extractedFiles.push(new File([blob], item.baseName, { type: mime }));
+                }
+            }
+            return extractedFiles;
+        }
+
         async function addFiles(files) {
             if (!files || files.length === 0) return;
 
             const imageFiles = [];
             let pdfCount = 0;
+            let zipCount = 0;
 
             for (const file of files) {
-                const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
-                if (isPdf) {
+                const name = file.name || '';
+                const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(name);
+                const isZip = file.type === 'application/zip' || file.type === 'application/x-zip-compressed' || /\.zip$/i.test(name);
+                if (isZip) {
+                    zipCount++;
+                    try {
+                        showToast(`Extracting images from ZIP "${name}"...`);
+                        setStatus(`Extracting ${name}...`, 'text-amber-300');
+                        const extracted = await extractImagesFromZip(file);
+                        if (extracted.length === 0) {
+                            showToast(`No images or PDFs found inside "${name}".`);
+                        } else {
+                            imageFiles.push(...extracted);
+                        }
+                    } catch (err) {
+                        console.error('ZIP extraction failed:', err);
+                        showToast(`Failed to extract ZIP "${name}": ${err.message}`);
+                    }
+                } else if (isPdf) {
                     pdfCount++;
                     try {
-                        showToast(`Extracting pages from "${file.name}"...`);
+                        showToast(`Extracting pages from "${name}"...`);
                         const pages = await extractImagesFromPdf(file);
                         imageFiles.push(...pages);
                     } catch (err) {
                         console.error('PDF extraction failed:', err);
-                        showToast(`Failed to read PDF "${file.name}": ${err.message}`);
+                        showToast(`Failed to read PDF "${name}": ${err.message}`);
                     }
                 } else {
                     imageFiles.push(file);
@@ -2945,9 +3016,11 @@ if (isIvCamActive) {
             updateStats();
             document.getElementById('btnStartScan').disabled = uploadedFiles.length === 0;
             updateMobileCaptureFab();
-            showToast(pdfCount > 0
-                ? `✓ Extracted ${imageFiles.length} page(s) from PDF — scanning...`
-                : `Added ${imageFiles.length} photo(s).`);
+            showToast(zipCount > 0
+                ? `✓ Extracted ${imageFiles.length} image(s) from ZIP — scanning...`
+                : (pdfCount > 0
+                    ? `✓ Extracted ${imageFiles.length} page(s) from PDF — scanning...`
+                    : `Added ${imageFiles.length} photo(s).`));
 
             // Auto-read them straight into the table (skipped if no API key yet)
             autoExtractQueue();
@@ -2957,7 +3030,8 @@ if (isIvCamActive) {
         (function setupDropZone() {
             const zones = [
                 document.querySelector('label[for="imageInput"]'),
-                document.querySelector('label[for="pdfInput"]')
+                document.querySelector('label[for="pdfInput"]'),
+                document.querySelector('label[for="zipInput"]')
             ].filter(Boolean);
             if (!zones.length) return;
 
