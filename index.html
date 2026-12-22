@@ -3689,6 +3689,11 @@ if (isIvCamActive) {
         }
 
         function splitItem(item, pageLabel, dealer, station, mode, monthLabels, detectedMonthLabels) {
+            // Normalize & match article against Master Catalog even if size is missing
+            if (isCatalogMatchEnabled() && item.article && window.matchCatalogArticle) {
+                const matchedArt = window.matchCatalogArticle(item.article);
+                if (matchedArt) item.article = matchedArt;
+            }
             // Check XL article auto-detection based on size (e.g. 11X12 -> XL-ORTHO CARE, 9X10 -> XL-19001)
             if (window.resolveCatalogArticleWithSize && item.article && item.size) {
                 item.article = window.resolveCatalogArticleWithSize(item.article, item.size);
@@ -4216,22 +4221,34 @@ CRITICAL INSTRUCTIONS:
             if (el) el.innerHTML = getUnitBadgeHtml(articleName);
         }
 
+        function getArticleBadgeHtml(articleName) {
+            if (!isCatalogMatchEnabled() || !articleName) return '';
+            const artKey = String(articleName).trim().toUpperCase();
+            if (!artKey || artKey === '-') return '';
+            if (!window.MASTER_CATALOG_ITEMS) {
+                return `<span class="text-rose-400 text-xs cursor-help" title="Catalog data did not load — please refresh the page"><i class="fa-solid fa-triangle-exclamation"></i></span>`;
+            }
+            let itemInfo = window.MASTER_CATALOG_ITEMS[artKey];
+            let matchedKey = artKey;
+            if (!itemInfo && window.matchCatalogArticle) {
+                const resolved = window.matchCatalogArticle(artKey);
+                if (resolved && window.MASTER_CATALOG_ITEMS[resolved]) {
+                    itemInfo = window.MASTER_CATALOG_ITEMS[resolved];
+                    matchedKey = resolved;
+                }
+            }
+            if (itemInfo) {
+                const catDesc = itemInfo.c ? `${itemInfo.c} / ${itemInfo.sc}` : 'Master Catalog Item';
+                const extra = matchedKey !== artKey ? ` → ${matchedKey}` : '';
+                return `<span class="text-emerald-400 text-xs cursor-help" title="✓ Verified in Master Catalog${escapeHtml(extra)} (${escapeHtml(catDesc)})"><i class="fa-solid fa-circle-check"></i></span>`;
+            }
+            return `<span class="text-amber-400 text-xs cursor-help" title="Data is not updated / Not in Master Catalog — click ▼ for datasheet suggestions"><i class="fa-solid fa-circle-question"></i></span>`;
+        }
+
         function updateArticleBadge(id, articleName) {
             const badgeContainer = document.getElementById(`artBadge-${id}`);
             if (!badgeContainer) return;
-            const isCatalogActive = isCatalogMatchEnabled();
-            if (!isCatalogActive || !articleName) {
-                badgeContainer.innerHTML = '';
-                return;
-            }
-            const artKey = articleName.trim().toUpperCase();
-            if (window.MASTER_CATALOG_ITEMS && window.MASTER_CATALOG_ITEMS[artKey]) {
-                const itemInfo = window.MASTER_CATALOG_ITEMS[artKey];
-                const catDesc = itemInfo.c ? `${itemInfo.c} / ${itemInfo.sc}` : 'Master Catalog Item';
-                badgeContainer.innerHTML = `<span class="text-emerald-400 text-xs cursor-help" title="✓ Verified in Master Catalog (${catDesc})"><i class="fa-solid fa-circle-check"></i></span>`;
-            } else {
-                badgeContainer.innerHTML = `<span class="text-amber-400 text-xs cursor-help" title="Data is not updated / Not in Master Catalog — click ▼ for datasheet suggestions"><i class="fa-solid fa-circle-question"></i></span>`;
-            }
+            badgeContainer.innerHTML = getArticleBadgeHtml(articleName);
         }
 
         function getColorBadgeHtml(articleName, colourName) {
@@ -5121,18 +5138,8 @@ CRITICAL INSTRUCTIONS:
                     const tr = document.createElement('tr');
                     tr.className = "hover:bg-slate-800/60 transition border-b border-slate-800/80 group";
 
-                    // Catalog verification badge
-                    let catalogBadgeHtml = '';
-                    if (isCatalogActive && r.article) {
-                        const artKey = r.article.trim().toUpperCase();
-                        if (window.MASTER_CATALOG_ITEMS && window.MASTER_CATALOG_ITEMS[artKey]) {
-                            const itemInfo = window.MASTER_CATALOG_ITEMS[artKey];
-                            const catDesc = itemInfo.c ? `${itemInfo.c} / ${itemInfo.sc}` : 'Master Catalog Item';
-                            catalogBadgeHtml = `<span class="text-emerald-400 text-xs cursor-help" title="✓ Verified in Master Catalog (${catDesc})"><i class="fa-solid fa-circle-check"></i></span>`;
-                        } else {
-                            catalogBadgeHtml = `<span class="text-amber-400 text-xs cursor-help" title="Data is not updated / Not in Master Catalog — click ▼ for datasheet suggestions"><i class="fa-solid fa-circle-question"></i></span>`;
-                        }
-                    }
+                    // Catalog verification badge (exact or matchCatalogArticle — always agrees with Unit column)
+                    const catalogBadgeHtml = getArticleBadgeHtml(r.article);
 
                     // Check available catalog colors for datalist & color verification badge
                     let itemColorsOptions = '';
