@@ -1057,10 +1057,11 @@
                                         <th class="py-2.5 px-1.5 text-center whitespace-nowrap w-10">#</th>
                                         <th data-xl-col="page" onclick="sortExcelColumn('page')" class="xl-sort-hdr py-2.5 px-2 whitespace-nowrap w-16" title="Click to sort by Page"><span class="excel-col-letter">A</span>Page <span id="xlSortIcon-page" class="text-[9px] text-slate-500"></span></th>
                                         <th data-xl-col="article" onclick="sortExcelColumn('article')" class="xl-sort-hdr py-2.5 px-1.5 min-w-[175px]" title="Click to sort by Article No."><span class="excel-col-letter">B</span>Article No. <span id="xlSortIcon-article" class="text-[9px] text-slate-500"></span></th>
-                                        <th data-xl-col="colour" onclick="sortExcelColumn('colour')" class="xl-sort-hdr py-2.5 px-1.5 min-w-[155px]" title="Click to sort by Colour"><span class="excel-col-letter">C</span>Colour <span id="xlSortIcon-colour" class="text-[9px] text-slate-500"></span></th>
-                                        <th data-xl-col="size" onclick="sortExcelColumn('size')" class="xl-sort-hdr py-2.5 px-1.5 min-w-[75px]" title="Click to sort by Size"><span class="excel-col-letter">D</span>Size <span id="xlSortIcon-size" class="text-[9px] text-slate-500"></span></th>
-                                        <th data-xl-col="qty" onclick="sortExcelColumn('qty')" class="xl-sort-hdr py-2.5 px-1.5 text-right min-w-[70px]" title="Click to sort by Qty"><span class="excel-col-letter">E</span>Qty <span id="xlSortIcon-qty" class="text-[9px] text-slate-500"></span></th>
-                                        <th data-xl-col="action" class="py-2.5 px-1.5 text-center whitespace-nowrap min-w-[100px]"><span class="excel-col-letter">F</span>Action</th>
+                                        <th data-xl-col="unit" onclick="sortExcelColumn('unit')" class="xl-sort-hdr py-2.5 px-1.5 text-center whitespace-nowrap min-w-[100px]" title="Manufacturing Unit from Master Catalog (click to sort)"><span class="excel-col-letter">C</span>Unit <span id="xlSortIcon-unit" class="text-[9px] text-slate-500"></span></th>
+                                        <th data-xl-col="colour" onclick="sortExcelColumn('colour')" class="xl-sort-hdr py-2.5 px-1.5 min-w-[155px]" title="Click to sort by Colour"><span class="excel-col-letter">D</span>Colour <span id="xlSortIcon-colour" class="text-[9px] text-slate-500"></span></th>
+                                        <th data-xl-col="size" onclick="sortExcelColumn('size')" class="xl-sort-hdr py-2.5 px-1.5 min-w-[75px]" title="Click to sort by Size"><span class="excel-col-letter">E</span>Size <span id="xlSortIcon-size" class="text-[9px] text-slate-500"></span></th>
+                                        <th data-xl-col="qty" onclick="sortExcelColumn('qty')" class="xl-sort-hdr py-2.5 px-1.5 text-right min-w-[70px]" title="Click to sort by Qty"><span class="excel-col-letter">F</span>Qty <span id="xlSortIcon-qty" class="text-[9px] text-slate-500"></span></th>
+                                        <th data-xl-col="action" class="py-2.5 px-1.5 text-center whitespace-nowrap min-w-[100px]"><span class="excel-col-letter">G</span>Action</th>
                                     </tr>
                                     <tr id="excelFilterRow" class="hidden bg-slate-900/95 border-t border-slate-700/80 normal-case font-normal">
                                         <th class="py-1 px-1 text-center">
@@ -1075,6 +1076,11 @@
                                         </th>
                                         <th class="py-1 px-1">
                                             <input type="text" id="xlFilterArticle" tabindex="-1" oninput="filterTable()" placeholder="Filter article..." class="w-full bg-slate-950 text-slate-200 placeholder-slate-500 border border-slate-700 rounded px-1.5 py-1 text-[11px] uppercase focus:outline-none focus:ring-1 focus:ring-teal-500" />
+                                        </th>
+                                        <th class="py-1 px-1">
+                                            <select id="xlFilterUnit" tabindex="-1" onchange="filterTable()" class="w-full bg-slate-950 text-slate-200 border border-slate-700 rounded px-1 py-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-teal-500">
+                                                <option value="">All Units</option>
+                                            </select>
                                         </th>
                                         <th class="py-1 px-1">
                                             <input type="text" id="xlFilterColour" tabindex="-1" oninput="filterTable()" placeholder="Filter colour..." class="w-full bg-slate-950 text-slate-200 placeholder-slate-500 border border-slate-700 rounded px-1.5 py-1 text-[11px] uppercase focus:outline-none focus:ring-1 focus:ring-teal-500" />
@@ -1092,7 +1098,7 @@
                                 </thead>
                                 <tbody id="tableBody" class="divide-y divide-slate-700/60 text-slate-300 font-medium">
                                     <tr id="emptyRow">
-                                        <td colspan="7" class="text-center py-12 text-slate-500">
+                                        <td colspan="8" class="text-center py-12 text-slate-500">
                                             <i class="fa-solid fa-folder-open text-3xl mb-2 block text-slate-600"></i>
                                             Upload photos, import a PDF, tap Mobile Camera, or paste rows from Excel.
                                         </td>
@@ -1100,7 +1106,7 @@
                                 </tbody>
                                 <tfoot class="bg-slate-950/90 font-bold text-slate-100 border-t border-slate-700 sticky bottom-0">
                                     <tr>
-                                        <td colspan="5" class="py-3 px-4 text-right uppercase text-xs tracking-wider">Grand Total Quantity:</td>
+                                        <td colspan="6" class="py-3 px-4 text-right uppercase text-xs tracking-wider">Grand Total Quantity:</td>
                                         <td class="py-3 px-4 text-right text-sm text-emerald-400 font-black" id="footGrandTotal">0 Pairs</td>
                                         <td></td>
                                     </tr>
@@ -4044,6 +4050,7 @@ CRITICAL INSTRUCTIONS:
 
             if (field === 'article') {
                 updateArticleBadge(id, cleanVal);
+                updateUnitBadge(id, cleanVal);
                 updateColorDatalistForRow(id, cleanVal);
                 updateColorBadge(id, cleanVal, row.colour);
 
@@ -4078,6 +4085,7 @@ CRITICAL INSTRUCTIONS:
                             }
                         }
                         updateArticleBadge(other.id, siblingVal);
+                        updateUnitBadge(other.id, siblingVal);
                         updateColorDatalistForRow(other.id, siblingVal);
                         updateColorBadge(other.id, siblingVal, other.colour);
                         syncedCount++;
@@ -4094,6 +4102,44 @@ CRITICAL INSTRUCTIONS:
 
             saveState();
             // CRITICAL: DO NOT call renderTable() here so focus and keyboard tab navigation are preserved!
+        }
+
+        function getArticleUnitInfo(articleName) {
+            if (!articleName || !window.MASTER_CATALOG_ITEMS) return { label: '', raw: '', category: '' };
+            const rawKey = String(articleName).trim().toUpperCase();
+            let item = window.MASTER_CATALOG_ITEMS[rawKey];
+            if (!item && window.matchCatalogArticle) {
+                const resolved = window.matchCatalogArticle(rawKey);
+                if (resolved) item = window.MASTER_CATALOG_ITEMS[resolved];
+            }
+            if (!item || !item.sc) return { label: '', raw: '', category: '' };
+            const raw = String(item.sc).trim().toUpperCase();
+            let label = raw.replace(/-WITHOUT$/i, '').trim();
+            if (label === 'FOOTWEAR') label = 'FOOT WEAR';
+            return { label, raw, category: String(item.c || '').trim().toUpperCase() };
+        }
+
+        function getUnitBadgeHtml(articleName) {
+            const info = getArticleUnitInfo(articleName);
+            if (!info.label) {
+                return `<span class="text-slate-600 text-[10px] font-mono" title="Not matched in Master Catalog">—</span>`;
+            }
+            let cls = 'bg-slate-800 border-slate-600 text-slate-300';
+            if (info.label === 'FOOT WEAR') cls = 'bg-sky-500/15 border-sky-500/40 text-sky-300';
+            else if (info.label === 'FOOT ART') cls = 'bg-violet-500/15 border-violet-500/40 text-violet-300';
+            else if (info.label === 'VERTICLE') cls = 'bg-amber-500/15 border-amber-500/40 text-amber-300';
+            else if (info.label === 'IVANTA') cls = 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300';
+            else if (info.label === 'BALAJI') cls = 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300';
+            else if (info.label === 'FINE ART') cls = 'bg-rose-500/15 border-rose-500/40 text-rose-300';
+            else if (info.label.includes('SPORT')) cls = 'bg-orange-500/15 border-orange-500/40 text-orange-300';
+            else if (info.label.includes('SCHOOL')) cls = 'bg-indigo-500/15 border-indigo-500/40 text-indigo-300';
+            const tip = `Unit: ${info.raw}${info.category ? ' (' + info.category + ')' : ''}`;
+            return `<span class="inline-block px-1.5 py-0.5 rounded border text-[10px] font-bold tracking-wide whitespace-nowrap ${cls}" title="${escapeHtml(tip)}">${escapeHtml(info.label)}</span>`;
+        }
+
+        function updateUnitBadge(id, articleName) {
+            const el = document.getElementById(`unitBadge-${id}`);
+            if (el) el.innerHTML = getUnitBadgeHtml(articleName);
         }
 
         function updateArticleBadge(id, articleName) {
@@ -4930,7 +4976,7 @@ CRITICAL INSTRUCTIONS:
             if (!rows || rows.length === 0) {
                 tbody.innerHTML = `
                     <tr id="emptyRow">
-                        <td colspan="7" class="text-center py-12 text-slate-500">
+                        <td colspan="8" class="text-center py-12 text-slate-500">
                             <i class="fa-solid fa-folder-open text-3xl mb-2 block text-slate-600"></i>
                             Upload photos, import a PDF, tap Mobile Camera, or paste rows from Excel.
                         </td>
@@ -4967,11 +5013,11 @@ CRITICAL INSTRUCTIONS:
             const tableFrag = document.createDocumentFragment();
 
             pageGroups.forEach((group, gIdx) => {
-                // Page Header Banner (keep display:table-cell on td so colspan="7" works cleanly)
+                // Page Header Banner (keep display:table-cell on td so colspan="8" works cleanly)
                 const pageHeaderTr = document.createElement('tr');
                 pageHeaderTr.className = "excel-page-hdr bg-slate-950 text-teal-300 font-bold border-t-2 border-b border-slate-700/80 text-[11px] uppercase tracking-wider sticky top-[37px] z-10 shadow-sm";
                 pageHeaderTr.innerHTML = `
-                    <td colspan="7" class="py-2 px-3">
+                    <td colspan="8" class="py-2 px-3">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="flex items-center gap-2 whitespace-nowrap">
                                 <i class="fa-solid fa-file-lines text-teal-400"></i>
@@ -5064,6 +5110,9 @@ CRITICAL INSTRUCTIONS:
                                 </div>
                             </div>
                         </td>
+                        <td class="py-1 px-1.5 text-center whitespace-nowrap">
+                            <span id="unitBadge-${r.id}">${getUnitBadgeHtml(r.article)}</span>
+                        </td>
                         <td class="py-1 px-1.5 min-w-[155px]">
                             <div class="relative flex items-center">
                                 <input 
@@ -5147,7 +5196,7 @@ CRITICAL INSTRUCTIONS:
                 const subtotalTr = document.createElement('tr');
                 subtotalTr.className = "excel-page-sub bg-gradient-to-r from-teal-950/80 via-slate-900 to-teal-950/80 border-y-2 border-teal-500/40 text-teal-200 font-bold shadow-inner";
                 subtotalTr.innerHTML = `
-                    <td colspan="5" class="py-2 px-4 text-right text-xs uppercase tracking-wider text-teal-300">
+                    <td colspan="6" class="py-2 px-4 text-right text-xs uppercase tracking-wider text-teal-300">
                         <i class="fa-solid fa-calculator text-teal-400 mr-1.5"></i>
                         <span>${escapeHtml(group.page)} Total / पेज का कुल जोड़:</span>
                     </td>
@@ -5322,20 +5371,33 @@ CRITICAL INSTRUCTIONS:
 
         function syncExcelPageFilterOptions() {
             const sel = document.getElementById('xlFilterPage');
-            if (!sel) return;
-            const prevVal = sel.value;
-            const pages = Array.from(new Set((masterRows || []).map(r => r.page || 'Page 1')));
-            pages.sort((a, b) => {
-                const na = parseInt(String(a).replace(/\D/g, ''), 10) || 0;
-                const nb = parseInt(String(b).replace(/\D/g, ''), 10) || 0;
-                return na !== nb ? na - nb : String(a).localeCompare(String(b));
-            });
-            const desired = ['<option value="">All</option>'].concat(
-                pages.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`)
-            ).join('');
-            if (sel.innerHTML !== desired) {
-                sel.innerHTML = desired;
-                if (prevVal && pages.includes(prevVal)) sel.value = prevVal;
+            if (sel) {
+                const prevVal = sel.value;
+                const pages = Array.from(new Set((masterRows || []).map(r => r.page || 'Page 1')));
+                pages.sort((a, b) => {
+                    const na = parseInt(String(a).replace(/\D/g, ''), 10) || 0;
+                    const nb = parseInt(String(b).replace(/\D/g, ''), 10) || 0;
+                    return na !== nb ? na - nb : String(a).localeCompare(String(b));
+                });
+                const desired = ['<option value="">All</option>'].concat(
+                    pages.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`)
+                ).join('');
+                if (sel.innerHTML !== desired) {
+                    sel.innerHTML = desired;
+                    if (prevVal && pages.includes(prevVal)) sel.value = prevVal;
+                }
+            }
+            const uSel = document.getElementById('xlFilterUnit');
+            if (uSel) {
+                const prevU = uSel.value;
+                const units = Array.from(new Set((masterRows || []).map(r => getArticleUnitInfo(r.article).label || 'UNMATCHED'))).sort();
+                const desiredU = ['<option value="">All Units</option>'].concat(
+                    units.map(u => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`)
+                ).join('');
+                if (uSel.innerHTML !== desiredU) {
+                    uSel.innerHTML = desiredU;
+                    if (prevU && units.includes(prevU)) uSel.value = prevU;
+                }
             }
         }
 
@@ -5365,7 +5427,7 @@ CRITICAL INSTRUCTIONS:
         }
 
         function clearExcelFilters() {
-            const ids = ['searchInput', 'xlFilterPage', 'xlFilterArticle', 'xlFilterColour', 'xlFilterSize', 'xlFilterQty'];
+            const ids = ['searchInput', 'xlFilterPage', 'xlFilterArticle', 'xlFilterUnit', 'xlFilterColour', 'xlFilterSize', 'xlFilterQty'];
             ids.forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.value = '';
@@ -5385,7 +5447,7 @@ CRITICAL INSTRUCTIONS:
                 xlSortState.col = col;
                 xlSortState.dir = 1;
             }
-            ['page', 'article', 'colour', 'size', 'qty'].forEach(c => {
+            ['page', 'article', 'unit', 'colour', 'size', 'qty'].forEach(c => {
                 const ic = document.getElementById(`xlSortIcon-${c}`);
                 if (!ic) return;
                 if (xlSortState.col === c) {
@@ -5407,20 +5469,23 @@ CRITICAL INSTRUCTIONS:
             const query = (document.getElementById('searchInput')?.value || '').toLowerCase().trim();
             const fPage = (document.getElementById('xlFilterPage')?.value || '').trim();
             const fArt = (document.getElementById('xlFilterArticle')?.value || '').toLowerCase().trim();
+            const fUnit = (document.getElementById('xlFilterUnit')?.value || '').trim();
             const fCol = (document.getElementById('xlFilterColour')?.value || '').toLowerCase().trim();
             const fSize = (document.getElementById('xlFilterSize')?.value || '').toLowerCase().trim();
             const fQty = (document.getElementById('xlFilterQty')?.value || '').trim();
 
-            const hasAny = Boolean(query || fPage || fArt || fCol || fSize || fQty);
+            const hasAny = Boolean(query || fPage || fArt || fUnit || fCol || fSize || fQty);
             const label = document.getElementById('excelFilterToggleLabel');
             if (label) {
-                const activeCount = [fPage, fArt, fCol, fSize, fQty].filter(Boolean).length;
+                const activeCount = [fPage, fArt, fUnit, fCol, fSize, fQty].filter(Boolean).length;
                 label.innerText = activeCount > 0 ? `Filters (${activeCount})` : 'Filters';
             }
 
             let list = !hasAny ? masterRows.slice() : masterRows.filter(r => {
+                const rUnit = getArticleUnitInfo(r.article).label || 'UNMATCHED';
                 if (query) {
                     const hit = (r.article && r.article.toLowerCase().includes(query)) ||
+                                (rUnit && rUnit.toLowerCase().includes(query)) ||
                                 (r.colour && r.colour.toLowerCase().includes(query)) ||
                                 (r.size && r.size.toLowerCase().includes(query)) ||
                                 (r.page && r.page.toLowerCase().includes(query));
@@ -5428,6 +5493,7 @@ CRITICAL INSTRUCTIONS:
                 }
                 if (fPage && (r.page || 'Page 1') !== fPage) return false;
                 if (fArt && !(r.article || '').toLowerCase().includes(fArt)) return false;
+                if (fUnit && rUnit !== fUnit) return false;
                 if (fCol && !(r.colour || '').toLowerCase().includes(fCol)) return false;
                 if (fSize && !(r.size || '').toLowerCase().includes(fSize)) return false;
                 if (fQty && !matchQtyFilter(r.qty, fQty)) return false;
@@ -5439,6 +5505,11 @@ CRITICAL INSTRUCTIONS:
                 const d = xlSortState.dir;
                 list.sort((a, b) => {
                     if (c === 'qty') return ((parseFloat(a.qty) || 0) - (parseFloat(b.qty) || 0)) * d;
+                    if (c === 'unit') {
+                        const ua = getArticleUnitInfo(a.article).label || 'ZZZ';
+                        const ub = getArticleUnitInfo(b.article).label || 'ZZZ';
+                        return ua.localeCompare(ub, undefined, { numeric: true, sensitivity: 'base' }) * d;
+                    }
                     if (c === 'page') {
                         const na = parseInt(String(a.page || '').replace(/\D/g, ''), 10) || 0;
                         const nb = parseInt(String(b.page || '').replace(/\D/g, ''), 10) || 0;
@@ -5515,8 +5586,8 @@ CRITICAL INSTRUCTIONS:
             aoa.push(["DEALER / PARTY NAME:", dealerName.toUpperCase()]);
             aoa.push(["EXPORT DATE:", new Date().toLocaleDateString(), "EXPORT TIME:", new Date().toLocaleTimeString()]);
             aoa.push([]);
-            // Clean 5-column structure: Page, Article, Colour, Size, Qty (No Month, No Station)
-            aoa.push(["PAGE NO.", "ARTICLE NO.", "COLOUR", "SIZE", "QTY"]);
+            // Clean 6-column structure: Page, Article, Unit, Colour, Size, Qty
+            aoa.push(["PAGE NO.", "ARTICLE NO.", "UNIT", "COLOUR", "SIZE", "QTY"]);
             
             // Group by page for Excel page totals
             const pageGroups = [];
@@ -5541,9 +5612,11 @@ CRITICAL INSTRUCTIONS:
 
             pageGroups.forEach(group => {
                 group.items.forEach(r => {
+                    const unitInfo = getArticleUnitInfo(r.article);
                     aoa.push([
                         r.page,
                         (r.article || "").toUpperCase().trim(),
+                        unitInfo.label || "",
                         (r.colour || "").toUpperCase().trim(),
                         (r.size || "").toUpperCase().trim(),
                         parseInt(r.qty, 10) || 0
@@ -5560,6 +5633,7 @@ CRITICAL INSTRUCTIONS:
                 "",
                 "",
                 "",
+                "",
                 grandTotal
             ]);
 
@@ -5567,6 +5641,7 @@ CRITICAL INSTRUCTIONS:
             worksheet['!cols'] = [
                 { wch: 14 }, // PAGE NO.
                 { wch: 22 }, // ARTICLE NO.
+                { wch: 16 }, // UNIT
                 { wch: 26 }, // COLOUR
                 { wch: 16 }, // SIZE
                 { wch: 14 }  // QTY
@@ -5585,7 +5660,7 @@ CRITICAL INSTRUCTIONS:
         // ============================================================
         // EXCEL FUNCTIONS & SHORTCUTS INTEGRATION (DARK THEME)
         // ============================================================
-        const EXCEL_COL_LETTERS = { page: 'A', article: 'B', colour: 'C', size: 'D', qty: 'E', action: 'F' };
+        const EXCEL_COL_LETTERS = { page: 'A', article: 'B', unit: 'C', colour: 'D', size: 'E', qty: 'F', action: 'G' };
         let activeExcelCell = { rowId: null, col: 'article', rowNum: 1 };
         document.body.classList.remove('excel-theme');
 
@@ -5608,8 +5683,8 @@ CRITICAL INSTRUCTIONS:
         }
 
         function resolveExcelCellRefs(expr) {
-            // Expand ranges like E1:E5 -> 6,6,4,12,2
-            let out = String(expr).replace(/\bE(\d+)\s*:\s*E(\d+)\b/gi, (_, a, b) => {
+            // Expand ranges like F1:F5 (or legacy E1:E5) -> 6,6,4,12,2
+            let out = String(expr).replace(/\b[EF](\d+)\s*:\s*[EF](\d+)\b/gi, (_, a, b) => {
                 const start = Math.min(parseInt(a, 10), parseInt(b, 10));
                 const end = Math.max(parseInt(a, 10), parseInt(b, 10));
                 const vals = [];
@@ -5618,8 +5693,8 @@ CRITICAL INSTRUCTIONS:
                 }
                 return vals.length ? vals.join(',') : '0';
             });
-            // Replace single refs like E3 -> qty of row 3
-            out = out.replace(/\bE(\d+)\b/gi, (_, n) => String(getQtyByExcelRowNum(n)));
+            // Replace single refs like F3 or E3 -> qty of row 3
+            out = out.replace(/\b[EF](\d+)\b/gi, (_, n) => String(getQtyByExcelRowNum(n)));
             return out;
         }
 
@@ -6055,11 +6130,13 @@ CRITICAL INSTRUCTIONS:
                 showToast('No rows to copy');
                 return;
             }
-            const lines = [['PAGE NO.', 'ARTICLE NO.', 'COLOUR', 'SIZE', 'QTY'].join('\t')];
+            const lines = [['PAGE NO.', 'ARTICLE NO.', 'UNIT', 'COLOUR', 'SIZE', 'QTY'].join('\t')];
             masterRows.forEach(r => {
+                const u = getArticleUnitInfo(r.article).label || '';
                 lines.push([
                     (r.page || 'Page 1').toString().replace(/[\t\r\n]+/g, ' '),
                     (r.article || '').toString().toUpperCase().replace(/[\t\r\n]+/g, ' '),
+                    u,
                     (r.colour || '').toString().toUpperCase().replace(/[\t\r\n]+/g, ' '),
                     (r.size || '').toString().toUpperCase().replace(/[\t\r\n]+/g, ' '),
                     String(parseInt(r.qty, 10) || 0)
