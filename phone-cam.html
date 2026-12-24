@@ -109,13 +109,14 @@
         <div class="reticle"></div>
         <div id="toast" class="toast">Sent to PC!</div>
         <div class="zoom-bar" onclick="event.stopPropagation()">
-            <button type="button" class="zoom-btn" onclick="stepZoom(-0.25)" aria-label="Zoom out">−</button>
+            <button type="button" class="zoom-btn" onclick="stepZoom(-0.1)" aria-label="Zoom out">−</button>
+            <button type="button" class="zoom-pill" data-z="0.5" onclick="setZoom(0.5)">0.5x</button>
+            <button type="button" class="zoom-pill" data-z="0.6" onclick="setZoom(0.6)">0.6x</button>
             <button type="button" class="zoom-pill active" data-z="1" onclick="setZoom(1)">1x</button>
             <button type="button" class="zoom-pill" data-z="1.5" onclick="setZoom(1.5)">1.5x</button>
             <button type="button" class="zoom-pill" data-z="2" onclick="setZoom(2)">2x</button>
-            <button type="button" class="zoom-pill" data-z="3" onclick="setZoom(3)">3x</button>
-            <input id="zoomSlider" type="range" class="zoom-slider" min="1" max="4" step="0.05" value="1" oninput="setZoom(parseFloat(this.value))" aria-label="Zoom level" />
-            <button type="button" class="zoom-btn" onclick="stepZoom(0.25)" aria-label="Zoom in">+</button>
+            <input id="zoomSlider" type="range" class="zoom-slider" min="0.5" max="4" step="0.05" value="1" oninput="setZoom(parseFloat(this.value))" aria-label="Zoom level" />
+            <button type="button" class="zoom-btn" onclick="stepZoom(0.2)" aria-label="Zoom in">+</button>
             <span id="zoomLabel" style="font-size:11px;font-weight:800;color:#5eead4;min-width:34px;text-align:center;" ondblclick="setZoom(1)">1.0x</span>
         </div>
     </div>
@@ -140,10 +141,15 @@
         let rotOffset = 0;
         let torchOn = false;
         let zoomLevel = 1.0;
-        let zoomMin = 1.0;
+        let zoomMin = 0.5;
         let zoomMax = 4.0;
         let hwZoomSupported = false;
+        let hwZoomMin = 1.0;
+        let hwZoomMax = 4.0;
         let hwZoomApplied = 1.0;
+        let rearCameras = [];
+        let activeRearIdx = 0;
+        let currentDeviceId = null;
         let pinchStartDist = 0;
         let pinchStartZoom = 1.0;
         let recentlyPinched = false;
@@ -160,7 +166,8 @@
         }
 
         function applyVideoTransform() {
-            const softScale = hwZoomSupported ? Math.max(1, zoomLevel / (hwZoomApplied || 1)) : zoomLevel;
+            const effectiveHw = hwZoomSupported ? (hwZoomApplied || 1) : 1;
+            const softScale = zoomLevel > effectiveHw ? (zoomLevel / effectiveHw) : 1;
             const parts = [];
             if (rotOffset) parts.push(`rotate(${rotOffset}deg)`);
             if (softScale > 1.001) parts.push(`scale(${softScale.toFixed(3)})`);
@@ -189,14 +196,21 @@
 
         async function setZoom(val) {
             const clamped = Math.max(zoomMin, Math.min(zoomMax, Math.round(val * 20) / 20));
+            // If user taps 0.5x / 0.6x and current lens can't zoom below 1.0x, try switching to another rear/ultrawide lens
+            if (clamped < 0.95 && (!hwZoomSupported || hwZoomMin >= 0.95) && rearCameras.length > 1) {
+                const nextIdx = (activeRearIdx + 1) % rearCameras.length;
+                if (nextIdx !== activeRearIdx) {
+                    activeRearIdx = nextIdx;
+                    zoomLevel = clamped;
+                    await startStreamForDevice(rearCameras[activeRearIdx].deviceId, clamped);
+                    return;
+                }
+            }
             zoomLevel = clamped;
             if (hwZoomSupported && stream) {
                 const track = stream.getVideoTracks()[0];
                 if (track && track.applyConstraints) {
-                    const caps = track.getCapabilities ? track.getCapabilities() : {};
-                    const capMax = (caps.zoom && caps.zoom.max) ? caps.zoom.max : zoomMax;
-                    const capMin = (caps.zoom && caps.zoom.min) ? caps.zoom.min : 1;
-                    const hwTarget = Math.max(capMin, Math.min(capMax, clamped));
+                    const hwTarget = Math.max(hwZoomMin, Math.min(hwZoomMax, clamped));
                     try {
                         await track.applyConstraints({ advanced: [{ zoom: hwTarget }] });
                         hwZoomApplied = hwTarget;
@@ -205,6 +219,9 @@
                         hwZoomApplied = 1.0;
                     }
                 }
+            }
+            if (clamped < 0.95 && (!hwZoomSupported || hwZoomMin >= 0.95)) {
+                showToast(`Lens min zoom is ${hwZoomMin.toFixed(1)}x (full 4:3 view active)`);
             }
             applyVideoTransform();
             updateZoomUI();
@@ -259,33 +276,87 @@
             } catch {}
         }
 
-        async function initCamera() {
-            try {
-                stream = await navigator.mediaDevices.getUserMedia({
-                    video: {
-                        facingMode: 'environment',
-                        width: { ideal: 2560 },
-                        height: { ideal: 1440 },
-                        frameRate: { ideal: 30 },
-                        advanced: [{ focusMode: 'continuous' }]
-                    },
-                    audio: false
-                });
-                video.srcObject = stream;
-                const track = stream.getVideoTracks()[0];
-                if (track && track.getCapabilities) {
-                    const caps = track.getCapabilities();
-                    if (caps.torch) {
-                        document.getElementById('btnTorch').style.display = 'inline-block';
-                    }
-                    if (caps.zoom && typeof caps.zoom.max === 'number' && caps.zoom.max > 1.05) {
-                        hwZoomSupported = true;
-                        zoomMin = Math.max(1.0, caps.zoom.min || 1.0);
-                        zoomMax = Math.min(5.0, Math.max(3.0, caps.zoom.max));
-                        hwZoomApplied = zoomMin;
+        async function startStreamForDevice(deviceId = null, requestedZoom = null) {
+            if (stream) {
+                stream.getTracks().forEach(t => t.stop());
+                stream = null;
+            }
+            // Use 4:3 ideal (full phone camera sensor — avoids 16:9 crop that makes Oppo look zoomed in)
+            const videoConstraints = {
+                width: { ideal: 2048 },
+                height: { ideal: 1536 },
+                aspectRatio: { ideal: 4 / 3 },
+                frameRate: { ideal: 30 },
+                advanced: [{ focusMode: 'continuous' }]
+            };
+            if (deviceId) {
+                videoConstraints.deviceId = { exact: deviceId };
+            } else {
+                videoConstraints.facingMode = 'environment';
+            }
+            stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
+            video.srcObject = stream;
+            const track = stream.getVideoTracks()[0];
+            currentDeviceId = (track && track.getSettings && track.getSettings().deviceId) || deviceId || null;
+
+            hwZoomSupported = false;
+            hwZoomMin = 1.0;
+            hwZoomMax = 4.0;
+            hwZoomApplied = 1.0;
+            if (track && track.getCapabilities) {
+                const caps = track.getCapabilities();
+                if (caps.torch) {
+                    document.getElementById('btnTorch').style.display = 'inline-block';
+                }
+                if (caps.zoom && typeof caps.zoom.max === 'number' && caps.zoom.max > 1.05) {
+                    hwZoomSupported = true;
+                    hwZoomMin = Math.max(0.4, caps.zoom.min || 1.0);
+                    hwZoomMax = Math.min(5.0, Math.max(3.0, caps.zoom.max));
+                    zoomMin = Math.min(0.5, hwZoomMin);
+                    zoomMax = Math.max(3.0, hwZoomMax);
+                    hwZoomApplied = (track.getSettings && track.getSettings().zoom) || hwZoomMin;
+                    if (requestedZoom !== null) {
+                        const target = Math.max(hwZoomMin, Math.min(hwZoomMax, requestedZoom));
+                        try {
+                            await track.applyConstraints({ advanced: [{ zoom: target }] });
+                            hwZoomApplied = target;
+                            zoomLevel = target;
+                        } catch {}
+                    } else if (hwZoomMin < 1.0) {
+                        zoomLevel = 1.0;
                     }
                 }
-                updateZoomUI();
+            }
+            applyVideoTransform();
+            updateZoomUI();
+        }
+
+        async function initCamera() {
+            try {
+                await startStreamForDevice(null, null);
+                // Discover all rear cameras (e.g. ultrawide 0.5x/0.6x lens on Oppo/Android)
+                if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+                    const devices = await navigator.mediaDevices.enumerateDevices();
+                    const backs = devices.filter(d => d.kind === 'videoinput' && /back|rear|environment|wide|ultra/i.test(d.label || ''));
+                    rearCameras = backs.length > 0 ? backs : devices.filter(d => d.kind === 'videoinput');
+                    const idx = rearCameras.findIndex(d => d.deviceId === currentDeviceId);
+                    activeRearIdx = idx >= 0 ? idx : 0;
+                    // Add Lens switch button when multiple rear lenses are available
+                    const existingBtn = document.getElementById('btnLens');
+                    if (rearCameras.length > 1 && !existingBtn) {
+                        const btn = document.createElement('button');
+                        btn.id = 'btnLens';
+                        btn.className = 'btn-mini';
+                        btn.textContent = 'Lens';
+                        btn.onclick = async () => {
+                            activeRearIdx = (activeRearIdx + 1) % rearCameras.length;
+                            await startStreamForDevice(rearCameras[activeRearIdx].deviceId, null);
+                            showToast(`Lens ${activeRearIdx + 1}/${rearCameras.length}`);
+                        };
+                        const topRight = document.querySelector('.top-bar > div:last-child');
+                        if (topRight) topRight.appendChild(btn);
+                    }
+                }
                 statusDot.classList.add('live');
                 statusText.textContent = isCloudMode ? 'Mobile Data / Cloud Live' : 'Live Connected';
                 startPreviewStream();
@@ -301,8 +372,9 @@
         function renderCanvas(maxDim, quality) {
             const vw = video.videoWidth || 1280;
             const vh = video.videoHeight || 720;
-            // Apply software center-crop if hardware zoom didn't cover full zoomLevel
-            const softScale = hwZoomSupported ? Math.max(1, zoomLevel / (hwZoomApplied || 1)) : zoomLevel;
+            // Apply software center-crop only when zooming IN beyond hardware zoom
+            const effectiveHw = hwZoomSupported ? (hwZoomApplied || 1) : 1;
+            const softScale = zoomLevel > effectiveHw ? (zoomLevel / effectiveHw) : 1;
             const cropW = vw / softScale;
             const cropH = vh / softScale;
             const cropX = (vw - cropW) / 2;
