@@ -1,4 +1,5 @@
-const globalPhoneCaptures = global._phoneCaptureSessions || (global._phoneCaptureSessions = new Map());
+const globalPhoneCaptures = global._phoneCaptureQueueSessions || (global._phoneCaptureQueueSessions = new Map());
+const MAX_QUEUE_PER_SESSION = 25;
 
 export const config = {
   api: {
@@ -6,11 +7,22 @@ export const config = {
   },
 };
 
+function getSessionBucket(sid) {
+  let bucket = globalPhoneCaptures.get(sid);
+  if (!bucket) {
+    bucket = { nextSeq: 1, items: [] };
+    globalPhoneCaptures.set(sid, bucket);
+  }
+  return bucket;
+}
+
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
   res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+  res.setHeader("Pragma", "no-cache");
+  res.setHeader("Expires", "0");
 
   if (req.method === "OPTIONS") {
     return res.status(200).end();
@@ -22,16 +34,43 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Missing session ID" });
   }
 
+  const bucket = getSessionBucket(sid);
+
   if (req.method === "GET") {
-    const since = parseFloat((req.query && req.query.since) || "0") || 0;
-    const data = globalPhoneCaptures.get(sid);
-    if (!data || !data.buffer || data.timestamp <= since) {
+    // Sync cursor without clock skew: ?peek=1
+    if (String((req.query && req.query.peek) || "") === "1") {
+      const last = bucket.items[bucket.items.length - 1];
+      return res.status(200).json({
+        latest_seq: last ? last.seq : (bucket.nextSeq - 1),
+        latest_ts: last ? last.timestamp : 0,
+        queued: bucket.items.length,
+      });
+    }
+
+    const hasAfter = req.query && req.query.after !== undefined && req.query.after !== "";
+    let matchIdx = -1;
+
+    if (hasAfter) {
+      const afterSeq = parseInt(req.query.after, 10) || 0;
+      matchIdx = bucket.items.findIndex(item => item.seq > afterSeq);
+    } else {
+      const since = parseFloat((req.query && req.query.since) || "0") || 0;
+      matchIdx = bucket.items.findIndex(item => item.timestamp > since);
+    }
+
+    if (matchIdx === -1) {
       return res.status(204).end();
     }
+
+    const data = bucket.items[matchIdx];
+    const remaining = bucket.items.length - 1 - matchIdx;
+
     res.setHeader("Content-Type", "image/jpeg");
     res.setHeader("Content-Length", data.buffer.length);
-    res.setHeader("Access-Control-Expose-Headers", "X-Capture-Time");
+    res.setHeader("Access-Control-Expose-Headers", "X-Capture-Time, X-Capture-Seq, X-Capture-Remaining");
     res.setHeader("X-Capture-Time", String(data.timestamp));
+    res.setHeader("X-Capture-Seq", String(data.seq));
+    res.setHeader("X-Capture-Remaining", String(remaining));
     return res.status(200).send(data.buffer);
   }
 
@@ -42,8 +81,12 @@ export default async function handler(req, res) {
     }
     const buffer = Buffer.concat(chunks);
     const ts = Date.now();
-    globalPhoneCaptures.set(sid, { buffer, timestamp: ts });
-    return res.status(200).json({ status: "ok", ts });
+    const seq = bucket.nextSeq++;
+    bucket.items.push({ seq, buffer, timestamp: ts });
+    if (bucket.items.length > MAX_QUEUE_PER_SESSION) {
+      bucket.items.splice(0, bucket.items.length - MAX_QUEUE_PER_SESSION);
+    }
+    return res.status(200).json({ status: "ok", ts, seq, queued: bucket.items.length });
   }
 
   return res.status(405).json({ error: "Method Not Allowed" });

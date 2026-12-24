@@ -156,8 +156,12 @@
         let previewBusy = false;
         let captureBusy = false;
         let sentCount = 0;
-        let lastRemoteTriggerTs = Date.now();
+        let lastRemoteTriggerTs = 0;
+        let previewLoopRunning = false;
+        let triggerLoopRunning = false;
+        let previewEnabled = false;
         const isCloudMode = window.location.protocol === 'https:' && !['8443', '8080'].includes(window.location.port) && !['localhost', '127.0.0.1'].includes(window.location.hostname);
+        previewEnabled = !isCloudMode; // OFF by default on mobile data/cloud so 100% bandwidth goes to instant page capture
 
         function showToast(msg) {
             toastEl.textContent = msg;
@@ -403,18 +407,20 @@
         }
 
         async function startPreviewStream() {
-            let delayMs = isCloudMode ? 180 : 30;
+            if (previewLoopRunning) return;
+            previewLoopRunning = true;
+            let delayMs = isCloudMode ? 600 : 40;
             let prevDim = isCloudMode ? 240 : 320;
             let prevQual = isCloudMode ? 0.36 : 0.42;
-            while (stream) {
-                if (!captureBusy && !previewBusy && video.readyState >= 2) {
+            while (true) {
+                if (previewEnabled && stream && !captureBusy && !previewBusy && video.readyState >= 2) {
                     previewBusy = true;
                     const t0 = performance.now();
                     try {
                         const blob = await renderCanvas(prevDim, prevQual);
-                        if (blob && !captureBusy) {
+                        if (blob && !captureBusy && previewEnabled) {
                             const ctrl = new AbortController();
-                            const tid = setTimeout(() => ctrl.abort(), 2000);
+                            const tid = setTimeout(() => ctrl.abort(), 1800);
                             const res = await fetch(`/api/phone-cam/frame/${SESSION_ID}`, {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'image/jpeg' },
@@ -423,44 +429,48 @@
                             }).finally(() => clearTimeout(tid));
                             const rtt = performance.now() - t0;
                             if (!res.ok || rtt > 180) {
-                                prevDim = 220; prevQual = 0.34; delayMs = 260;
+                                prevDim = 220; prevQual = 0.34; delayMs = 700;
                             } else if (rtt > 50) {
-                                prevDim = 260; prevQual = 0.38; delayMs = 110;
+                                prevDim = 260; prevQual = 0.38; delayMs = 250;
                             } else {
-                                prevDim = 340; prevQual = 0.45; delayMs = 25;
+                                prevDim = 340; prevQual = 0.45; delayMs = 40;
                             }
                         }
                     } catch {
-                        delayMs = 350;
+                        delayMs = 800;
                     }
                     previewBusy = false;
                 }
-                await new Promise(r => setTimeout(r, delayMs));
+                await new Promise(r => setTimeout(r, previewEnabled ? delayMs : 400));
             }
         }
 
         async function captureAndSend() {
             if (captureBusy || !stream || video.readyState < 2) return;
             captureBusy = true;
-            statusText.textContent = 'Sending page to PC...';
+            statusText.textContent = 'Sending page...';
             try {
-                const blob = await renderCanvas(2400, 0.92);
+                // Fast sharp OCR payload (1800px @ 0.85 ≈ 250-400KB — 3-5x faster on mobile data)
+                const blob = await renderCanvas(1800, 0.85);
                 if (blob) {
                     let sent = false;
                     let lastErr = '';
                     for (let attempt = 0; attempt < 3 && !sent; attempt++) {
                         try {
+                            const ctrl = new AbortController();
+                            const tid = setTimeout(() => ctrl.abort(), 12000);
                             const res = await fetch(`/api/phone-cam/capture/${SESSION_ID}`, {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'image/jpeg' },
-                                body: blob
-                            });
+                                body: blob,
+                                signal: ctrl.signal
+                            }).finally(() => clearTimeout(tid));
                             if (res.ok) {
                                 sent = true;
                                 sentCount++;
                                 const sb = document.getElementById('sentBadge');
                                 if (sb) sb.textContent = `Sent: ${sentCount}`;
-                                showToast(`✓ Page ${sentCount} sent to PC!`);
+                                showToast(`✓ Page ${sentCount} sent!`);
                             } else {
                                 lastErr = `HTTP ${res.status}`;
                             }
@@ -469,7 +479,7 @@
                         }
                         if (!sent && attempt < 2) {
                             statusText.textContent = `Retrying (${attempt + 2}/3)...`;
-                            await new Promise(r => setTimeout(r, 350 * (attempt + 1)));
+                            await new Promise(r => setTimeout(r, 250 * (attempt + 1)));
                         }
                     }
                     if (!sent) showToast('Send failed: ' + (lastErr || 'network error'));
@@ -482,7 +492,19 @@
         }
 
         async function pollPcTrigger() {
-            while (stream) {
+            if (triggerLoopRunning) return;
+            triggerLoopRunning = true;
+            // Sync initial server timestamp once so clock skew never triggers or drops events
+            try {
+                const initRes = await fetch(`/api/shutter/${SESSION_ID}?since=0`, { cache: 'no-store' });
+                if (initRes.ok) {
+                    const d = await initRes.json();
+                    if (d.latest_event && d.latest_event.timestamp) {
+                        lastRemoteTriggerTs = d.latest_event.timestamp;
+                    }
+                }
+            } catch {}
+            while (true) {
                 try {
                     const res = await fetch(`/api/shutter/${SESSION_ID}?since=${lastRemoteTriggerTs}&wait=15`, { cache: 'no-store' });
                     if (res.ok) {
@@ -495,7 +517,7 @@
                             }
                         }
                     }
-                    if (isCloudMode) await new Promise(r => setTimeout(r, 400));
+                    if (isCloudMode) await new Promise(r => setTimeout(r, 450));
                 } catch {
                     await new Promise(r => setTimeout(r, 500));
                 }

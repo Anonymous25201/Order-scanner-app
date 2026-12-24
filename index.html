@@ -44,9 +44,9 @@
       .custom-scrollbar::-webkit-scrollbar-thumb:hover {
         background: #475569;
       }
-      /* Scanner viewfinder follows how the phone is being held */
+      /* Scanner viewfinder: 9:16 vertical in portrait, 16:9 horizontal in landscape */
       #videoFrame {
-        aspect-ratio: 3 / 4;
+        aspect-ratio: 9 / 16;
       }
       
       /* Mobile Floating Action Button for Camera Capture */
@@ -64,15 +64,15 @@
           animation: none;
         }
       }
-      /* Frame aspect ratio follows the DEVICE orientation (screen.orientation), not viewport */
+      /* Frame aspect ratio follows the DEVICE orientation: 9:16 vertical / 16:9 horizontal */
       @media (orientation: landscape) {
         #videoFrame {
-          aspect-ratio: 4 / 3;
+          aspect-ratio: 16 / 9;
         }
       }
       @media (orientation: portrait) {
         #videoFrame {
-          aspect-ratio: 3 / 4;
+          aspect-ratio: 9 / 16;
         }
       }
       /* Scanner modal responsive layout for both orientations */
@@ -90,74 +90,75 @@
         #videoFrame {
           width: 100%;
           height: auto;
-          max-height: 55vh;
+          max-height: 62vh;
         }
         .scan-actions {
           flex-wrap: nowrap;
           justify-content: center;
+          align-items: center;
         }
         .scan-actions #btnSnap {
-          display: none !important;
-        }
-        .scan-actions button {
-          flex: 1 1 0;
-          min-width: 60px;
-          padding-top: 10px;
-          padding-bottom: 10px;
+          display: flex !important;
+          flex: 0 0 82px !important;
+          width: 82px !important;
+          height: 82px !important;
+          padding: 0 !important;
         }
       }
       
-      /* Landscape-specific adjustments for phones */
+      /* Landscape-specific adjustments for phones (horizontal viewfinder + side controls) */
       @media (orientation: landscape) and (max-width: 1023px) {
         .scan-body {
           flex-direction: row;
           flex-wrap: wrap;
-          align-items: stretch;
+          align-items: center;
         }
         .scan-body > .scan-row {
           flex: 0 0 100%;
         }
         #videoFrame {
-          flex: 1;
-          max-height: 62vh;
-          max-width: 65vw;
+          flex: 1 1 auto;
+          width: auto;
+          max-height: 70vh;
+          max-width: calc(100vw - 130px);
+          aspect-ratio: 16 / 9;
         }
         .scan-actions {
           flex-direction: column;
           flex: 0 0 auto;
           width: auto;
-          min-width: 130px;
+          min-width: 96px;
           justify-content: center;
+          align-items: center;
         }
-        .scan-actions button {
+        .scan-actions button:not(#btnSnap) {
           flex: 0 0 auto;
-          width: 100%;
+          width: 48px;
+          height: 48px;
         }
         #mobileCaptureBar {
-          display: flex;
+          display: none !important;
         }
       }
       
-      /* Portrait-specific adjustments for phones */
+      /* Portrait-specific adjustments for phones (9:16 vertical viewfinder + bottom shutter) */
       @media (orientation: portrait) and (max-width: 1023px) {
         .scan-body {
           flex-direction: column;
         }
         #videoFrame {
           width: 100%;
-          max-height: 50vh;
+          max-height: 62vh;
+          aspect-ratio: 9 / 16;
         }
         .scan-actions {
           flex-direction: row;
           flex-wrap: nowrap;
-          justify-content: center;
-        }
-        .scan-actions button {
-          flex: 1 1 0;
-          min-width: 70px;
+          justify-content: space-between;
+          align-items: center;
         }
         #mobileCaptureBar {
-          display: flex;
+          display: none !important;
         }
       }
       
@@ -197,26 +198,18 @@
           display: none;
         }
       }
-      /* Portrait: cap the viewfinder so Rotate / Export / Done stay on screen
-         without scrolling (matters on tablets and tall phones) */
+      /* Portrait: cap the 9:16 viewfinder so Shutter / Rotate / Export / Done stay on screen */
       @media (orientation: portrait) {
         #videoFrame {
-          width: min(100%, calc(58vh * 3 / 4));
+          width: min(100%, calc(62vh * 9 / 16));
           margin: 0 auto;
         }
       }
-      /* Short screens (small phones): keep Capture and Rotate on screen */
+      /* Short screens (small phones): keep Shutter and Rotate visible */
       @media (orientation: portrait) and (max-height: 700px) {
         #videoFrame {
-          width: min(100%, 38vh);
+          width: min(100%, calc(48vh * 9 / 16));
           margin: 0 auto;
-        }
-      }
-      /* Portrait phone: the bottom bar carries Capture + Flashlight,
-         so don't show a second flashlight up in the toolbar */
-      @media (orientation: portrait) and (max-width: 1023px) {
-        #btnTorch {
-          display: none !important;
         }
       }
       
@@ -669,49 +662,73 @@
         <!-- ==========================================
              1. CLEAN OFFICIAL INDUS HEADER (DARK SLATE-TEAL)
              ========================================== -->
-        <header class="bg-gradient-to-r from-slate-800 via-slate-800 to-teal-950 border border-slate-700 p-4 sm:p-5 rounded-3xl shadow-xl flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-4">
-            <div class="flex items-center justify-between gap-3">
+        <header class="bg-gradient-to-r from-slate-800 via-slate-800 to-teal-950 border border-slate-700 p-3 sm:p-4 rounded-3xl shadow-xl flex flex-col gap-3">
+            <div class="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-3">
                 <!-- Official Indus Footwear Logo + Brand -->
-                <div class="flex items-center gap-3.5">
-                    <div class="bg-white border border-teal-400/50 rounded-2xl px-2.5 py-1 flex items-center justify-center shadow-md">
-                        <img src="indus-logo.png" alt="Indus Official Logo - Bachpan Se Pehno" class="h-11 sm:h-12 w-auto object-contain">
+                <div class="flex items-center justify-between gap-2.5">
+                    <div class="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+                        <div class="bg-white border border-teal-400/50 rounded-2xl px-2 py-1 flex items-center justify-center shadow-md shrink-0">
+                            <img src="indus-logo.png" alt="Indus Official Logo - Bachpan Se Pehno" class="h-9 sm:h-11 w-auto object-contain">
+                        </div>
+                        <div class="min-w-0">
+                            <h1 class="text-base sm:text-xl font-black text-white tracking-tight truncate">
+                                Indus Order Pad Scanner
+                            </h1>
+                            <p class="text-[11px] sm:text-xs text-teal-300/90 font-medium truncate">Handwriting to Excel • आर्डर स्कैनर</p>
+                        </div>
                     </div>
-                    <div>
-                        <h1 class="text-lg sm:text-xl font-black text-white tracking-tight">
-                            Indus Order Pad Scanner
-                        </h1>
-                        <p class="text-xs text-teal-300/90 font-medium">Simple Handwriting to Excel Converter / आर्डर स्कैनर</p>
+                    <div id="aiStatusBadge" class="lg:hidden shrink-0 bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 px-2.5 py-1 rounded-full text-[10px] font-bold flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span>Ready</span>
                     </div>
                 </div>
 
-                <!-- Mobile Side-Panel Toggle -->
-                <button type="button" onclick="toggleOptionsSidePanel()" class="lg:hidden bg-slate-700 hover:bg-slate-600 text-teal-300 border border-slate-600 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5">
-                    <i class="fa-solid fa-sliders"></i> Options
-                </button>
+                <!-- Right Controls: AI Status (Desktop), Options, Export Excel, Reset -->
+                <div class="flex flex-wrap items-center gap-2 justify-between sm:justify-end">
+                    <div class="hidden lg:flex bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 px-3 py-1.5 rounded-full text-xs font-bold items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span>AI Ready</span>
+                    </div>
+                    <button type="button" id="btnToggleOptionsPanel" onclick="toggleOptionsSidePanel()" class="bg-slate-700/80 hover:bg-slate-700 text-teal-300 border border-slate-600 font-bold py-2 px-3 sm:px-4 rounded-xl text-xs transition flex items-center gap-1.5 shadow-sm">
+                        <i class="fa-solid fa-sliders text-teal-400"></i>
+                        <span class="hidden sm:inline">Options &amp; Tools</span>
+                        <span class="sm:hidden">Options</span>
+                    </button>
+                    <button onclick="downloadExcel()" id="btnExcel" class="flex-1 sm:flex-none justify-center bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black py-2 px-4 sm:px-5 rounded-xl shadow-lg transition active:scale-95 flex items-center gap-2 text-xs sm:text-sm">
+                        <i class="fa-solid fa-file-excel text-base"></i>
+                        <span class="hidden sm:inline">Export Excel (.xlsx)</span>
+                        <span class="sm:hidden">Export Excel</span>
+                    </button>
+                    <button onclick="clearAll()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 border border-slate-600 font-bold py-2 px-3 rounded-xl transition text-xs active:scale-95" title="Reset & Clear All / सब साफ़ करें">
+                        <i class="fa-solid fa-rotate-left"></i>
+                        <span class="hidden sm:inline ml-1">Reset</span>
+                    </button>
+                </div>
             </div>
 
-            <!-- Right Controls: AI Status, Options Side Panel Toggle, Export Excel, Reset -->
-            <div class="flex flex-wrap items-center gap-2.5 justify-end">
-                <div id="aiStatusBadge" class="bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-2">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                    <span>AI Ready</span>
+            <!-- ALWAYS-VISIBLE DEALER / PARTY NAME BAR (Phone & PC) -->
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2 bg-slate-900/70 border border-teal-500/40 rounded-2xl px-3 py-2">
+                <label for="topDealerInput" class="flex items-center gap-1.5 text-[11px] font-extrabold text-teal-300 uppercase tracking-wider whitespace-nowrap shrink-0">
+                    <i class="fa-solid fa-store text-teal-400"></i>
+                    <span>Dealer / Party Name:</span>
+                </label>
+                <div class="relative flex-1 flex items-center">
+                    <input
+                        type="text"
+                        id="topDealerInput"
+                        placeholder="Type Dealer / Party Name (e.g. VENUS ENTERPRISES)"
+                        value="VENUS ENTERPRISES"
+                        class="w-full pl-3 pr-8 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-sm font-bold text-white uppercase focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    >
+                    <button type="button" onclick="const el=document.getElementById('topDealerInput'); el.value=''; el.dispatchEvent(new Event('input')); el.focus();" class="absolute right-2 text-slate-500 hover:text-rose-400 text-xs p-1" title="Clear Dealer Name">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
                 </div>
-                <button type="button" id="btnToggleOptionsPanel" onclick="toggleOptionsSidePanel()" class="bg-slate-700/80 hover:bg-slate-700 text-teal-300 border border-slate-600 font-bold py-2.5 px-4 rounded-xl text-xs transition flex items-center gap-1.5 shadow-sm">
-                    <i class="fa-solid fa-sliders text-teal-400"></i>
-                    <span>Options &amp; Tools</span>
-                </button>
-                <button onclick="downloadExcel()" id="btnExcel" class="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black py-2.5 px-5 rounded-xl shadow-lg transition active:scale-95 flex items-center gap-2 text-xs sm:text-sm">
-                    <i class="fa-solid fa-file-excel text-base"></i>
-                    <span>Export Excel (.xlsx)</span>
-                </button>
-                <button onclick="clearAll()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 border border-slate-600 font-bold py-2.5 px-3.5 rounded-xl transition text-xs active:scale-95" title="Reset & Clear All / सब साफ़ करें">
-                    <i class="fa-solid fa-rotate-left mr-1"></i> Reset
-                </button>
             </div>
         </header>
 
         <!-- ==========================================
-             MAIN WORKSPACE: SIDE PANEL + CLEAN 3-OPTION SCANNER
+             MAIN WORKSPACE: SIDE PANEL + CLEAN 4-OPTION SCANNER
              ========================================== -->
         <div class="flex flex-col lg:flex-row gap-5 items-start">
 
@@ -726,21 +743,7 @@
                     </button>
                 </div>
 
-                <!-- 1. Dealer / Party Name -->
-                <div>
-                    <label class="block text-[11px] font-bold text-teal-300 uppercase tracking-wider mb-1.5">
-                        <i class="fa-solid fa-store text-teal-400 mr-1"></i> Dealer / Party Name:
-                    </label>
-                    <input 
-                        type="text" 
-                        id="topDealerInput" 
-                        placeholder="e.g. VENUS ENTERPRISES" 
-                        value="VENUS ENTERPRISES" 
-                        class="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-xl text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
-                    >
-                </div>
-
-                <!-- 2. Master Datasheet Match Toggle -->
+                <!-- 1. Master Datasheet Match Toggle -->
                 <div class="bg-slate-900/60 border border-slate-700 rounded-2xl p-3 space-y-2">
                     <label class="flex items-center justify-between gap-2 cursor-pointer select-none">
                         <span class="text-xs font-bold text-slate-200 flex items-center gap-1.5">
@@ -852,46 +855,46 @@
                 </div>
 
                 <!-- CLEAN 4-OPTION SCANNER CARD -->
-                <div class="bg-slate-800 border border-slate-700 rounded-3xl p-4 sm:p-5 shadow-lg space-y-3">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-3.5">
+                <div class="bg-slate-800 border border-slate-700 rounded-3xl p-3 sm:p-5 shadow-lg space-y-3">
+                    <div class="grid grid-cols-2 md:grid-cols-12 gap-2.5 sm:gap-3.5">
                         <!-- OPTION 1: DRAG & DROP PHOTOS -->
-                        <label for="imageInput" class="md:col-span-3 min-h-[175px] border-2 border-dashed border-teal-500/60 hover:border-teal-400 bg-slate-900/60 hover:bg-slate-900 transition rounded-2xl p-5 flex flex-col items-center justify-center cursor-pointer text-center group">
-                            <div class="w-12 h-12 rounded-2xl bg-teal-500/20 text-teal-400 flex items-center justify-center text-2xl mb-2.5 group-hover:scale-110 transition">
+                        <label for="imageInput" class="md:col-span-3 min-h-[120px] sm:min-h-[175px] border-2 border-dashed border-teal-500/60 hover:border-teal-400 bg-slate-900/60 hover:bg-slate-900 transition rounded-2xl p-3 sm:p-5 flex flex-col items-center justify-center cursor-pointer text-center group">
+                            <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-teal-500/20 text-teal-400 flex items-center justify-center text-lg sm:text-2xl mb-1.5 sm:mb-2.5 group-hover:scale-110 transition">
                                 <i class="fa-solid fa-cloud-arrow-up"></i>
                             </div>
-                            <span class="text-sm font-extrabold text-white">1. Drag &amp; Drop Photos</span>
-                            <span class="text-[11px] text-slate-400 mt-1">JPG, PNG, PDF, ZIP</span>
+                            <span class="text-xs sm:text-sm font-extrabold text-white">1. Upload Photos</span>
+                            <span class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 sm:mt-1">JPG, PNG, PDF, ZIP</span>
                             <input type="file" id="imageInput" multiple accept="image/*,.pdf,application/pdf,.zip,application/zip" class="hidden" onchange="handleFilesSelect(event)">
                         </label>
 
                         <!-- OPTION 2: PDF IMPORT (Supports Drag & Drop) -->
-                        <label for="pdfInput" class="md:col-span-3 min-h-[175px] border-2 border-dashed border-emerald-500/50 hover:border-emerald-400 bg-slate-900/60 hover:bg-slate-900 transition rounded-2xl p-5 flex flex-col items-center justify-center cursor-pointer text-center group">
-                            <div class="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-2xl mb-2.5 group-hover:scale-110 transition">
+                        <label for="pdfInput" class="md:col-span-3 min-h-[120px] sm:min-h-[175px] border-2 border-dashed border-emerald-500/50 hover:border-emerald-400 bg-slate-900/60 hover:bg-slate-900 transition rounded-2xl p-3 sm:p-5 flex flex-col items-center justify-center cursor-pointer text-center group">
+                            <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-lg sm:text-2xl mb-1.5 sm:mb-2.5 group-hover:scale-110 transition">
                                 <i class="fa-solid fa-file-pdf"></i>
                             </div>
-                            <span class="text-sm font-extrabold text-white">2. Import PDF</span>
-                            <span class="text-[11px] text-slate-400 mt-1">PDF फ़ाइल यहाँ डालें</span>
+                            <span class="text-xs sm:text-sm font-extrabold text-white">2. Import PDF</span>
+                            <span class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 sm:mt-1">PDF फ़ाइल डालें</span>
                             <input type="file" id="pdfInput" multiple accept=".pdf,application/pdf" class="hidden" onchange="handleFilesSelect(event)">
                         </label>
 
                         <!-- OPTION 3: WHATSAPP ZIP IMPORT (Extracts Order Pad Images) -->
-                        <label for="zipInput" class="md:col-span-3 min-h-[175px] border-2 border-dashed border-amber-500/60 hover:border-amber-400 bg-slate-900/60 hover:bg-slate-900 transition rounded-2xl p-5 flex flex-col items-center justify-center cursor-pointer text-center group">
-                            <div class="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-2xl mb-2.5 group-hover:scale-110 transition">
+                        <label for="zipInput" class="md:col-span-3 min-h-[120px] sm:min-h-[175px] border-2 border-dashed border-amber-500/60 hover:border-amber-400 bg-slate-900/60 hover:bg-slate-900 transition rounded-2xl p-3 sm:p-5 flex flex-col items-center justify-center cursor-pointer text-center group">
+                            <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-lg sm:text-2xl mb-1.5 sm:mb-2.5 group-hover:scale-110 transition">
                                 <i class="fa-solid fa-file-zipper"></i>
                             </div>
-                            <span class="text-sm font-extrabold text-white">3. Import ZIP</span>
-                            <span class="text-[11px] text-slate-400 mt-1">WhatsApp ZIP से फ़ोटो निकालें</span>
+                            <span class="text-xs sm:text-sm font-extrabold text-white">3. Import ZIP</span>
+                            <span class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 sm:mt-1">WhatsApp ZIP फ़ोटो</span>
                             <input type="file" id="zipInput" multiple accept=".zip,application/zip,application/x-zip-compressed" class="hidden" onchange="handleFilesSelect(event)">
                         </label>
 
                         <!-- OPTION 4: MOBILE CAMERA (Low-Latency / USB Ready) -->
-                        <div class="md:col-span-3 min-h-[175px] border-2 border-teal-500/60 bg-gradient-to-br from-teal-700 to-emerald-700 text-white rounded-2xl p-5 flex flex-col items-center justify-center text-center shadow-md">
+                        <div class="md:col-span-3 min-h-[120px] sm:min-h-[175px] border-2 border-teal-500/60 bg-gradient-to-br from-teal-700 to-emerald-700 text-white rounded-2xl p-3 sm:p-5 flex flex-col items-center justify-center text-center shadow-md">
                             <button type="button" onclick="openPhoneScanner()" class="w-full flex flex-col items-center justify-center group cursor-pointer">
-                                <div class="w-12 h-12 rounded-2xl bg-white/15 text-white flex items-center justify-center text-xl mb-2.5 group-hover:scale-110 transition">
+                                <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-white/15 text-white flex items-center justify-center text-lg sm:text-xl mb-1.5 sm:mb-2.5 group-hover:scale-110 transition">
                                     <i class="fa-solid fa-camera"></i>
                                 </div>
-                                <span class="text-sm font-extrabold">4. Mobile Camera</span>
-                                <span class="text-[11px] text-teal-100 mt-0.5">लाइव कैमरा / USB से स्कैन करें</span>
+                                <span class="text-xs sm:text-sm font-extrabold">4. Mobile Camera</span>
+                                <span class="text-[10px] sm:text-[11px] text-teal-100 mt-0.5">लाइव कैमरा स्कैन</span>
                             </button>
                             <div class="flex items-center gap-2 mt-2.5 pt-2 border-t border-white/20 w-full justify-center text-[10px]">
                                 <label for="cameraInput" class="cursor-pointer hover:underline text-teal-100 font-semibold">Native Cam</label>
@@ -1061,7 +1064,7 @@
                                     <i class="fa-solid fa-keyboard mr-1"></i>Keys
                                 </button>
                             </div>
-                            <div class="flex-1 min-w-0 overflow-x-auto max-h-[640px] custom-scrollbar">
+                            <div class="flex-1 min-w-0 overflow-x-auto max-h-[640px] custom-scrollbar" style="-webkit-overflow-scrolling: touch;">
                             <table class="w-full text-left text-xs border-collapse" id="masterTable">
                                 <thead class="bg-slate-950 text-slate-300 sticky top-0 z-10 uppercase tracking-wider font-semibold border-b border-slate-700">
                                     <tr>
@@ -1126,7 +1129,7 @@
                             </div>
                             <!-- Excel Live Status Bar -->
                             <div id="excelStatusBar" class="flex flex-wrap items-center justify-between gap-2 px-3 py-1 bg-slate-900 border-t border-slate-700 text-[11px] text-slate-300 font-mono">
-                                <span id="excelStatusHint">Ready • Arrows: 2D Nav • Tab: Fields Only • Shift+↑/↓: Select Range • Ctrl+D Fill • Ctrl+Shift+L Filters • F1 Keys</span>
+                                <span id="excelStatusHint" class="hidden sm:inline">Ready • Arrows: 2D Nav • Tab: Fields Only • Shift+↑/↓: Select Range • Ctrl+D Fill • Ctrl+Shift+L Filters • F1 Keys</span>
                                 <div class="flex flex-wrap items-center gap-3 font-semibold">
                                     <span id="xlSelStatsBadge" class="hidden px-2 py-0.5 rounded bg-teal-950 border border-teal-500/60 text-teal-300"></span>
                                     <span>Count: <b id="xlStatCount">0</b></span>
@@ -1173,7 +1176,7 @@
                         <span id="cameraAppName" class="bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded"></span>
                         <span id="cameraAppCapture" class="bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded"></span>
                     </div>
-                    <div class="flex items-center gap-2 flex-wrap">
+                    <div class="hidden lg:flex items-center gap-2 flex-wrap">
                         <span class="text-[11px] text-teal-400 font-mono hidden sm:inline">SPACEBAR / Shutter</span>
                         <button 
                             id="btnBuiltInUsb"
@@ -1226,57 +1229,61 @@
                     </div>
                 </div>
 
-<!-- Action Bar - Responsive for both orientations -->
-                <div class="flex gap-2 shrink-0 scan-actions flex-wrap">
-                    <!-- Main Capture Button - Always visible, full width on mobile -->
-                    <button 
-                        onclick="capturePageFromVideo()" 
-                        id="btnSnap"
-                        class="flex-1 min-w-0 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-black py-4 px-4 rounded-xl shadow-lg transition flex items-center justify-center gap-2 text-sm select-none"
-                    >
-                        <i class="fa-solid fa-camera text-lg"></i>
-                        <span class="hidden sm:inline">Capture & Auto-Read Page</span>
-                        <span class="sm:hidden">Capture</span>
-                    </button>
-                    
+                <!-- Action Bar — Matches phone-cam.html glowing round SHUTTER button -->
+                <div class="flex items-center justify-between sm:justify-center gap-3 shrink-0 scan-actions py-1 px-1">
                     <!-- Torch Button -->
                     <button 
                         onclick="toggleTorch()" 
                         id="btnTorch"
-                        class="bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold px-4 py-4 rounded-xl border border-slate-700 flex items-center justify-center"
+                        class="bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold w-12 h-12 rounded-2xl border border-slate-700 flex items-center justify-center active:scale-95 transition"
                         title="Toggle flashlight for better reading"
                     >
                         <i class="fa-solid fa-lightbulb text-lg"></i>
                     </button>
-                    
+
                     <!-- Rotate Button -->
                     <button 
                         onclick="rotatePreview()" 
                         id="btnRotate"
-                        class="bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold px-4 py-4 rounded-xl border border-slate-700 flex items-center justify-center"
+                        class="bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold w-12 h-12 sm:w-auto sm:px-3.5 rounded-2xl border border-slate-700 flex items-center justify-center gap-1.5 active:scale-95 transition"
                         title="Rotate preview 90° — tap to cycle orientations"
                     >
                         <i class="fa-solid fa-rotate text-lg"></i>
-                        <span class="hidden sm:inline ml-1">Rotate</span>
+                        <span class="hidden sm:inline text-xs">Rotate</span>
                     </button>
-                    
+
+                    <!-- Main Round Glowing SHUTTER Button (Same as Phone No-Debug Mode) -->
+                    <button 
+                        type="button"
+                        onclick="capturePageFromVideo()" 
+                        id="btnSnap"
+                        class="w-[82px] h-[82px] shrink-0 rounded-full cursor-pointer bg-gradient-to-br from-teal-600 to-emerald-600 border-4 border-teal-300/60 shadow-[0_0_28px_rgba(16,185,129,0.5)] text-white flex flex-col items-center justify-center text-[10px] font-black tracking-wider transition active:scale-90 select-none"
+                        title="Capture & Auto-Read Page (Spacebar)"
+                    >
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" class="mb-0.5">
+                            <path d="M9 3L7.17 5H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2h-3.17L15 3H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8a3 3 0 100 6 3 3 0 000-6z"/>
+                        </svg>
+                        SHUTTER
+                    </button>
+
                     <!-- Export Button -->
                     <button 
                         onclick="downloadExcel()" 
-                        class="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-4 py-4 rounded-xl border border-emerald-500/40 flex items-center justify-center"
+                        class="bg-emerald-700 hover:bg-emerald-600 text-white font-bold w-12 h-12 sm:w-auto sm:px-3.5 rounded-2xl border border-emerald-500/40 flex items-center justify-center gap-1.5 active:scale-95 transition"
                         title="Export Excel now"
                     >
                         <i class="fa-solid fa-file-excel text-lg"></i>
-                        <span class="hidden sm:inline ml-1">Export</span>
+                        <span class="hidden sm:inline text-xs">Export</span>
                     </button>
-                    
+
                     <!-- Done/Close Button -->
                     <button 
                         onclick="toggleUsbCamModal()" 
-                        class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold px-4 py-4 rounded-xl flex items-center justify-center"
+                        class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold w-12 h-12 sm:w-auto sm:px-3.5 rounded-2xl border border-slate-700 flex items-center justify-center gap-1.5 active:scale-95 transition"
+                        title="Close Camera"
                     >
                         <i class="fa-solid fa-xmark text-lg"></i>
-                        <span class="hidden sm:inline ml-1">Done</span>
+                        <span class="hidden sm:inline text-xs">Done</span>
                     </button>
                 </div>
 
@@ -1767,15 +1774,18 @@
                     }
                 }
 
-                // Ask for a frame shaped like the way the phone is being held with smooth 30fps low-latency stream
-                const portraitHold = isDevicePortrait();
-                const idealW = portraitHold ? 1080 : 1920;
-                const idealH = portraitHold ? 1920 : 1080;
-
+                // Match phone-cam.html (no-debug mode): 4:3 full-sensor capture with continuous autofocus
+                const baseVideoConstraints = {
+                    width: { ideal: 2048 },
+                    height: { ideal: 1536 },
+                    aspectRatio: { ideal: 4 / 3 },
+                    frameRate: { ideal: 30, min: 15 },
+                    advanced: [{ focusMode: 'continuous' }]
+                };
                 const constraints = {
-                    video: targetDeviceId 
-                        ? { deviceId: { exact: targetDeviceId }, width: { ideal: idealW }, height: { ideal: idealH }, frameRate: { ideal: 30, min: 15 } }
-                        : { facingMode: 'environment', width: { ideal: idealW }, height: { ideal: idealH }, frameRate: { ideal: 30, min: 15 } }
+                    video: targetDeviceId
+                        ? { ...baseVideoConstraints, deviceId: { exact: targetDeviceId } }
+                        : { ...baseVideoConstraints, facingMode: 'environment' }
                 };
 
                 activeStream = await navigator.mediaDevices.getUserMedia(constraints);
@@ -1951,29 +1961,10 @@ if (isIvCamActive) {
             return off;
         }
 
-        // Cameras deliver frames either already upright, or in the sensor's own
-        // sideways orientation. Detect which, so the preview is never on its side.
-        // For most phone back cameras: sensor is landscape-mounted.
-        // Phone portrait → sensor outputs landscape (w>h) → need 90° CW to show upright in portrait frame
-        // Phone landscape → sensor outputs portrait (h>w) → need 0° or 180° depending on sensor mount
-        // The frame aspect ratio follows phone orientation (portrait=3/4 tall, landscape=4/3 wide)
+        // Never auto-guess 90° gyro rotation — browsers already orient the live video stream
+        // to match how the phone is held. Only apply the user's manual Rotate offset.
         function autoBaseRotation() {
-            const video = document.getElementById('scannerVideo');
-            const vw = video.videoWidth, vh = video.videoHeight;
-            if (!vw || !vh) return 0;
-            const contentPortrait = vh > vw;
-            const devicePortrait = isDevicePortrait();
-            
-            // Video frame shape follows phone orientation (CSS aspect-ratio)
-            // We need to rotate video content to match frame shape
-            if (contentPortrait !== devicePortrait) {
-                // Video content shape differs from frame → rotate 90° to align shapes
-                // Try 90° first (not 270°), user can tap Rotate to add 180° if upside down
-                return 90;
-            } else {
-                // Video content shape matches frame → 0° base, user can tap Rotate for 180°
-                return 0;
-            }
+            return 0;
         }
 
         function getTotalRotation() {
@@ -1986,47 +1977,18 @@ if (isIvCamActive) {
 
         function applyVideoOrientation() {
             const video = document.getElementById('scannerVideo');
-            const frame = document.getElementById('videoFrame');
-            if (!video || !frame) return;
+            if (!video) return;
 
+            // Match phone-cam.html (no-debug mode): object-fit contain (zero cropping) + clean rotation
             const rot = getTotalRotation();
-            video.style.transform = '';
-            video.style.width = '';
-            video.style.height = '';
+            video.style.width = '100%';
+            video.style.height = '100%';
             video.style.maxWidth = '';
             video.style.position = '';
             video.style.left = '';
             video.style.top = '';
-            video.style.objectFit = '';
-            
-            // Ensure NO horizontal flip (scaleX) - native camera doesn't flip back camera
-            if (rot === 0) return;
-
-            const vw = video.videoWidth || 16;
-            const vh = video.videoHeight || 9;
-            const fw = frame.clientWidth;
-            const fh = frame.clientHeight;
-            if (!fw || !fh) return;
-
-            if (rot === 90 || rot === 270) {
-                // Rotated 90°/270°: video dimensions swap
-                // Use cover to FILL frame completely (no black borders)
-                video.style.width = '100%';
-                video.style.height = '100%';
-                video.style.maxWidth = 'none';
-                video.style.position = 'absolute';
-                video.style.left = '0';
-                video.style.top = '0';
-                video.style.objectFit = 'cover';  // Fill frame completely, crop if needed
-                // Native camera doesn't mirror back camera preview
-                video.style.transform = `rotate(${rot}deg)`;
-            } else {
-                // 180° rotation only
-                video.style.width = '100%';
-                video.style.height = '100%';
-                video.style.objectFit = 'cover';
-                video.style.transform = `rotate(${rot}deg)`;
-            }
+            video.style.objectFit = 'contain';
+            video.style.transform = rot ? `rotate(${rot}deg)` : '';
         }
 
         // Manual correction: the auto guess fixes the SHAPE (upright vs sideways),
@@ -2088,56 +2050,84 @@ if (isIvCamActive) {
         let builtInUsbActive = false;
         let builtInUsbCloudRelay = false;
         let builtInUsbLastFrameTs = 0;
-        let builtInUsbLastCapTs = Date.now();
+        let builtInUsbLastCapTs = 0;
+        let builtInUsbLastCapSeq = 0;
+        let builtInUsbPollingCaptures = false;
         const CLOUD_RELAY_ORIGIN = 'https://order-scanner-app.vercel.app';
 
-        async function pollUsbPhoneFrames() {
-            const img = document.getElementById('usbPhoneBridgeImg');
-            const cloudMode = builtInUsbCloudRelay || isCloudHostedOrigin();
-            const base = cloudMode ? (isCloudHostedOrigin() ? '' : CLOUD_RELAY_ORIGIN) : getLocalBridgeBase();
-            while (builtInUsbActive) {
-                try {
-                    const fRes = await fetch(`${base}/api/phone-cam/frame/${encodeURIComponent(USER_SESSION_ID)}?since=${builtInUsbLastFrameTs}&wait=2`, { cache: 'no-store' });
-                    if (fRes.status === 200) {
-                        const ts = parseFloat(fRes.headers.get('X-Frame-Time') || '0');
-                        if (ts > builtInUsbLastFrameTs) builtInUsbLastFrameTs = ts;
-                        const blob = await fRes.blob();
-                        const url = URL.createObjectURL(blob);
-                        if (img) {
-                            const old = img.dataset.objUrl;
-                            img.src = url;
-                            img.dataset.objUrl = url;
-                            if (old) URL.revokeObjectURL(old);
-                        }
-                    } else if (cloudMode) {
-                        await new Promise(r => setTimeout(r, 150));
-                    }
-                } catch {
-                    await new Promise(r => setTimeout(r, 300));
-                }
+        async function syncCaptureCursor(base, cloudMode) {
+            builtInUsbLastCapTs = 0;
+            builtInUsbLastCapSeq = 0;
+            if (!cloudMode) {
+                builtInUsbLastCapTs = Date.now();
+                return;
             }
+            try {
+                const ctrl = new AbortController();
+                const tid = setTimeout(() => ctrl.abort(), 3000);
+                const r = await fetch(`${base}/api/phone-cam/capture/${encodeURIComponent(USER_SESSION_ID)}?peek=1`, {
+                    cache: 'no-store',
+                    signal: ctrl.signal
+                }).finally(() => clearTimeout(tid));
+                if (r.ok) {
+                    const info = await r.json();
+                    builtInUsbLastCapSeq = parseInt(info.latest_seq, 10) || 0;
+                    builtInUsbLastCapTs = parseFloat(info.latest_ts) || 0;
+                }
+            } catch {}
         }
 
         async function pollUsbPhoneCaptures() {
+            if (builtInUsbPollingCaptures) return;
+            builtInUsbPollingCaptures = true;
             const cloudMode = builtInUsbCloudRelay || isCloudHostedOrigin();
             const base = cloudMode ? (isCloudHostedOrigin() ? '' : CLOUD_RELAY_ORIGIN) : getLocalBridgeBase();
-            while (builtInUsbActive) {
-                try {
-                    const cRes = await fetch(`${base}/api/phone-cam/capture/${encodeURIComponent(USER_SESSION_ID)}?since=${builtInUsbLastCapTs}&wait=15`, { cache: 'no-store' });
-                    if (cRes.status === 200) {
-                        const tsHeader = parseFloat(cRes.headers.get('X-Capture-Time') || '0');
-                        if (tsHeader && tsHeader <= builtInUsbLastCapTs) continue;
-                        builtInUsbLastCapTs = tsHeader || Date.now();
-                        const blob = await cRes.blob();
-                        const file = new File([blob], `usb_phone_page_${Date.now()}.jpg`, { type: 'image/jpeg' });
-                        addFiles([file]);
-                        showToast('✓ Captured page from Phone!');
-                    } else if (cloudMode) {
-                        await new Promise(r => setTimeout(r, 350));
+            try {
+                while (builtInUsbActive) {
+                    let hasMore = false;
+                    try {
+                        const ctrl = new AbortController();
+                        const tid = setTimeout(() => ctrl.abort(), cloudMode ? 4500 : 18000);
+                        const qs = cloudMode
+                            ? `after=${builtInUsbLastCapSeq}&t=${Date.now()}`
+                            : `since=${builtInUsbLastCapTs}&wait=15`;
+                        const cRes = await fetch(`${base}/api/phone-cam/capture/${encodeURIComponent(USER_SESSION_ID)}?${qs}`, {
+                            cache: 'no-store',
+                            signal: ctrl.signal
+                        }).finally(() => clearTimeout(tid));
+                        if (cRes.status === 200) {
+                            const seqHeader = parseInt(cRes.headers.get('X-Capture-Seq') || '0', 10);
+                            const tsHeader = parseFloat(cRes.headers.get('X-Capture-Time') || '0');
+                            const remHeader = parseInt(cRes.headers.get('X-Capture-Remaining') || '0', 10);
+                            if (cloudMode && seqHeader > 0) {
+                                if (seqHeader <= builtInUsbLastCapSeq) continue;
+                                builtInUsbLastCapSeq = seqHeader;
+                            } else if (tsHeader > 0) {
+                                if (tsHeader <= builtInUsbLastCapTs) continue;
+                                builtInUsbLastCapTs = tsHeader;
+                            }
+                            if (tsHeader > builtInUsbLastCapTs) builtInUsbLastCapTs = tsHeader;
+                            const blob = await cRes.blob();
+                            const file = new File([blob], `phone_page_${Date.now()}_${seqHeader || 1}.jpg`, { type: 'image/jpeg' });
+                            addFiles([file]);
+                            updateQueueBadge();
+                            const statusOverlay = document.getElementById('camStatusOverlay');
+                            if (statusOverlay) {
+                                statusOverlay.innerHTML = `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-circle-check"></i> ${uploadedFiles.length} page${uploadedFiles.length === 1 ? '' : 's'} received!</span>`;
+                            }
+                            showToast(`✓ Page ${uploadedFiles.length} received instantly from Phone!`);
+                            hasMore = remHeader > 0;
+                        }
+                    } catch {
+                        await new Promise(r => setTimeout(r, 250));
+                        continue;
                     }
-                } catch {
-                    await new Promise(r => setTimeout(r, 400));
+                    if (cloudMode && !hasMore) {
+                        await new Promise(r => setTimeout(r, 120));
+                    }
                 }
+            } finally {
+                builtInUsbPollingCaptures = false;
             }
         }
 
@@ -2235,18 +2225,19 @@ if (isIvCamActive) {
                 builtInUsbActive = true;
                 builtInUsbCloudRelay = true;
                 builtInUsbLastFrameTs = 0;
-                builtInUsbLastCapTs = Date.now();
+                const relayBase = isCloudHostedOrigin() ? '' : CLOUD_RELAY_ORIGIN;
+                await syncCaptureCursor(relayBase, true);
 
                 const video = document.getElementById('scannerVideo');
                 const img = document.getElementById('usbPhoneBridgeImg');
                 if (video) video.classList.add('hidden');
                 if (img) {
                     img.src = '';
-                    img.classList.remove('hidden');
+                    img.classList.add('hidden');
                 }
-                if (statusOverlay) statusOverlay.innerHTML = `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-qrcode"></i> Wireless QR Ready</span> — Scan QR on any phone to stream live!`;
-                showToast('✓ Wireless QR ready! Scan with your phone camera (Wi-Fi or Mobile Data).');
-                pollUsbPhoneFrames();
+                if (statusOverlay) statusOverlay.innerHTML = `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-qrcode"></i> Wireless QR Ready (Fast Queue)</span> — Snap on phone to appear here instantly!`;
+                updateQueueBadge();
+                showToast('✓ Wireless QR ready! Every page snapped on phone appears here instantly.');
                 pollUsbPhoneCaptures();
             } catch (e) {
                 const msg = `Could not start Wireless QR (${e.message || 'error'}).`;
@@ -2436,6 +2427,7 @@ if (isIvCamActive) {
 
                 renderThumbnails();
                 updateStats();
+                updateQueueBadge();
             };
 
             try {
@@ -3014,6 +3006,7 @@ if (isIvCamActive) {
 
             renderThumbnails();
             updateStats();
+            updateQueueBadge();
             document.getElementById('btnStartScan').disabled = uploadedFiles.length === 0;
             updateMobileCaptureFab();
             showToast(zipCount > 0
