@@ -148,7 +148,7 @@
         }
         #videoFrame {
           width: 100%;
-          max-height: 62vh;
+          max-height: 70vh;
           aspect-ratio: 9 / 16;
         }
         .scan-actions {
@@ -201,7 +201,7 @@
       /* Portrait: cap the 9:16 viewfinder so Shutter / Rotate / Export / Done stay on screen */
       @media (orientation: portrait) {
         #videoFrame {
-          width: min(100%, calc(62vh * 9 / 16));
+          width: min(100%, calc(70vh * 9 / 16));
           margin: 0 auto;
         }
       }
@@ -1176,17 +1176,22 @@
     <div id="usbCamModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 sm:bg-slate-950/80 backdrop-blur-md flex items-center justify-center sm:p-4 p-0">
         <div class="bg-slate-900 border-slate-700 sm:border rounded-none sm:rounded-3xl max-w-4xl w-full shadow-2xl overflow-hidden flex flex-col h-full sm:h-auto sm:max-h-[92vh]">
             
-            <div class="p-3.5 sm:p-4 bg-slate-800 border-b border-slate-700 flex justify-between items-center shrink-0">
+            <div class="px-3 py-2.5 sm:p-4 bg-slate-900/95 sm:bg-slate-800 border-b border-slate-800 sm:border-slate-700 flex justify-between items-center shrink-0">
                 <div class="flex items-center gap-2">
-                    <span class="w-3 h-3 rounded-full bg-emerald-400 animate-ping"></span>
-                    <h3 class="text-sm sm:text-base font-bold text-white">Phone Page Scanner / पेज स्कैनर</h3>
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <h3 class="text-sm sm:text-base font-bold text-white">Scanner</h3>
                 </div>
-                <button onclick="toggleUsbCamModal()" class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-700 text-lg leading-none">✕</button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="const row=document.getElementById('scanSourceRow'); if(row){ row.classList.toggle('hidden'); row.classList.toggle('flex'); }" class="lg:hidden text-xs font-bold text-slate-300 bg-slate-800 border border-slate-700 px-2.5 py-1 rounded-lg hover:text-white" title="Camera / Lens Options">
+                        <i class="fa-solid fa-sliders mr-1 text-teal-400"></i>Lens
+                    </button>
+                    <button onclick="toggleUsbCamModal()" class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-700 text-lg leading-none" aria-label="Close">✕</button>
+                </div>
             </div>
 
-            <div class="p-3 sm:p-4 space-y-3 flex-1 overflow-y-auto scan-body">
-                <!-- Video source selector + Camera App Info + Remote Shutter Toggle -->
-                <div class="flex flex-col md:flex-row md:flex-wrap items-stretch md:items-center justify-between gap-2 bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-xs scan-row">
+            <div class="p-2 sm:p-4 space-y-2 sm:space-y-3 flex-1 overflow-y-auto scan-body">
+                <!-- Video source selector (hidden by default on phone — tap 'Lens' to show; always visible on PC) -->
+                <div id="scanSourceRow" class="hidden lg:flex flex-col md:flex-row md:flex-wrap items-stretch md:items-center justify-between gap-2 bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-xs scan-row">
                     <div class="flex items-center gap-2 flex-1 min-w-[200px]">
                         <span class="text-slate-400 whitespace-nowrap">Camera Source:</span>
                         <select id="cameraSourceSelect" onchange="switchCameraSource()" class="bg-slate-900 border border-slate-700 text-white px-2 py-1.5 rounded-lg flex-1 min-w-0">
@@ -1235,22 +1240,22 @@
                     <video id="scannerVideo" autoplay playsinline muted onclick="capturePageFromVideo()" class="w-full h-full object-contain cursor-pointer"></video>
                     <img id="usbPhoneBridgeImg" alt="USB Phone Live Feed" onclick="capturePageFromVideo()" class="hidden w-full h-full object-contain cursor-pointer" />
                     
-                    <!-- Document Alignment Reticle -->
-                    <div class="absolute inset-8 border-2 border-dashed border-teal-400/40 rounded-xl pointer-events-none flex items-center justify-center">
-                        <span class="bg-slate-950/70 text-teal-300 text-[10px] px-3 py-1 rounded-full uppercase tracking-wider font-bold">
+                    <!-- Minimalist Alignment Reticle (no center text on phones so handwriting stays clear) -->
+                    <div class="absolute inset-4 sm:inset-8 border border-dashed border-teal-400/35 rounded-xl pointer-events-none flex items-center justify-center">
+                        <span class="hidden sm:inline bg-slate-950/70 text-teal-300 text-[10px] px-3 py-1 rounded-full uppercase tracking-wider font-bold">
                             Align Order Pad Here
                         </span>
                     </div>
 
-                    <div id="camStatusOverlay" class="absolute bottom-3 left-3 bg-slate-950/80 text-white text-xs px-3 py-1 rounded-full border border-slate-700">
-                        Ready to scan
+                    <div id="camStatusOverlay" class="absolute top-2.5 left-2.5 sm:top-auto sm:bottom-3 sm:left-3 bg-slate-950/75 text-white text-[10px] sm:text-xs px-2.5 py-1 rounded-full border border-slate-700/80 max-w-[55%] truncate">
+                        Ready
                     </div>
-                    <div id="camQueueBadge" class="absolute top-3 right-3 bg-slate-950/85 text-emerald-300 text-[11px] font-bold px-3 py-1 rounded-full border border-emerald-500/40">
-                        0 pages scanned
+                    <div id="camQueueBadge" class="absolute top-2.5 right-2.5 bg-slate-950/85 text-emerald-300 text-[10px] sm:text-[11px] font-bold px-2.5 py-1 rounded-full border border-emerald-500/40">
+                        0 scanned
                     </div>
 
                     <!-- Mobile Ultrawide-to-Zoom Slider (0.5x -> 4.0x, hidden on PC) -->
-                    <div id="mobileZoomBar" onclick="event.stopPropagation()" class="lg:hidden absolute bottom-10 left-1/2 -translate-x-1/2 flex items-center gap-1 bg-slate-950/85 border border-teal-500/45 backdrop-blur-sm px-2 py-1 rounded-full z-10 shadow-lg max-w-[calc(100%-16px)]">
+                    <div id="mobileZoomBar" onclick="event.stopPropagation()" class="lg:hidden absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1 bg-slate-950/85 border border-teal-500/45 backdrop-blur-sm px-2 py-1 rounded-full z-10 shadow-lg max-w-[calc(100%-16px)]">
                         <button type="button" onclick="stepMobileCamZoom(-0.1)" class="w-6 h-6 shrink-0 rounded-full bg-slate-800 hover:bg-teal-700 text-white font-black text-xs flex items-center justify-center border border-slate-600" aria-label="Zoom out">−</button>
                         <button type="button" data-mz="0.5" onclick="setMobileCamZoom(0.5)" class="mz-pill px-1.5 py-0.5 rounded-full text-[10px] font-extrabold text-slate-300">0.5x</button>
                         <button type="button" data-mz="0.6" onclick="setMobileCamZoom(0.6)" class="mz-pill px-1.5 py-0.5 rounded-full text-[10px] font-extrabold text-slate-300">0.6x</button>
@@ -1299,14 +1304,15 @@
                         SHUTTER
                     </button>
 
-                    <!-- Export Button -->
+                    <!-- Share Excel to WhatsApp Button (1-tap on mobile) -->
                     <button 
-                        onclick="downloadExcel()" 
-                        class="bg-emerald-700 hover:bg-emerald-600 text-white font-bold w-12 h-12 sm:w-auto sm:px-3.5 rounded-2xl border border-emerald-500/40 flex items-center justify-center gap-1.5 active:scale-95 transition"
-                        title="Export Excel now"
+                        type="button"
+                        onclick="shareExcelToWhatsApp()" 
+                        class="bg-green-600 hover:bg-green-500 text-white font-bold w-12 h-12 sm:w-auto sm:px-3.5 rounded-2xl border border-green-400/40 flex items-center justify-center gap-1.5 active:scale-95 transition"
+                        title="Export Excel &amp; Share on WhatsApp"
                     >
-                        <i class="fa-solid fa-file-excel text-lg"></i>
-                        <span class="hidden sm:inline text-xs">Export</span>
+                        <i class="fa-brands fa-whatsapp text-xl"></i>
+                        <span class="hidden sm:inline text-xs">Share</span>
                     </button>
 
                     <!-- Done/Close Button -->
@@ -4232,14 +4238,11 @@ CRITICAL INSTRUCTIONS:
 
             let cleanVal = (val || "").trim();
             if (field === 'article') {
-                cleanVal = normalizeArticleName(cleanVal);
-                // Auto-upgrade to XL variant if row's size is an XL size
-                if (window.resolveCatalogArticleWithSize && row.size) {
-                    cleanVal = window.resolveCatalogArticleWithSize(cleanVal, row.size);
-                }
-                // Re-match colour & auto-fill single-size from matched catalog data
+                // ALWAYS preserve the exact spelling the user manually typed!
+                // Never auto-rewrite, fuzzy-replace, or force XL-/catalog aliases on manual edits.
+                cleanVal = cleanVal.replace(/\s+/g, ' ').trim().toUpperCase();
                 if (isCatalogMatchEnabled() && window.MASTER_CATALOG_ITEMS) {
-                    const catInfo = window.MASTER_CATALOG_ITEMS[cleanVal.toUpperCase()];
+                    const catInfo = window.MASTER_CATALOG_ITEMS[cleanVal];
                     if (catInfo) {
                         if ((!row.size || row.size === '-') && catInfo.sz && catInfo.sz.length === 1) {
                             row.size = catInfo.sz[0];
@@ -4298,10 +4301,8 @@ CRITICAL INSTRUCTIONS:
                         if ((other.page || 'Page 1') !== rowPageKey) return;
                         if (String(other.article || '').trim().toUpperCase() !== prevArticleKey) return;
 
-                        let siblingVal = cleanVal;
-                        if (window.resolveCatalogArticleWithSize && other.size) {
-                            siblingVal = window.resolveCatalogArticleWithSize(siblingVal, other.size);
-                        }
+                        // Copy the exact manual article spelling to matching split rows on the same page
+                        const siblingVal = cleanVal;
                         other.article = siblingVal;
                         const sibArtInp = document.getElementById(`artInput-${other.id}`);
                         if (sibArtInp) {
