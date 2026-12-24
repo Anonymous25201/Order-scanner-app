@@ -24,7 +24,7 @@
         }
     </script>
     <!-- Master Datasheet Catalog (7,580+ official models) -->
-    <script src="catalog_data.js?v=20261220_3"></script>
+    <script src="catalog_data.js?v=20261224_1"></script>
     <!-- FontAwesome 6 Icons -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
 
@@ -4253,11 +4253,20 @@ CRITICAL INSTRUCTIONS:
 
         function getColorBadgeHtml(articleName, colourName) {
             if (!isCatalogMatchEnabled() || !colourName) return '';
+            const cleanCol = String(colourName).trim().toUpperCase().replace(/\s*\([^)]*\)\s*/g, '').replace(/[._]+/g, ' ').trim();
+            const isMixCol = cleanCol === 'MIX' || cleanCol === 'MIXED' || cleanCol === 'MIXD' || cleanCol === 'M/P' || cleanCol === 'M P' || cleanCol === 'MP'
+                || cleanCol === 'ASST' || cleanCol === 'ASSORTED' || /^(?:ALL\s+)?MIX(?:ED)?\s*(?:COLOU?R|COLORS|COL|SET|PACK|ON\s+DEMAND|ALL)?$/.test(cleanCol);
             if (!articleName || !window.isCatalogColorValid) {
+                if (isMixCol) {
+                    return `<span class="text-emerald-400 text-xs cursor-help" title="✓ Mix colour accepted"><i class="fa-solid fa-circle-check"></i></span>`;
+                }
                 return `<span class="text-amber-400 text-xs cursor-help" title="Data is not updated for this item in datasheet"><i class="fa-solid fa-circle-exclamation"></i></span>`;
             }
             const check = window.isCatalogColorValid(articleName, colourName);
             if (!check) {
+                if (isMixCol) {
+                    return `<span class="text-emerald-400 text-xs cursor-help" title="✓ Mix colour accepted (${escapeHtml(articleName)})"><i class="fa-solid fa-circle-check"></i></span>`;
+                }
                 return `<span class="text-amber-400 text-xs cursor-help" title="Data is not updated for ${escapeHtml(articleName)} in datasheet"><i class="fa-solid fa-circle-exclamation"></i></span>`;
             }
             const avail = (check.available || []).join(', ');

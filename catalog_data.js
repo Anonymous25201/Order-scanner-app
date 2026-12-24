@@ -383,7 +383,12 @@ window.isCatalogColorValid = function(article, rawColor) {
     if (!item || !item.co || item.co.length === 0) return null;
 
     const clean = String(rawColor).trim().toUpperCase();
-    if (!clean || clean === '-' || clean === 'MIX') return { valid: true, available: item.co };
+    const isMixToken = (t) => {
+        const s = String(t || '').trim().toUpperCase().replace(/\s*\([^)]*\)\s*/g, '').replace(/[._]+/g, ' ').trim();
+        return s === 'MIX' || s === 'MIXED' || s === 'MIXD' || s === 'M/P' || s === 'M P' || s === 'MP'
+            || s === 'ASST' || s === 'ASSORTED' || /^(?:ALL\s+)?MIX(?:ED)?\s*(?:COLOU?R|COLORS|COL|SET|PACK|ON\s+DEMAND|ALL)?$/.test(s);
+    };
+    if (!clean || clean === '-' || isMixToken(clean)) return { valid: true, available: item.co };
 
     const normFull = clean.replace(/[^A-Z0-9]/g, '');
     if (item.co.some(c => c === clean || c.replace(/[^A-Z0-9]/g, '') === normFull)) {
@@ -398,9 +403,9 @@ window.isCatalogColorValid = function(article, rawColor) {
         });
     }
 
-    const tokens = clean.split(/[\/+]+/).map(t => t.trim()).filter(Boolean);
+    const tokens = clean.split(/[\/+,]+/).map(t => t.trim()).filter(Boolean);
     const allValid = tokens.every(tok => {
-        if (tok === 'MIX') return true;
+        if (isMixToken(tok)) return true;
         const matched = window.matchCatalogColor(item.a, tok);
         const normMatched = matched.replace(/[^A-Z0-9]/g, '');
         return singleCatNorms.has(normMatched) || item.co.some(c => c.replace(/[^A-Z0-9]/g, '') === normMatched);
