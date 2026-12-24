@@ -219,6 +219,22 @@
           bottom: 100px; /* Above the mobile capture bar */
         }
       }
+      /* Easier touch editing on phones + prevent iOS Safari auto-zoom on input focus */
+      @media (max-width: 767px) {
+        #masterTable tbody input[type="text"] {
+          min-height: 38px !important;
+          font-size: 14px !important;
+          padding-top: 6px !important;
+          padding-bottom: 6px !important;
+        }
+        #masterTable tbody td button {
+          min-width: 34px;
+          min-height: 34px;
+        }
+        #topDealerInput {
+          font-size: 16px !important;
+        }
+      }
       
       /* Improve touch targets on mobile scanner buttons without inflating table icons */
       @media (max-width: 1023px) {
@@ -694,10 +710,15 @@
                         <span class="hidden sm:inline">Options &amp; Tools</span>
                         <span class="sm:hidden">Options</span>
                     </button>
-                    <button onclick="downloadExcel()" id="btnExcel" class="flex-1 sm:flex-none justify-center bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black py-2 px-4 sm:px-5 rounded-xl shadow-lg transition active:scale-95 flex items-center gap-2 text-xs sm:text-sm">
+                    <button onclick="downloadExcel()" id="btnExcel" class="flex-1 sm:flex-none justify-center bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black py-2 px-3.5 sm:px-5 rounded-xl shadow-lg transition active:scale-95 flex items-center gap-1.5 text-xs sm:text-sm">
                         <i class="fa-solid fa-file-excel text-base"></i>
                         <span class="hidden sm:inline">Export Excel (.xlsx)</span>
-                        <span class="sm:hidden">Export Excel</span>
+                        <span class="sm:hidden">Excel</span>
+                    </button>
+                    <button type="button" onclick="shareExcelToWhatsApp()" id="btnWhatsAppShare" class="flex-1 sm:flex-none justify-center bg-green-600 hover:bg-green-500 text-white font-black py-2 px-3.5 sm:px-4 rounded-xl shadow-lg transition active:scale-95 flex items-center gap-1.5 text-xs sm:text-sm" title="Export Excel &amp; Share All Pages on WhatsApp">
+                        <i class="fa-brands fa-whatsapp text-base"></i>
+                        <span class="hidden sm:inline">WhatsApp Excel</span>
+                        <span class="sm:hidden">WhatsApp</span>
                     </button>
                     <button onclick="clearAll()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 border border-slate-600 font-bold py-2 px-3 rounded-xl transition text-xs active:scale-95" title="Reset & Clear All / सब साफ़ करें">
                         <i class="fa-solid fa-rotate-left"></i>
@@ -1226,6 +1247,18 @@
                     </div>
                     <div id="camQueueBadge" class="absolute top-3 right-3 bg-slate-950/85 text-emerald-300 text-[11px] font-bold px-3 py-1 rounded-full border border-emerald-500/40">
                         0 pages scanned
+                    </div>
+
+                    <!-- Mobile Ultrawide-to-Zoom Slider (0.5x -> 4.0x, hidden on PC) -->
+                    <div id="mobileZoomBar" onclick="event.stopPropagation()" class="lg:hidden absolute bottom-10 left-1/2 -translate-x-1/2 flex items-center gap-1 bg-slate-950/85 border border-teal-500/45 backdrop-blur-sm px-2 py-1 rounded-full z-10 shadow-lg max-w-[calc(100%-16px)]">
+                        <button type="button" onclick="stepMobileCamZoom(-0.1)" class="w-6 h-6 shrink-0 rounded-full bg-slate-800 hover:bg-teal-700 text-white font-black text-xs flex items-center justify-center border border-slate-600" aria-label="Zoom out">−</button>
+                        <button type="button" data-mz="0.5" onclick="setMobileCamZoom(0.5)" class="mz-pill px-1.5 py-0.5 rounded-full text-[10px] font-extrabold text-slate-300">0.5x</button>
+                        <button type="button" data-mz="0.6" onclick="setMobileCamZoom(0.6)" class="mz-pill px-1.5 py-0.5 rounded-full text-[10px] font-extrabold text-slate-300">0.6x</button>
+                        <button type="button" data-mz="1" onclick="setMobileCamZoom(1)" class="mz-pill px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-700 text-white">1x</button>
+                        <button type="button" data-mz="2" onclick="setMobileCamZoom(2)" class="mz-pill px-1.5 py-0.5 rounded-full text-[10px] font-extrabold text-slate-300">2x</button>
+                        <input id="mobileZoomSlider" type="range" min="0.5" max="4" step="0.05" value="1" oninput="setMobileCamZoom(parseFloat(this.value))" class="w-16 accent-teal-500 cursor-pointer" aria-label="Camera zoom" />
+                        <button type="button" onclick="stepMobileCamZoom(0.2)" class="w-6 h-6 shrink-0 rounded-full bg-slate-800 hover:bg-teal-700 text-white font-black text-xs flex items-center justify-center border border-slate-600" aria-label="Zoom in">+</button>
+                        <span id="mobileZoomLabel" ondblclick="setMobileCamZoom(1)" class="text-[10px] font-mono font-bold text-teal-300 min-w-[30px] text-center">1.0x</span>
                     </div>
                 </div>
 
@@ -1801,12 +1834,13 @@
                 video.srcObject = activeStream;
                 applyVideoOrientation();
 
-                // Flashlight button only when the camera supports torch (most phones)
+                // Flashlight & Ultrawide/Zoom capabilities (Android/Oppo/iPhone cameras)
                 torchOn = false;
                 try {
                     const track = activeStream.getVideoTracks()[0];
-                    const hasTorch = !!(track && track.getCapabilities && track.getCapabilities().torch);
-                    setTorchAvailable(hasTorch);
+                    const caps = (track && track.getCapabilities) ? track.getCapabilities() : {};
+                    setTorchAvailable(!!caps.torch);
+                    initMobileZoomCaps(track, caps);
                 } catch (e) {
                     setTorchAvailable(false);
                 }
@@ -1975,12 +2009,136 @@ if (isIvCamActive) {
             return total;
         }
 
+        let mobileZoomLevel = 1.0;
+        let mobileHwZoomSupported = false;
+        let mobileHwZoomMin = 1.0;
+        let mobileHwZoomMax = 4.0;
+        let mobileHwZoomApplied = 1.0;
+        let mobileZoomMin = 0.5;
+        let mobileZoomMax = 4.0;
+        let mobilePinchDist = 0;
+        let mobilePinchZoom = 1.0;
+
+        function getMobileSoftScale() {
+            const effectiveHw = mobileHwZoomSupported ? (mobileHwZoomApplied || 1) : 1;
+            return mobileZoomLevel > effectiveHw ? (mobileZoomLevel / effectiveHw) : 1;
+        }
+
+        function initMobileZoomCaps(track, caps) {
+            mobileHwZoomSupported = false;
+            mobileHwZoomMin = 1.0;
+            mobileHwZoomMax = 4.0;
+            mobileHwZoomApplied = 1.0;
+            mobileZoomMin = 0.5;
+            mobileZoomMax = 4.0;
+            if (caps && caps.zoom && typeof caps.zoom.max === 'number' && caps.zoom.max > 1.05) {
+                mobileHwZoomSupported = true;
+                mobileHwZoomMin = Math.max(0.4, caps.zoom.min || 1.0);
+                mobileHwZoomMax = Math.min(5.0, Math.max(3.0, caps.zoom.max));
+                mobileZoomMin = Math.min(0.5, mobileHwZoomMin);
+                mobileZoomMax = Math.max(3.0, mobileHwZoomMax);
+                mobileHwZoomApplied = (track && track.getSettings && track.getSettings().zoom) || mobileHwZoomMin;
+            }
+            mobileZoomLevel = 1.0;
+            updateMobileZoomUI();
+            wireMobilePinchZoom();
+        }
+
+        function updateMobileZoomUI() {
+            const lbl = document.getElementById('mobileZoomLabel');
+            if (lbl) lbl.textContent = `${mobileZoomLevel.toFixed(1)}x`;
+            const slider = document.getElementById('mobileZoomSlider');
+            if (slider) {
+                slider.min = String(mobileZoomMin);
+                slider.max = String(mobileZoomMax);
+                slider.value = String(mobileZoomLevel);
+            }
+            document.querySelectorAll('.mz-pill').forEach(btn => {
+                const z = parseFloat(btn.dataset.mz || '1');
+                const active = Math.abs(z - mobileZoomLevel) < 0.08;
+                btn.classList.toggle('bg-teal-700', active);
+                btn.classList.toggle('text-white', active);
+                btn.classList.toggle('text-slate-300', !active);
+            });
+        }
+
+        async function setMobileCamZoom(val) {
+            const clamped = Math.max(mobileZoomMin, Math.min(mobileZoomMax, Math.round(val * 20) / 20));
+            // If tapping 0.5x/0.6x and current lens can't go below 1x, cycle to another rear camera if present
+            if (clamped < 0.95 && (!mobileHwZoomSupported || mobileHwZoomMin >= 0.95)) {
+                const sel = document.getElementById('cameraSourceSelect');
+                if (sel && sel.options.length > 1) {
+                    const nextIdx = (sel.selectedIndex + 1) % sel.options.length;
+                    sel.selectedIndex = nextIdx;
+                    await startCameraStream(sel.value, false);
+                    mobileZoomLevel = clamped;
+                    updateMobileZoomUI();
+                    showToast(`Switched lens for ${clamped.toFixed(1)}x wide view`);
+                    return;
+                }
+                showToast(`Lens min zoom is ${mobileHwZoomMin.toFixed(1)}x (full 4:3 view active)`);
+            }
+            mobileZoomLevel = clamped;
+            if (mobileHwZoomSupported && activeStream) {
+                const track = activeStream.getVideoTracks()[0];
+                if (track && track.applyConstraints) {
+                    const hwTarget = Math.max(mobileHwZoomMin, Math.min(mobileHwZoomMax, clamped));
+                    try {
+                        await track.applyConstraints({ advanced: [{ zoom: hwTarget }] });
+                        mobileHwZoomApplied = hwTarget;
+                    } catch {
+                        mobileHwZoomSupported = false;
+                        mobileHwZoomApplied = 1.0;
+                    }
+                }
+            }
+            applyVideoOrientation();
+            updateMobileZoomUI();
+        }
+
+        function stepMobileCamZoom(delta) {
+            setMobileCamZoom(mobileZoomLevel + delta);
+        }
+
+        function wireMobilePinchZoom() {
+            const frame = document.getElementById('videoFrame');
+            if (!frame || frame._mobilePinchBound) return;
+            frame._mobilePinchBound = true;
+            frame.style.touchAction = 'none';
+            frame.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 2) {
+                    mobilePinchDist = Math.hypot(
+                        e.touches[0].clientX - e.touches[1].clientX,
+                        e.touches[0].clientY - e.touches[1].clientY
+                    );
+                    mobilePinchZoom = mobileZoomLevel;
+                }
+            }, { passive: true });
+            frame.addEventListener('touchmove', (e) => {
+                if (e.touches.length === 2 && mobilePinchDist > 10) {
+                    e.preventDefault();
+                    const d = Math.hypot(
+                        e.touches[0].clientX - e.touches[1].clientX,
+                        e.touches[0].clientY - e.touches[1].clientY
+                    );
+                    setMobileCamZoom(mobilePinchZoom * (d / mobilePinchDist));
+                }
+            }, { passive: false });
+            frame.addEventListener('touchend', (e) => {
+                if (e.touches.length < 2) mobilePinchDist = 0;
+            }, { passive: true });
+        }
+
         function applyVideoOrientation() {
             const video = document.getElementById('scannerVideo');
             if (!video) return;
 
-            // Match phone-cam.html (no-debug mode): object-fit contain (zero cropping) + clean rotation
+            // Match phone-cam.html: object-fit contain (zero cropping) + clean rotation + optional soft zoom
             const rot = getTotalRotation();
+            const softScale = getMobileSoftScale();
+            const parts = [];
+            if (rot) parts.push(`rotate(${rot}deg)`);
+            if (softScale > 1.001) parts.push(`scale(${softScale.toFixed(3)})`);
             video.style.width = '100%';
             video.style.height = '100%';
             video.style.maxWidth = '';
@@ -1988,7 +2146,7 @@ if (isIvCamActive) {
             video.style.left = '';
             video.style.top = '';
             video.style.objectFit = 'contain';
-            video.style.transform = rot ? `rotate(${rot}deg)` : '';
+            video.style.transform = parts.join(' ');
         }
 
         // Manual correction: the auto guess fixes the SHAPE (upright vs sideways),
@@ -2286,14 +2444,19 @@ if (isIvCamActive) {
             const vh = video.videoHeight;
             const rot = getTotalRotation();
             const swap = (rot === 90 || rot === 270);
+            const softScale = (typeof getMobileSoftScale === 'function') ? getMobileSoftScale() : 1;
+            const cropW = vw / softScale;
+            const cropH = vh / softScale;
+            const cropX = (vw - cropW) / 2;
+            const cropY = (vh - cropH) / 2;
             
             // Debug logging
-            console.log('Capture:', { vw, vh, rot, swap, devicePortrait: isDevicePortrait(), contentPortrait: vh > vw, baseRot: autoBaseRotation(), offset: getRotationOffset() });
+            console.log('Capture:', { vw, vh, rot, swap, zoom: mobileZoomLevel, softScale, devicePortrait: isDevicePortrait(), contentPortrait: vh > vw, baseRot: autoBaseRotation(), offset: getRotationOffset() });
 
-            // High-resolution image scaling for crystal-clear handwriting OCR (1500px, 0.82 quality)
-            const maxDim = 1500;
-            let targetW = swap ? vh : vw;
-            let targetH = swap ? vw : vh;
+            // High-resolution image scaling for crystal-clear handwriting OCR (1800px, 0.85 quality)
+            const maxDim = 1800;
+            let targetW = swap ? cropH : cropW;
+            let targetH = swap ? cropW : cropH;
             if (targetW > maxDim || targetH > maxDim) {
                 if (targetW > targetH) {
                     targetH = Math.round((targetH * maxDim) / targetW);
@@ -2311,9 +2474,9 @@ if (isIvCamActive) {
             ctx.save();
             ctx.translate(canvas.width / 2, canvas.height / 2);
             ctx.rotate(rot * Math.PI / 180);
-            const scaleFactor = Math.min(targetW / (swap ? vh : vw), targetH / (swap ? vw : vh));
+            const scaleFactor = Math.min(targetW / (swap ? cropH : cropW), targetH / (swap ? cropW : cropH));
             ctx.scale(scaleFactor, scaleFactor);
-            ctx.drawImage(video, -vw / 2, -vh / 2, vw, vh);
+            ctx.drawImage(video, cropX, cropY, cropW, cropH, -cropW / 2, -cropH / 2, cropW, cropH);
             ctx.restore();
 
             // STRICT BLUR CHECK: Discard blurry photos to ensure AI only processes sharp order pads
@@ -5118,6 +5281,9 @@ CRITICAL INSTRUCTIONS:
                                 <span class="text-slate-400 font-normal">(${group.items.length} line items)</span>
                             </span>
                             <div class="flex items-center gap-1.5 flex-wrap">
+                                <button tabindex="-1" onclick="shareExcelToWhatsApp('${escapeHtml(group.page)}')" class="text-xs text-green-300 hover:text-green-200 bg-green-950/60 hover:bg-green-900/60 border border-green-700/80 rounded-lg px-2 py-1 flex items-center gap-1 transition active:scale-95 whitespace-nowrap" title="Share ${escapeHtml(group.page)} (Excel + summary) on WhatsApp">
+                                    <i class="fa-brands fa-whatsapp text-green-400"></i> Share
+                                </button>
                                 <button tabindex="-1" onclick="openSidePreview('${escapeHtml(group.page)}')" class="text-xs text-cyan-300 hover:text-cyan-200 bg-cyan-950/60 hover:bg-cyan-900/60 border border-cyan-800/80 rounded-lg px-2 py-1 flex items-center gap-1 transition active:scale-95 whitespace-nowrap" title="View ${escapeHtml(group.page)} image side-by-side">
                                     <i class="fa-regular fa-image text-cyan-400"></i> Check Image
                                 </button>
@@ -5738,6 +5904,114 @@ CRITICAL INSTRUCTIONS:
 
             XLSX.writeFile(workbook, filename);
             showToast("Excel spreadsheet downloaded successfully!");
+        }
+
+        // Build clean .xlsx File + formatted WhatsApp text for ALL pages or ONE single page
+        function buildExcelShareBundle(pageFilter = null) {
+            const sourceRows = pageFilter
+                ? masterRows.filter(r => (r.page || "Page 1") === pageFilter)
+                : masterRows.slice();
+            if (!sourceRows.length) return null;
+
+            const dealerName = document.getElementById('topDealerInput').value.trim() || "DEALER";
+            const aoa = [];
+            aoa.push(["DEALER / PARTY NAME:", dealerName.toUpperCase()]);
+            aoa.push(["EXPORT DATE:", new Date().toLocaleDateString(), "EXPORT TIME:", new Date().toLocaleTimeString()]);
+            if (pageFilter) aoa.push(["PAGE:", pageFilter.toUpperCase()]);
+            aoa.push([]);
+            aoa.push(["PAGE NO.", "ARTICLE NO.", "UNIT", "COLOUR", "SIZE", "QTY"]);
+
+            const pageGroups = [];
+            const pageMap = new Map();
+            sourceRows.forEach(r => {
+                const pk = r.page || "Page 1";
+                if (!pageMap.has(pk)) {
+                    const g = { page: pk, items: [], totalQty: 0 };
+                    pageMap.set(pk, g);
+                    pageGroups.push(g);
+                }
+                const g = pageMap.get(pk);
+                g.items.push(r);
+                g.totalQty += (parseInt(r.qty, 10) || 0);
+            });
+            sortPageGroups(pageGroups);
+
+            let grandTotal = 0;
+            const summaryLines = [
+                `*INDUS ORDER PAD*`,
+                `Dealer: *${dealerName.toUpperCase()}*`,
+                pageFilter ? `Page: *${pageFilter}*` : `Pages: *${pageGroups.length}*`,
+                `Date: ${new Date().toLocaleDateString()}`
+            ];
+
+            pageGroups.forEach(group => {
+                summaryLines.push(`\n*${group.page}* (${group.totalQty} Pairs)`);
+                group.items.forEach(r => {
+                    const art = (r.article || "").toUpperCase().trim();
+                    const unit = getArticleUnitInfo(r.article).label || "";
+                    const col = (r.colour || "").toUpperCase().trim();
+                    const sz = (r.size || "").toUpperCase().trim();
+                    const qty = parseInt(r.qty, 10) || 0;
+                    aoa.push([r.page, art, unit, col, sz, qty]);
+                    if (summaryLines.length < 45) {
+                        summaryLines.push(`• ${art}${col ? ' | ' + col : ''}${sz ? ' | ' + sz : ''} — *${qty}*`);
+                    }
+                });
+                grandTotal += group.totalQty;
+            });
+
+            if (sourceRows.length > 35) {
+                summaryLines.push(`...(${sourceRows.length} total lines in attached Excel)`);
+            }
+            summaryLines.push(`\n*GRAND TOTAL: ${grandTotal} Pairs*`);
+
+            aoa.push([]);
+            aoa.push(["GRAND TOTAL", "", "", "", "", grandTotal]);
+
+            const worksheet = XLSX.utils.aoa_to_sheet(aoa);
+            worksheet['!cols'] = [
+                { wch: 14 }, { wch: 22 }, { wch: 16 }, { wch: 26 }, { wch: 16 }, { wch: 14 }
+            ];
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, pageFilter ? pageFilter.slice(0, 31) : "Master Orders");
+
+            const safeDealer = dealerName.replace(/[^a-zA-Z0-9_-]/g, '_') || 'Dealer';
+            const safeSuffix = pageFilter ? `_${pageFilter.replace(/[^a-zA-Z0-9_-]/g, '_')}` : '';
+            const filename = `${safeDealer}${safeSuffix}_Orders_${new Date().toISOString().slice(0, 10)}.xlsx`;
+            const wbArray = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+            const file = new File(
+                [wbArray],
+                filename,
+                { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }
+            );
+            return { workbook, file, filename, grandTotal, summaryText: summaryLines.join('\n') };
+        }
+
+        async function shareExcelToWhatsApp(pageFilter = null) {
+            const bundle = buildExcelShareBundle(pageFilter);
+            if (!bundle) {
+                showToast(pageFilter ? `No rows on ${pageFilter} to share.` : "No order rows yet to share.");
+                return;
+            }
+            // Prefer native mobile Web Share API so actual .xlsx + text go straight to WhatsApp in 1 tap
+            if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [bundle.file] }))) {
+                try {
+                    await navigator.share({
+                        files: [bundle.file],
+                        title: bundle.filename,
+                        text: bundle.summaryText
+                    });
+                    showToast(`✓ Shared ${pageFilter || 'all pages'} (${bundle.grandTotal} pairs)!`);
+                    return;
+                } catch (err) {
+                    if (err && err.name === 'AbortError') return; // user closed share sheet
+                }
+            }
+            // Fallback (desktop or browser without file-share): download .xlsx + open WhatsApp with summary text
+            XLSX.writeFile(bundle.workbook, bundle.filename);
+            const waUrl = `https://wa.me/?text=${encodeURIComponent(bundle.summaryText)}`;
+            window.open(waUrl, '_blank', 'noopener');
+            showToast(`✓ Excel downloaded & WhatsApp opened (${bundle.grandTotal} pairs) — attach the file if needed.`);
         }
 
         // ============================================================
