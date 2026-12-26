@@ -868,9 +868,9 @@
                         <span class="hidden sm:inline">Export Excel (.xlsx)</span>
                         <span class="sm:hidden">Excel</span>
                     </button>
-                    <button type="button" onclick="shareExcelToWhatsApp()" id="btnWhatsAppShare" class="flex-1 sm:flex-none justify-center bg-green-600 hover:bg-green-500 text-white font-black py-2 px-3.5 sm:px-4 rounded-xl shadow-lg transition active:scale-95 flex items-center gap-1.5 text-xs sm:text-sm" title="Export Excel &amp; Share All Pages on WhatsApp">
+                    <button type="button" onclick="shareExcelToWhatsApp()" id="btnWhatsAppShare" class="flex-1 sm:flex-none justify-center bg-green-600 hover:bg-green-500 text-white font-black py-2 px-3.5 sm:px-4 rounded-xl shadow-lg transition active:scale-95 flex items-center gap-1.5 text-xs sm:text-sm" title="Share Excel file on WhatsApp (Mobile Only)">
                         <i class="fa-brands fa-whatsapp text-base"></i>
-                        <span class="hidden sm:inline">WhatsApp Excel</span>
+                        <span class="hidden sm:inline">WhatsApp Excel (Mobile Only)</span>
                         <span class="sm:hidden">WhatsApp</span>
                     </button>
                     <button onclick="clearAll()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 border border-slate-600 font-bold py-2 px-3 rounded-xl transition text-xs active:scale-95" title="Reset & Clear All / सब साफ़ करें">
@@ -1140,6 +1140,9 @@
                             </button>
                             <button id="btnExcelFilterToggle" type="button" onclick="toggleExcelFilterRow()" class="hidden md:inline-flex bg-slate-700 hover:bg-slate-600 text-slate-100 font-bold px-3 py-1.5 rounded-lg text-xs items-center gap-1.5 transition shadow-sm active:scale-95" title="Toggle Excel Column Filters (Ctrl+Shift+L)">
                                 <i class="fa-solid fa-filter text-teal-400"></i> <span id="excelFilterToggleLabel">Filters</span>
+                            </button>
+                            <button id="btnWaChatImport" type="button" onclick="toggleWaChatModal(true)" class="hidden md:inline-flex bg-green-700 hover:bg-green-600 text-white font-bold px-3 py-1.5 rounded-lg text-xs items-center gap-1.5 transition shadow-sm active:scale-95" title="Paste WhatsApp text chat order and extract rows">
+                                <i class="fa-brands fa-whatsapp"></i> Paste Chat
                             </button>
                         </div>
                         <datalist id="articleCatalogList"></datalist>
@@ -6269,25 +6272,22 @@ CRITICAL INSTRUCTIONS:
                 showToast(pageFilter ? `No rows on ${pageFilter} to share.` : "No order rows yet to share.");
                 return;
             }
-            // Prefer native mobile Web Share API so actual .xlsx + text go straight to WhatsApp in 1 tap
+            // Share ONLY the .xlsx Excel file (no text body) via native mobile share sheet
             if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [bundle.file] }))) {
                 try {
                     await navigator.share({
                         files: [bundle.file],
-                        title: bundle.filename,
-                        text: bundle.summaryText
+                        title: bundle.filename
                     });
-                    showToast(`✓ Shared ${pageFilter || 'all pages'} (${bundle.grandTotal} pairs)!`);
+                    showToast(`✓ Shared Excel file (${bundle.grandTotal} pairs)!`);
                     return;
                 } catch (err) {
                     if (err && err.name === 'AbortError') return; // user closed share sheet
                 }
             }
-            // Fallback (desktop or browser without file-share): download .xlsx + open WhatsApp with summary text
+            // Fallback (desktop): download .xlsx only — direct WhatsApp file share is (Mobile Only)
             XLSX.writeFile(bundle.workbook, bundle.filename);
-            const waUrl = `https://wa.me/?text=${encodeURIComponent(bundle.summaryText)}`;
-            window.open(waUrl, '_blank', 'noopener');
-            showToast(`✓ Excel downloaded & WhatsApp opened (${bundle.grandTotal} pairs) — attach the file if needed.`);
+            showToast(`✓ Excel downloaded (Direct WhatsApp share is Mobile Only).`);
         }
 
         // ============================================================
@@ -6932,7 +6932,10 @@ CRITICAL INSTRUCTIONS:
                 <i class="fa-solid fa-file-excel w-4 text-center"></i> Export Excel (.xlsx)
             </button>
             <button type="button" onclick="toggleMobileMenuDrawer(false); shareExcelToWhatsApp();" class="w-full py-2.5 px-3 rounded-xl bg-green-600 hover:bg-green-500 text-white font-bold text-xs flex items-center gap-2.5 active:scale-95">
-                <i class="fa-brands fa-whatsapp w-4 text-center text-sm"></i> Share Excel on WhatsApp
+                <i class="fa-brands fa-whatsapp w-4 text-center text-sm"></i> Share Excel (Mobile Only)
+            </button>
+            <button type="button" onclick="toggleMobileMenuDrawer(false); toggleWaChatModal(true);" class="w-full py-2.5 px-3 rounded-xl bg-green-900/70 hover:bg-green-800 text-green-200 border border-green-600/60 font-bold text-xs flex items-center gap-2.5 active:scale-95">
+                <i class="fa-regular fa-comment-dots w-4 text-center"></i> Paste WhatsApp Chat Order
             </button>
 
             <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-1 pt-2">Editing &amp; Tools</div>
@@ -7001,12 +7004,174 @@ CRITICAL INSTRUCTIONS:
         </button>
     </nav>
 
+    <!-- Paste WhatsApp Chat Order Modal -->
+    <div id="waChatModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4" onclick="if (event.target === this) toggleWaChatModal(false)">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl max-w-xl w-full p-4 sm:p-5 text-xs text-slate-200 space-y-3">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-700">
+                <h3 class="text-sm font-black text-green-400 flex items-center gap-2">
+                    <i class="fa-brands fa-whatsapp text-base"></i> Paste WhatsApp Chat Order
+                </h3>
+                <button type="button" onclick="toggleWaChatModal(false)" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <p class="text-[11px] text-slate-400">
+                Copy any order message from WhatsApp and paste it below. AI extracts Article, Colour, Size &amp; Qty straight into your table (with offline fallback).
+            </p>
+            <textarea id="waChatInput" rows="8" placeholder="Example:&#10;Party: Venus Enterprises&#10;Mario 39 blk 7x10 - 6p&#10;14008 brn+tan 6x9 1+1&#10;Slider 418 mix 7x10 12" class="w-full p-3 bg-slate-950 border border-slate-700 rounded-xl text-slate-100 text-sm sm:text-xs font-mono focus:outline-none focus:ring-2 focus:ring-green-500"></textarea>
+            <div id="waChatStatus" class="text-[11px] text-slate-400 min-h-[1rem]"></div>
+            <div class="flex items-center gap-2 justify-end pt-1">
+                <button type="button" onclick="document.getElementById('waChatInput').value=''; document.getElementById('waChatStatus').innerText='';" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 font-bold">Clear</button>
+                <button type="button" onclick="toggleWaChatModal(false)" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 font-bold">Cancel</button>
+                <button type="button" id="btnParseWaChat" onclick="parseWhatsAppOrderChat()" class="px-4 py-2 rounded-xl bg-green-600 hover:bg-green-500 text-white font-black flex items-center gap-1.5 active:scale-95">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> Extract Order Rows
+                </button>
+            </div>
+        </div>
+    </div>
+
     <script>
         function toggleMobileMenuDrawer(forceState) {
             const drawer = document.getElementById('mobileMenuDrawer');
             if (!drawer) return;
             const shouldOpen = typeof forceState === 'boolean' ? forceState : drawer.classList.contains('hidden');
             drawer.classList.toggle('hidden', !shouldOpen);
+        }
+
+        function toggleWaChatModal(forceState) {
+            const modal = document.getElementById('waChatModal');
+            if (!modal) return;
+            const shouldOpen = typeof forceState === 'boolean' ? forceState : modal.classList.contains('hidden');
+            modal.classList.toggle('hidden', !shouldOpen);
+            if (shouldOpen) {
+                const ta = document.getElementById('waChatInput');
+                if (ta) setTimeout(() => ta.focus(), 60);
+            }
+        }
+
+        function fallbackParseChatText(rawText) {
+            const lines = String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            const items = [];
+            for (const line of lines) {
+                if (/^(?:party|dealer|name|station|date|total|order)\s*[:\-]/i.test(line)) continue;
+                const clean = line.replace(/^(?:\d+[.)]\s*|[\-*•]+\s*)/, '').trim();
+                const parts = clean.split(/[\t|,]+|\s{2,}/).map(p => p.trim()).filter(Boolean);
+                if (parts.length >= 2) {
+                    const last = parts[parts.length - 1];
+                    const qtyMatch = last.match(/(\d+(?:\s*\+\s*\d+)*)/);
+                    if (qtyMatch) {
+                        const qty = qtyMatch[1].replace(/\s+/g, '');
+                        let art = parts[0].toUpperCase();
+                        let col = parts.length >= 3 ? parts[1].toUpperCase() : 'MIX';
+                        let sz = parts.length >= 4 ? parts[2].toUpperCase() : '-';
+                        items.push({ article: art, colour: col, size: sz, qty });
+                        continue;
+                    }
+                }
+                // Space-separated fallback: e.g. "Mario-39 BLK 7x10 6"
+                const toks = clean.split(/\s+/).filter(Boolean);
+                if (toks.length >= 2) {
+                    const qTok = toks[toks.length - 1].replace(/(?:p|pc|pcs|pr|pair|pairs)\.?$/i, '');
+                    if (/^\d+(?:\+\d+)*$/.test(qTok)) {
+                        const szIdx = toks.findIndex((t, i) => i > 0 && i < toks.length - 1 && /^\d{1,2}\s*[xX]\s*\d{1,2}$/.test(t));
+                        const art = toks[0].toUpperCase();
+                        const sz = szIdx !== -1 ? toks[szIdx].toUpperCase() : '-';
+                        const colToks = toks.slice(1, szIdx !== -1 ? szIdx : toks.length - 1);
+                        const col = colToks.length ? colToks.join(' ').toUpperCase() : 'MIX';
+                        items.push({ article: art, colour: col, size: sz, qty: qTok });
+                    }
+                }
+            }
+            return items;
+        }
+
+        async function parseWhatsAppOrderChat() {
+            const ta = document.getElementById('waChatInput');
+            const status = document.getElementById('waChatStatus');
+            const btn = document.getElementById('btnParseWaChat');
+            const text = (ta && ta.value || '').trim();
+            if (!text) {
+                showToast('Paste a WhatsApp order message first.');
+                return;
+            }
+            if (btn) btn.disabled = true;
+            if (status) status.innerText = 'Extracting order rows from chat...';
+
+            let items = [];
+            let detectedDealer = '';
+            const dealerLine = text.match(/(?:party|dealer|name)\s*[:\-]\s*([^\r\n]+)/i);
+            if (dealerLine && dealerLine[1]) detectedDealer = dealerLine[1].trim().toUpperCase();
+
+            // Try Gemini AI proxy first for messy Hinglish / abbreviations
+            try {
+                const apiKey = (typeof getActiveApiKey === 'function') ? getActiveApiKey() : '';
+                if (apiKey || isCloudHostedOrigin()) {
+                    const prompt = `Extract all footwear order rows from this WhatsApp chat text and return JSON: {"dealerName":"","items":[{"article":"","colour":"","size":"","qty":""}]}. Rules: uppercase articles with dash, GO-* -> G-*, MAX-039/mario 39 -> MARIO-39, bare 4-5 digit Ivanta e.g. 14008 -> IV-14008, keep dual-tone "/" like RED/BLACK, convert "+" multi-colors like BRN+TAN to comma-separated "BROWN, TAN", M/P -> MIX, keep qty numeric or pure "+" formula like 1+1/6+6 (no units like P/PC), skip cancelled lines or headers.\n\nCHAT TEXT:\n${text}`;
+                    const payload = {
+                        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                        generationConfig: { temperature: 0, responseMimeType: 'application/json' }
+                    };
+                    const base = isCloudHostedOrigin() ? '' : (typeof CLOUD_RELAY_ORIGIN !== 'undefined' ? CLOUD_RELAY_ORIGIN : '');
+                    const res = await fetch(`${base}/api/gemini/generate`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ payload, api_key: apiKey || undefined })
+                    });
+                    if (res.ok) {
+                        const data = await res.json();
+                        const rawTxt = data && data.response && data.response.candidates && data.response.candidates[0] &&
+                            data.response.candidates[0].content && data.response.candidates[0].content.parts &&
+                            data.response.candidates[0].content.parts[0] && data.response.candidates[0].content.parts[0].text;
+                        if (rawTxt) {
+                            const parsed = JSON.parse(rawTxt);
+                            if (Array.isArray(parsed.items)) items = parsed.items;
+                            if (!detectedDealer && parsed.dealerName) detectedDealer = String(parsed.dealerName).trim().toUpperCase();
+                        }
+                    }
+                }
+            } catch (e) {
+                console.warn('AI chat parse failed, falling back to local parser:', e);
+            }
+
+            // Fallback offline regex parser if AI returned nothing
+            if (!items || items.length === 0) {
+                items = fallbackParseChatText(text);
+            }
+
+            if (!items || items.length === 0) {
+                if (btn) btn.disabled = false;
+                if (status) status.innerText = 'Could not find any order rows — try one item per line (e.g. MARIO-39 BLACK 7X10 6).';
+                return;
+            }
+
+            if (detectedDealer) {
+                const dInp = document.getElementById('topDealerInput');
+                if (dInp) {
+                    dInp.value = detectedDealer;
+                    const kpi = document.getElementById('kpiDealerName');
+                    if (kpi) kpi.innerText = detectedDealer;
+                }
+            }
+
+            pageSeq += 1;
+            const chatPageLabel = `Page ${pageSeq}`;
+            const dealerVal = (document.getElementById('topDealerInput')?.value || '').trim();
+            pushUndoState();
+            let addedRows = [];
+            items.forEach(it => {
+                const expanded = splitItem(it, chatPageLabel, dealerVal, '', 'auto', [], []);
+                addedRows.push(...expanded);
+            });
+            masterRows.push(...addedRows);
+            saveState();
+            renderTable(masterRows);
+            updateStats();
+            if (typeof updateQueueBadge === 'function') updateQueueBadge();
+
+            if (btn) btn.disabled = false;
+            if (status) status.innerText = '';
+            toggleWaChatModal(false);
+            showToast(`✓ Added ${addedRows.length} row(s) from WhatsApp chat (${chatPageLabel})!`);
         }
     </script>
 </body>
