@@ -219,17 +219,137 @@
           bottom: 100px; /* Above the mobile capture bar */
         }
       }
-      /* Easier touch editing on phones + prevent iOS Safari auto-zoom on input focus */
+      /* Mobile Zero-Scroll Editable Card Layout (no horizontal swipe, no zoomed-in table) */
       @media (max-width: 767px) {
-        #masterTable tbody input[type="text"] {
-          min-height: 38px !important;
-          font-size: 14px !important;
-          padding-top: 6px !important;
-          padding-bottom: 6px !important;
+        #excelFormulaBar {
+          display: none !important;
         }
-        #masterTable tbody td button {
-          min-width: 34px;
-          min-height: 34px;
+        #masterTable,
+        #masterTable tbody,
+        #masterTable tfoot {
+          display: block !important;
+          width: 100% !important;
+          min-width: 0 !important;
+        }
+        #masterTable thead {
+          display: none !important;
+        }
+        #masterTable tbody tr:not(.excel-page-hdr):not(.excel-page-sub):not(#emptyRow) {
+          display: grid !important;
+          grid-template-columns: minmax(0, 1.55fr) minmax(54px, 0.72fr) minmax(50px, 0.62fr) auto !important;
+          grid-template-areas:
+            "art art unit unit"
+            "col size qty act" !important;
+          gap: 5px !important;
+          align-items: center !important;
+          padding: 8px 8px !important;
+          border-bottom: 1px solid rgba(51, 65, 85, 0.85) !important;
+          background: rgba(15, 23, 42, 0.55) !important;
+          width: 100% !important;
+          box-sizing: border-box !important;
+        }
+        #masterTable tbody tr:not(.excel-page-hdr):not(.excel-page-sub):not(#emptyRow) td {
+          display: block !important;
+          padding: 0 !important;
+          min-width: 0 !important;
+          width: auto !important;
+          border: none !important;
+        }
+        #masterTable tbody tr:not(.excel-page-hdr):not(.excel-page-sub):not(#emptyRow) td:nth-child(1),
+        #masterTable tbody tr:not(.excel-page-hdr):not(.excel-page-sub):not(#emptyRow) td:nth-child(2) {
+          display: none !important;
+        }
+        #masterTable tbody tr:not(.excel-page-hdr):not(.excel-page-sub):not(#emptyRow) td:nth-child(3) {
+          grid-area: art !important;
+        }
+        #masterTable tbody tr:not(.excel-page-hdr):not(.excel-page-sub):not(#emptyRow) td:nth-child(4) {
+          grid-area: unit !important;
+          text-align: right !important;
+        }
+        #masterTable tbody tr:not(.excel-page-hdr):not(.excel-page-sub):not(#emptyRow) td:nth-child(5) {
+          grid-area: col !important;
+        }
+        #masterTable tbody tr:not(.excel-page-hdr):not(.excel-page-sub):not(#emptyRow) td:nth-child(6) {
+          grid-area: size !important;
+        }
+        #masterTable tbody tr:not(.excel-page-hdr):not(.excel-page-sub):not(#emptyRow) td:nth-child(7) {
+          grid-area: qty !important;
+        }
+        #masterTable tbody tr:not(.excel-page-hdr):not(.excel-page-sub):not(#emptyRow) td:nth-child(8) {
+          grid-area: act !important;
+          display: flex !important;
+          align-items: center !important;
+          justify-content: flex-end !important;
+          gap: 2px !important;
+        }
+        #masterTable tbody input[type="text"] {
+          min-width: 0 !important;
+          width: 100% !important;
+          min-height: 36px !important;
+          font-size: 13px !important;
+          padding-top: 4px !important;
+          padding-bottom: 4px !important;
+          padding-left: 7px !important;
+        }
+        #masterTable tbody input[data-col="article"],
+        #masterTable tbody input[data-col="colour"] {
+          padding-right: 34px !important;
+        }
+        #masterTable tbody input[data-col="size"],
+        #masterTable tbody input[data-col="qty"] {
+          padding-right: 6px !important;
+          text-align: center !important;
+        }
+        #masterTable tbody td:nth-child(8) button {
+          min-width: 28px !important;
+          min-height: 32px !important;
+          padding: 4px !important;
+          margin-right: 0 !important;
+        }
+        #masterTable tbody td:nth-child(3) button,
+        #masterTable tbody td:nth-child(5) button {
+          min-width: 20px !important;
+          min-height: 24px !important;
+          padding: 2px !important;
+        }
+        #masterTable tbody tr.excel-page-hdr,
+        #masterTable tbody tr.excel-page-sub,
+        #masterTable tbody tr#emptyRow {
+          display: block !important;
+          width: 100% !important;
+        }
+        #masterTable tbody tr.excel-page-hdr td,
+        #masterTable tbody tr#emptyRow td {
+          display: block !important;
+          width: 100% !important;
+        }
+        #masterTable tbody tr.excel-page-sub {
+          display: flex !important;
+          flex-wrap: wrap !important;
+          align-items: center !important;
+          justify-content: space-between !important;
+          gap: 6px !important;
+          padding: 6px 10px !important;
+        }
+        #masterTable tbody tr.excel-page-sub td {
+          display: inline-flex !important;
+          align-items: center !important;
+          padding: 2px 0 !important;
+          border: none !important;
+        }
+        #masterTable tfoot tr {
+          display: flex !important;
+          align-items: center !important;
+          justify-content: space-between !important;
+          padding: 8px 12px !important;
+        }
+        #masterTable tfoot tr td {
+          display: block !important;
+          padding: 0 !important;
+          border: none !important;
+        }
+        #masterTable tfoot tr td:last-child {
+          display: none !important;
         }
         #topDealerInput {
           font-size: 16px !important;
