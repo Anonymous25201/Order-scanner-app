@@ -6853,22 +6853,26 @@ CRITICAL INSTRUCTIONS:
     </div>
 
     <!-- Native-Style Sticky Bottom App Bar (Mobile Only) -->
-    <nav id="mobileAppBottomBar" class="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-slate-950/95 backdrop-blur-md border-t border-slate-700/80 grid grid-cols-4 gap-1 px-2 pt-2" style="padding-bottom: max(8px, env(safe-area-inset-bottom));">
+    <nav id="mobileAppBottomBar" class="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-slate-950/95 backdrop-blur-md border-t border-slate-700/80 grid grid-cols-5 gap-0.5 px-1.5 pt-2" style="padding-bottom: max(8px, env(safe-area-inset-bottom));">
         <button type="button" onclick="openPhoneScanner()" class="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-teal-300 active:bg-slate-800 font-bold text-[10px]">
             <i class="fa-solid fa-camera text-base"></i>
             <span>Scan</span>
         </button>
-        <button type="button" onclick="addNewRow()" class="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-sky-300 active:bg-slate-800 font-bold text-[10px]">
-            <i class="fa-solid fa-plus text-base"></i>
-            <span>Add Row</span>
-        </button>
-        <button type="button" onclick="downloadExcel()" class="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-emerald-400 active:bg-slate-800 font-bold text-[10px]">
-            <i class="fa-solid fa-file-excel text-base"></i>
-            <span>Excel</span>
-        </button>
+        <label for="imageInput" class="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-sky-300 active:bg-slate-800 font-bold text-[10px] cursor-pointer">
+            <i class="fa-solid fa-images text-base"></i>
+            <span>Photos</span>
+        </label>
+        <label for="pdfInput" class="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-emerald-400 active:bg-slate-800 font-bold text-[10px] cursor-pointer">
+            <i class="fa-solid fa-file-pdf text-base"></i>
+            <span>PDF</span>
+        </label>
+        <label for="zipInput" class="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-amber-400 active:bg-slate-800 font-bold text-[10px] cursor-pointer">
+            <i class="fa-solid fa-file-zipper text-base"></i>
+            <span>ZIP</span>
+        </label>
         <button type="button" onclick="shareExcelToWhatsApp()" class="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-green-400 active:bg-slate-800 font-bold text-[10px]">
             <i class="fa-brands fa-whatsapp text-base"></i>
-            <span>WhatsApp</span>
+            <span>Share</span>
         </button>
     </nav>
 
