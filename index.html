@@ -2397,13 +2397,22 @@ if (isIvCamActive) {
             } catch {}
         }
 
+        const seenCaptureIds = new Set();
+
         async function pollUsbPhoneCaptures() {
             if (builtInUsbPollingCaptures) return;
             builtInUsbPollingCaptures = true;
             const cloudMode = builtInUsbCloudRelay || isCloudHostedOrigin();
             const base = cloudMode ? (isCloudHostedOrigin() ? '' : CLOUD_RELAY_ORIGIN) : getLocalBridgeBase();
+            let errStreak = 0;
             try {
                 while (builtInUsbActive) {
+                    if (!navigator.onLine) {
+                        const statusOverlay = document.getElementById('camStatusOverlay');
+                        if (statusOverlay) statusOverlay.innerHTML = `<span class="text-amber-300 font-bold">Offline — waiting for network to sync...</span>`;
+                        await new Promise(r => setTimeout(r, 600));
+                        continue;
+                    }
                     let hasMore = false;
                     try {
                         const ctrl = new AbortController();
@@ -2415,10 +2424,12 @@ if (isIvCamActive) {
                             cache: 'no-store',
                             signal: ctrl.signal
                         }).finally(() => clearTimeout(tid));
+                        errStreak = 0;
                         if (cRes.status === 200) {
                             const seqHeader = parseInt(cRes.headers.get('X-Capture-Seq') || '0', 10);
                             const tsHeader = parseFloat(cRes.headers.get('X-Capture-Time') || '0');
                             const remHeader = parseInt(cRes.headers.get('X-Capture-Remaining') || '0', 10);
+                            const capId = (cRes.headers.get('X-Capture-Id') || '').trim();
                             if (cloudMode && seqHeader > 0) {
                                 if (seqHeader <= builtInUsbLastCapSeq) continue;
                                 builtInUsbLastCapSeq = seqHeader;
@@ -2427,23 +2438,35 @@ if (isIvCamActive) {
                                 builtInUsbLastCapTs = tsHeader;
                             }
                             if (tsHeader > builtInUsbLastCapTs) builtInUsbLastCapTs = tsHeader;
+                            // Deduplicate retries by client capture ID
+                            if (capId) {
+                                if (seenCaptureIds.has(capId)) { hasMore = remHeader > 0; continue; }
+                                seenCaptureIds.add(capId);
+                            }
                             const blob = await cRes.blob();
+                            // Integrity check: never scan truncated or empty frames caused by network drop
+                            if (!blob || blob.size < 2048 || (blob.type && !blob.type.startsWith('image/'))) {
+                                console.warn('Skipped corrupt/partial capture from phone:', blob && blob.size, blob && blob.type);
+                                hasMore = remHeader > 0;
+                                continue;
+                            }
                             const file = new File([blob], `phone_page_${Date.now()}_${seqHeader || 1}.jpg`, { type: 'image/jpeg' });
                             addFiles([file]);
                             updateQueueBadge();
                             const statusOverlay = document.getElementById('camStatusOverlay');
                             if (statusOverlay) {
-                                statusOverlay.innerHTML = `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-circle-check"></i> ${uploadedFiles.length} page${uploadedFiles.length === 1 ? '' : 's'} received!</span>`;
+                                statusOverlay.innerHTML = `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-circle-check"></i> ${uploadedFiles.length} page${uploadedFiles.length === 1 ? '' : 's'} synced!</span>`;
                             }
-                            showToast(`✓ Page ${uploadedFiles.length} received instantly from Phone!`);
+                            showToast(`✓ Page ${uploadedFiles.length} synced from Phone!`);
                             hasMore = remHeader > 0;
                         }
                     } catch {
-                        await new Promise(r => setTimeout(r, 250));
+                        errStreak++;
+                        await new Promise(r => setTimeout(r, Math.min(1200, 200 * errStreak)));
                         continue;
                     }
                     if (cloudMode && !hasMore) {
-                        await new Promise(r => setTimeout(r, 120));
+                        await new Promise(r => setTimeout(r, 100));
                     }
                 }
             } finally {

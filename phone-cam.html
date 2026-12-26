@@ -445,50 +445,113 @@
             }
         }
 
+        let pendingCaptures = [];
+        let flushRunning = false;
+        let localPageCounter = 0;
+
+        function updateSyncBadge() {
+            const sb = document.getElementById('sentBadge');
+            if (sb) {
+                sb.textContent = pendingCaptures.length > 0
+                    ? `Sent: ${sentCount} (${pendingCaptures.length} pending)`
+                    : `Sent: ${sentCount}`;
+            }
+            if (!navigator.onLine) {
+                statusDot.classList.remove('live');
+                statusText.textContent = pendingCaptures.length > 0
+                    ? `Offline — ${pendingCaptures.length} queued`
+                    : 'Offline — waiting for net';
+            } else if (pendingCaptures.length > 0) {
+                statusDot.classList.add('live');
+                statusText.textContent = `Syncing ${pendingCaptures.length} page(s)...`;
+            } else {
+                statusDot.classList.add('live');
+                statusText.textContent = isCloudMode ? 'Synced • Mobile Data Live' : 'Synced • Live';
+            }
+        }
+
+        async function uploadOneCapture(item) {
+            const ctrl = new AbortController();
+            const tid = setTimeout(() => ctrl.abort(), 12000);
+            try {
+                const res = await fetch(`/api/phone-cam/capture/${SESSION_ID}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'image/jpeg',
+                        'X-Capture-Id': item.clientId,
+                        'X-Page-Num': String(item.pageNum)
+                    },
+                    body: item.blob,
+                    signal: ctrl.signal
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return await res.json();
+            } finally {
+                clearTimeout(tid);
+            }
+        }
+
+        async function flushPendingCaptures() {
+            if (flushRunning || pendingCaptures.length === 0) return;
+            flushRunning = true;
+            try {
+                while (pendingCaptures.length > 0) {
+                    if (!navigator.onLine) break;
+                    const item = pendingCaptures[0];
+                    updateSyncBadge();
+                    let ok = false;
+                    for (let attempt = 0; attempt < 3 && !ok; attempt++) {
+                        try {
+                            await uploadOneCapture(item);
+                            ok = true;
+                        } catch {
+                            if (attempt < 2) await new Promise(r => setTimeout(r, 300 * (attempt + 1)));
+                        }
+                    }
+                    if (!ok) break; // keep in queue in exact order until network recovers
+                    pendingCaptures.shift();
+                    sentCount++;
+                    showToast(`✓ Page ${item.pageNum} synced!`);
+                    updateSyncBadge();
+                }
+            } finally {
+                flushRunning = false;
+                updateSyncBadge();
+            }
+        }
+
+        window.addEventListener('online', () => {
+            showToast('Network back — syncing pending pages...');
+            flushPendingCaptures();
+        });
+        window.addEventListener('offline', () => {
+            showToast('Network off — pages will queue safely');
+            updateSyncBadge();
+        });
+        setInterval(() => {
+            if (pendingCaptures.length > 0 && navigator.onLine) flushPendingCaptures();
+        }, 2500);
+
         async function captureAndSend() {
             if (captureBusy || !stream || video.readyState < 2) return;
             captureBusy = true;
-            statusText.textContent = 'Sending page...';
             try {
                 // Fast sharp OCR payload (1800px @ 0.85 ≈ 250-400KB — 3-5x faster on mobile data)
                 const blob = await renderCanvas(1800, 0.85);
-                if (blob) {
-                    let sent = false;
-                    let lastErr = '';
-                    for (let attempt = 0; attempt < 3 && !sent; attempt++) {
-                        try {
-                            const ctrl = new AbortController();
-                            const tid = setTimeout(() => ctrl.abort(), 12000);
-                            const res = await fetch(`/api/phone-cam/capture/${SESSION_ID}`, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'image/jpeg' },
-                                body: blob,
-                                signal: ctrl.signal
-                            }).finally(() => clearTimeout(tid));
-                            if (res.ok) {
-                                sent = true;
-                                sentCount++;
-                                const sb = document.getElementById('sentBadge');
-                                if (sb) sb.textContent = `Sent: ${sentCount}`;
-                                showToast(`✓ Page ${sentCount} sent!`);
-                            } else {
-                                lastErr = `HTTP ${res.status}`;
-                            }
-                        } catch (ex) {
-                            lastErr = ex.message;
-                        }
-                        if (!sent && attempt < 2) {
-                            statusText.textContent = `Retrying (${attempt + 2}/3)...`;
-                            await new Promise(r => setTimeout(r, 250 * (attempt + 1)));
-                        }
-                    }
-                    if (!sent) showToast('Send failed: ' + (lastErr || 'network error'));
+                if (!blob || blob.size < 2048) {
+                    showToast('⚠ Blank/corrupt frame skipped — hold steady');
+                } else {
+                    localPageCounter++;
+                    const clientId = `${Date.now()}_${localPageCounter}_${Math.random().toString(36).slice(2, 7)}`;
+                    pendingCaptures.push({ clientId, pageNum: localPageCounter, blob });
+                    updateSyncBadge();
+                    await flushPendingCaptures();
                 }
             } catch (e) {
-                showToast('Send failed: ' + e.message);
+                showToast('Capture failed: ' + e.message);
             }
-            statusText.textContent = isCloudMode ? 'Mobile Data / Cloud Live' : 'Live Connected';
             captureBusy = false;
+            updateSyncBadge();
         }
 
         async function pollPcTrigger() {
