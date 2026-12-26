@@ -317,11 +317,28 @@
         #masterTable tbody tr#emptyRow {
           display: block !important;
           width: 100% !important;
+          position: static !important;
+          top: auto !important;
+          z-index: auto !important;
+        }
+        #masterTable tbody tr.excel-page-hdr {
+          margin-top: 6px !important;
+        }
+        #masterTable tfoot {
+          position: static !important;
+          bottom: auto !important;
+          z-index: auto !important;
         }
         #masterTable tbody tr.excel-page-hdr td,
         #masterTable tbody tr#emptyRow td {
           display: block !important;
           width: 100% !important;
+        }
+        #masterTable-scroll-wrap,
+        .max-h-\[640px\] {
+          max-height: none !important;
+          overflow-y: visible !important;
+          overflow-x: hidden !important;
         }
         #masterTable tbody tr.excel-page-sub {
           display: flex !important;
