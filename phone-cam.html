@@ -448,6 +448,7 @@
         let pendingCaptures = [];
         let flushRunning = false;
         let localPageCounter = 0;
+        let pcConnected = false;
 
         function updateSyncBadge() {
             const sb = document.getElementById('sentBadge');
@@ -458,17 +459,51 @@
             }
             if (!navigator.onLine) {
                 statusDot.classList.remove('live');
+                statusDot.style.background = '#f59e0b';
                 statusText.textContent = pendingCaptures.length > 0
                     ? `Offline — ${pendingCaptures.length} queued`
                     : 'Offline — waiting for net';
             } else if (pendingCaptures.length > 0) {
-                statusDot.classList.add('live');
+                statusDot.classList.remove('live');
+                statusDot.style.background = '#f59e0b';
                 statusText.textContent = `Syncing ${pendingCaptures.length} page(s)...`;
+            } else if (!pcConnected) {
+                statusDot.classList.remove('live');
+                statusDot.style.background = '#f59e0b';
+                statusText.textContent = 'Waiting for PC...';
             } else {
+                statusDot.style.background = '';
                 statusDot.classList.add('live');
-                statusText.textContent = isCloudMode ? 'Synced • Mobile Data Live' : 'Synced • Live';
+                statusText.textContent = isCloudMode ? 'PC Connected • Live' : 'PC Connected';
             }
         }
+
+        async function pingPcConnection() {
+            if (!navigator.onLine) {
+                pcConnected = false;
+                updateSyncBadge();
+                return;
+            }
+            try {
+                const ctrl = new AbortController();
+                const tid = setTimeout(() => ctrl.abort(), 3000);
+                const r = await fetch(`/api/phone-cam/capture/${SESSION_ID}?ping=phone&t=${Date.now()}`, {
+                    cache: 'no-store',
+                    signal: ctrl.signal
+                }).finally(() => clearTimeout(tid));
+                if (r.ok) {
+                    const info = await r.json();
+                    pcConnected = Boolean(info.pc_connected);
+                } else {
+                    pcConnected = false;
+                }
+            } catch {
+                pcConnected = false;
+            }
+            updateSyncBadge();
+        }
+        setInterval(pingPcConnection, 1500);
+        pingPcConnection();
 
         async function uploadOneCapture(item) {
             const ctrl = new AbortController();
@@ -500,9 +535,10 @@
                     const item = pendingCaptures[0];
                     updateSyncBadge();
                     let ok = false;
+                    let lastAck = null;
                     for (let attempt = 0; attempt < 3 && !ok; attempt++) {
                         try {
-                            await uploadOneCapture(item);
+                            lastAck = await uploadOneCapture(item);
                             ok = true;
                         } catch {
                             if (attempt < 2) await new Promise(r => setTimeout(r, 300 * (attempt + 1)));
@@ -511,7 +547,10 @@
                     if (!ok) break; // keep in queue in exact order until network recovers
                     pendingCaptures.shift();
                     sentCount++;
-                    showToast(`✓ Page ${item.pageNum} synced!`);
+                    if (lastAck && typeof lastAck.pc_connected === 'boolean') {
+                        pcConnected = lastAck.pc_connected;
+                    }
+                    showToast(pcConnected ? `✓ Page ${item.pageNum} synced to PC!` : `Saved page ${item.pageNum} — waiting for PC`);
                     updateSyncBadge();
                 }
             } finally {

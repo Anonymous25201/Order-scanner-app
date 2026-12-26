@@ -10,7 +10,7 @@ export const config = {
 function getSessionBucket(sid) {
   let bucket = globalPhoneCaptures.get(sid);
   if (!bucket) {
-    bucket = { nextSeq: 1, items: [] };
+    bucket = { nextSeq: 1, items: [], lastPcPollTs: 0, lastPhoneTs: 0 };
     globalPhoneCaptures.set(sid, bucket);
   }
   return bucket;
@@ -37,6 +37,24 @@ export default async function handler(req, res) {
   const bucket = getSessionBucket(sid);
 
   if (req.method === "GET") {
+    const now = Date.now();
+    // Phone heartbeat ping: ?ping=phone -> reports whether PC is genuinely polling
+    if (String((req.query && req.query.ping) || "") === "phone") {
+      bucket.lastPhoneTs = now;
+      const last = bucket.items[bucket.items.length - 1];
+      return res.status(200).json({
+        pc_connected: (now - (bucket.lastPcPollTs || 0)) < 4500,
+        latest_seq: last ? last.seq : (bucket.nextSeq - 1),
+        queued: bucket.items.length,
+      });
+    }
+
+    // PC poll/peek -> stamp PC heartbeat and report whether Phone is genuinely connected
+    bucket.lastPcPollTs = now;
+    const phoneConnected = (now - (bucket.lastPhoneTs || 0)) < 4500;
+    res.setHeader("Access-Control-Expose-Headers", "X-Capture-Time, X-Capture-Seq, X-Capture-Remaining, X-Capture-Id, X-Page-Num, X-Phone-Connected");
+    res.setHeader("X-Phone-Connected", phoneConnected ? "1" : "0");
+
     // Sync cursor without clock skew: ?peek=1
     if (String((req.query && req.query.peek) || "") === "1") {
       const last = bucket.items[bucket.items.length - 1];
@@ -44,6 +62,7 @@ export default async function handler(req, res) {
         latest_seq: last ? last.seq : (bucket.nextSeq - 1),
         latest_ts: last ? last.timestamp : 0,
         queued: bucket.items.length,
+        phone_connected: phoneConnected,
       });
     }
 
@@ -67,10 +86,11 @@ export default async function handler(req, res) {
 
     res.setHeader("Content-Type", "image/jpeg");
     res.setHeader("Content-Length", data.buffer.length);
-    res.setHeader("Access-Control-Expose-Headers", "X-Capture-Time, X-Capture-Seq, X-Capture-Remaining, X-Capture-Id, X-Page-Num");
+    res.setHeader("Access-Control-Expose-Headers", "X-Capture-Time, X-Capture-Seq, X-Capture-Remaining, X-Capture-Id, X-Page-Num, X-Phone-Connected");
     res.setHeader("X-Capture-Time", String(data.timestamp));
     res.setHeader("X-Capture-Seq", String(data.seq));
     res.setHeader("X-Capture-Remaining", String(remaining));
+    res.setHeader("X-Phone-Connected", phoneConnected ? "1" : "0");
     if (data.clientId) res.setHeader("X-Capture-Id", String(data.clientId));
     if (data.pageNum) res.setHeader("X-Page-Num", String(data.pageNum));
     return res.status(200).send(data.buffer);
@@ -107,12 +127,19 @@ export default async function handler(req, res) {
     }
 
     const ts = Date.now();
+    bucket.lastPhoneTs = ts;
     const seq = bucket.nextSeq++;
     bucket.items.push({ seq, buffer, timestamp: ts, clientId, pageNum });
     if (bucket.items.length > MAX_QUEUE_PER_SESSION) {
       bucket.items.splice(0, bucket.items.length - MAX_QUEUE_PER_SESSION);
     }
-    return res.status(200).json({ status: "ok", ts, seq, queued: bucket.items.length });
+    return res.status(200).json({
+      status: "ok",
+      ts,
+      seq,
+      queued: bucket.items.length,
+      pc_connected: (ts - (bucket.lastPcPollTs || 0)) < 4500,
+    });
   }
 
   return res.status(405).json({ error: "Method Not Allowed" });

@@ -2438,6 +2438,16 @@ if (isIvCamActive) {
                             signal: ctrl.signal
                         }).finally(() => clearTimeout(tid));
                         errStreak = 0;
+                        // Honest phone connection status from real server heartbeat
+                        const phoneAlive = cRes.headers.get('X-Phone-Connected') === '1';
+                        if (cRes.status === 204) {
+                            const statusOverlay = document.getElementById('camStatusOverlay');
+                            if (statusOverlay && builtInUsbCloudRelay) {
+                                statusOverlay.innerHTML = phoneAlive
+                                    ? `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-circle-check"></i> Phone Connected • Live (${uploadedFiles.length} synced)</span>`
+                                    : `<span class="text-amber-300 font-bold"><i class="fa-solid fa-qrcode"></i> Waiting for Phone to open QR...</span>`;
+                            }
+                        }
                         if (cRes.status === 200) {
                             const seqHeader = parseInt(cRes.headers.get('X-Capture-Seq') || '0', 10);
                             const tsHeader = parseFloat(cRes.headers.get('X-Capture-Time') || '0');
