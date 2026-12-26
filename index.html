@@ -843,6 +843,9 @@
                             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
                             <span>AI</span>
                         </div>
+                        <button type="button" onclick="clearAll()" class="md:hidden w-10 h-10 rounded-xl bg-slate-700/90 hover:bg-rose-900/80 text-rose-300 border border-slate-600 flex items-center justify-center text-sm active:scale-95 transition" aria-label="Reset all" title="Reset / Clear All">
+                            <i class="fa-solid fa-rotate-left"></i>
+                        </button>
                         <button type="button" id="btnMobileHamburger" onclick="toggleMobileMenuDrawer()" class="md:hidden w-10 h-10 rounded-xl bg-slate-700/90 hover:bg-slate-600 text-teal-300 border border-slate-600 flex items-center justify-center text-lg active:scale-95 transition" aria-label="Open menu">
                             <i class="fa-solid fa-bars"></i>
                         </button>
@@ -1861,26 +1864,25 @@
 
         function loadState() {
             try {
+                // Start every fresh page load / refresh cleanly — never restore old scanned rows
+                masterRows = [];
+                pagePadTotals = {};
+                pageSeq = 0;
+                try {
+                    userStorage.removeItem('rows_v1');
+                    userStorage.removeItem('page_pad_totals_v1');
+                } catch {}
                 const dealer = userStorage.getItem('dealer_v1');
                 if (dealer) {
-                    document.getElementById('topDealerInput').value = dealer;
-                    document.getElementById('kpiDealerName').innerText = dealer;
+                    const inp = document.getElementById('topDealerInput');
+                    if (inp) inp.value = dealer;
+                    const kpi = document.getElementById('kpiDealerName');
+                    if (kpi) kpi.innerText = dealer;
                 }
-
-                try {
-                    const savedTotals = JSON.parse(userStorage.getItem('page_pad_totals_v1') || '{}');
-                    if (savedTotals && typeof savedTotals === 'object') pagePadTotals = savedTotals;
-                } catch {}
-
-                const saved = JSON.parse(userStorage.getItem('rows_v1') || '[]');
-                if (Array.isArray(saved) && saved.length > 0) {
-                    masterRows = saved;
-                    renderTable(masterRows);
-                    updateStats();
-                    showToast(`Restored ${saved.length} rows from your last session.`);
-                }
+                renderTable(masterRows);
+                updateStats();
             } catch (e) {
-                console.warn("Could not restore state:", e);
+                console.warn("Could not initialize clean state:", e);
             }
         }
         
@@ -3444,22 +3446,40 @@ if (isIvCamActive) {
             updateQueueBadge();
         }
 
+        function recomputePageSeq() {
+            let maxSeq = 0;
+            uploadedFiles.forEach(f => {
+                if (f.seq && f.seq > maxSeq) maxSeq = f.seq;
+            });
+            masterRows.forEach(r => {
+                const m = String(r.page || '').match(/\d+/);
+                if (m) {
+                    const n = parseInt(m[0], 10);
+                    if (n > maxSeq) maxSeq = n;
+                }
+            });
+            pageSeq = maxSeq;
+        }
+
         function removeFile(id) {
             const fileItem = uploadedFiles.find(f => f.id === id);
             if (fileItem) {
                 const pageLabel = `Page ${fileItem.seq}`;
-                // Remove all rows from masterRows for this page
+                // Remove all rows and pad total for this page so quantities & status reset cleanly
                 masterRows = masterRows.filter(r => r.page !== pageLabel);
+                delete pagePadTotals[pageLabel];
                 if (thumbUrlById[id]) {
                     URL.revokeObjectURL(thumbUrlById[id]);
                     delete thumbUrlById[id];
                 }
-                showToast(`Removed ${pageLabel} and its table rows.`);
+                showToast(`Removed ${pageLabel} and reset its quantities.`);
             }
             uploadedFiles = uploadedFiles.filter(f => f.id !== id);
+            recomputePageSeq();
             renderThumbnails();
             renderTable(masterRows);
             updateStats();
+            if (typeof updateQueueBadge === 'function') updateQueueBadge();
             saveState();
             updateMobileCaptureFab();
             const scanCardWrap = document.getElementById('scannerCardWrap');
@@ -3547,6 +3567,7 @@ if (isIvCamActive) {
             pushUndoState();
             const beforeCount = masterRows.length;
             masterRows = masterRows.filter(r => r.page !== pageLabel);
+            delete pagePadTotals[pageLabel];
             const removedRows = beforeCount - masterRows.length;
 
             // Also remove corresponding file from uploadedFiles if present
@@ -3561,9 +3582,11 @@ if (isIvCamActive) {
                 uploadedFiles = uploadedFiles.filter(f => f.seq !== seq);
             }
 
+            recomputePageSeq();
             renderThumbnails();
             renderTable(masterRows);
             updateStats();
+            if (typeof updateQueueBadge === 'function') updateQueueBadge();
             saveState();
             updateMobileCaptureFab();
             const scanCardWrap = document.getElementById('scannerCardWrap');
@@ -3770,10 +3793,13 @@ if (isIvCamActive) {
             try {
                 localStorage.removeItem(STORAGE_ROWS);
                 localStorage.removeItem(STORAGE_DEALER);
+                userStorage.removeItem('rows_v1');
+                userStorage.removeItem('page_pad_totals_v1');
             } catch (e) {}
             renderThumbnails();
             renderTable(masterRows);
             updateStats();
+            if (typeof updateQueueBadge === 'function') updateQueueBadge();
             updateMobileCaptureFab();
             const scanCardWrap = document.getElementById('scannerCardWrap');
             if (scanCardWrap) {
@@ -3784,6 +3810,8 @@ if (isIvCamActive) {
             document.getElementById('cameraInput').value = '';
             const pdfInp = document.getElementById('pdfInput');
             if (pdfInp) pdfInp.value = '';
+            const zipInp = document.getElementById('zipInput');
+            if (zipInp) zipInp.value = '';
             setStatus('Idle', 'text-slate-400');
             document.getElementById('progressText').innerHTML = '';
             showToast("Cleared all data & comparison images.");
