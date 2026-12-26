@@ -449,13 +449,19 @@
         let flushRunning = false;
         let localPageCounter = 0;
         let pcConnected = false;
+        let pcPageCount = null;
+        let lastResetVersion = null;
 
         function updateSyncBadge() {
             const sb = document.getElementById('sentBadge');
             if (sb) {
-                sb.textContent = pendingCaptures.length > 0
-                    ? `Sent: ${sentCount} (${pendingCaptures.length} pending)`
-                    : `Sent: ${sentCount}`;
+                if (pendingCaptures.length > 0) {
+                    sb.textContent = `Sent: ${sentCount} (${pendingCaptures.length} pending)`;
+                } else if (pcConnected && pcPageCount !== null) {
+                    sb.textContent = `PC: ${pcPageCount}`;
+                } else {
+                    sb.textContent = `Sent: ${sentCount}`;
+                }
             }
             if (!navigator.onLine) {
                 statusDot.classList.remove('live');
@@ -494,6 +500,29 @@
                 if (r.ok) {
                     const info = await r.json();
                     pcConnected = Boolean(info.pc_connected);
+                    if (typeof info.reset_version === 'number') {
+                        if (lastResetVersion !== null && info.reset_version > lastResetVersion) {
+                            sentCount = 0;
+                            localPageCounter = 0;
+                            pendingCaptures = [];
+                            pcPageCount = 0;
+                            showToast('↺ Reset on PC — count back to 0');
+                        }
+                        lastResetVersion = info.reset_version;
+                    }
+                    if (typeof info.pc_page_count === 'number') {
+                        const prevPc = pcPageCount;
+                        pcPageCount = info.pc_page_count;
+                        // If user removed a page on PC, mirror the new count live on phone
+                        if (pcConnected && prevPc !== null && pcPageCount < prevPc && pendingCaptures.length === 0) {
+                            sentCount = pcPageCount;
+                            localPageCounter = pcPageCount;
+                            showToast(pcPageCount === 0 ? 'Cleared on PC — starting from 0' : `Page removed on PC (${pcPageCount} left)`);
+                        } else if (pcConnected && pcPageCount === 0 && sentCount > 0 && pendingCaptures.length === 0) {
+                            sentCount = 0;
+                            localPageCounter = 0;
+                        }
+                    }
                 } else {
                     pcConnected = false;
                 }

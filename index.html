@@ -2431,7 +2431,7 @@ if (isIvCamActive) {
                         const ctrl = new AbortController();
                         const tid = setTimeout(() => ctrl.abort(), cloudMode ? 4500 : 18000);
                         const qs = cloudMode
-                            ? `after=${builtInUsbLastCapSeq}&t=${Date.now()}`
+                            ? `after=${builtInUsbLastCapSeq}&pc_count=${uploadedFiles.length}&t=${Date.now()}`
                             : `since=${builtInUsbLastCapTs}&wait=15`;
                         const cRes = await fetch(`${base}/api/phone-cam/capture/${encodeURIComponent(USER_SESSION_ID)}?${qs}`, {
                             cache: 'no-store',
@@ -3824,6 +3824,12 @@ if (isIvCamActive) {
             pagePadTotals = {};
             pageSeq = 0;
             undoStack.length = 0;
+            if (typeof seenCaptureIds !== 'undefined') seenCaptureIds.clear();
+            // Notify connected phone (No USB Debug mode) to reset its sent counter to 0 as well
+            if (typeof builtInUsbCloudRelay !== 'undefined' && builtInUsbCloudRelay) {
+                const base = isCloudHostedOrigin() ? '' : CLOUD_RELAY_ORIGIN;
+                fetch(`${base}/api/phone-cam/capture/${encodeURIComponent(USER_SESSION_ID)}?reset=1`, { method: 'POST' }).catch(() => {});
+            }
             updateUndoButton();
 
             // Revoke & clear all comparison / thumbnail image URLs

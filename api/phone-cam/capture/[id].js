@@ -10,7 +10,7 @@ export const config = {
 function getSessionBucket(sid) {
   let bucket = globalPhoneCaptures.get(sid);
   if (!bucket) {
-    bucket = { nextSeq: 1, items: [], lastPcPollTs: 0, lastPhoneTs: 0 };
+    bucket = { nextSeq: 1, items: [], lastPcPollTs: 0, lastPhoneTs: 0, pcPageCount: 0, resetVersion: 0 };
     globalPhoneCaptures.set(sid, bucket);
   }
   return bucket;
@@ -38,7 +38,7 @@ export default async function handler(req, res) {
 
   if (req.method === "GET") {
     const now = Date.now();
-    // Phone heartbeat ping: ?ping=phone -> reports whether PC is genuinely polling
+    // Phone heartbeat ping: ?ping=phone -> reports PC connection, live page count, and reset version
     if (String((req.query && req.query.ping) || "") === "phone") {
       bucket.lastPhoneTs = now;
       const last = bucket.items[bucket.items.length - 1];
@@ -46,11 +46,17 @@ export default async function handler(req, res) {
         pc_connected: (now - (bucket.lastPcPollTs || 0)) < 4500,
         latest_seq: last ? last.seq : (bucket.nextSeq - 1),
         queued: bucket.items.length,
+        pc_page_count: bucket.pcPageCount || 0,
+        reset_version: bucket.resetVersion || 0,
       });
     }
 
-    // PC poll/peek -> stamp PC heartbeat and report whether Phone is genuinely connected
+    // PC poll/peek -> stamp PC heartbeat, update live PC page count, report Phone status
     bucket.lastPcPollTs = now;
+    if (req.query && req.query.pc_count !== undefined && req.query.pc_count !== "") {
+      const cnt = parseInt(req.query.pc_count, 10);
+      if (!isNaN(cnt) && cnt >= 0) bucket.pcPageCount = cnt;
+    }
     const phoneConnected = (now - (bucket.lastPhoneTs || 0)) < 4500;
     res.setHeader("Access-Control-Expose-Headers", "X-Capture-Time, X-Capture-Seq, X-Capture-Remaining, X-Capture-Id, X-Page-Num, X-Phone-Connected");
     res.setHeader("X-Phone-Connected", phoneConnected ? "1" : "0");
@@ -97,6 +103,20 @@ export default async function handler(req, res) {
   }
 
   if (req.method === "POST") {
+    // PC Reset signal: ?reset=1 -> clear queue & bump resetVersion so Phone resets to 0
+    if (String((req.query && req.query.reset) || "") === "1") {
+      bucket.items = [];
+      bucket.pcPageCount = 0;
+      bucket.resetVersion = (bucket.resetVersion || 0) + 1;
+      bucket.lastPcPollTs = Date.now();
+      return res.status(200).json({
+        status: "reset",
+        reset_version: bucket.resetVersion,
+        pc_page_count: 0,
+        latest_seq: bucket.nextSeq - 1,
+      });
+    }
+
     const clientId = String(req.headers["x-capture-id"] || "").trim();
     const pageNum = parseInt(req.headers["x-page-num"] || "0", 10) || 0;
 
