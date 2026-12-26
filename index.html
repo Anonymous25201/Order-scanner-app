@@ -2948,10 +2948,11 @@ if (isIvCamActive) {
             renderTable(masterRows);
         }
 
-        function initCatalogDatalist() {
+        function initCatalogDatalist(forceRebuild = false) {
             const dl = document.getElementById('articleCatalogList');
             if (!dl || !window.MASTER_CATALOG_LIST) return;
-            if (dl.children.length > 0) return;
+            if (forceRebuild) dl.innerHTML = '';
+            if (dl.children.length > 0 && !forceRebuild) return;
             const frag = document.createDocumentFragment();
             window.MASTER_CATALOG_LIST.forEach(art => {
                 const opt = document.createElement('option');
@@ -2963,6 +2964,291 @@ if (isIvCamActive) {
             if (badge && window.MASTER_CATALOG_LIST) {
                 badge.innerText = window.MASTER_CATALOG_LIST.length.toLocaleString();
             }
+        }
+
+        // --- CUSTOM MASTER LIST UPLOAD (.csv / .xlsx / .xls) & RE-CHECK ---
+        let _officialCatalogBackup = null;
+
+        function ensureOfficialCatalogBackup() {
+            if (_officialCatalogBackup) return;
+            _officialCatalogBackup = {
+                items: Object.assign({}, window.MASTER_CATALOG_ITEMS || {}),
+                list: Array.isArray(window.MASTER_CATALOG_LIST) ? window.MASTER_CATALOG_LIST.slice() : [],
+                norm: Object.assign({}, window.MASTER_NORM_LOOKUP || {})
+            };
+        }
+
+        function _pickHeaderIndex(headers, patterns) {
+            for (const pat of patterns) {
+                const idx = headers.findIndex(h => pat.test(h));
+                if (idx !== -1) return idx;
+            }
+            return -1;
+        }
+
+        function _splitListCell(val) {
+            if (val === undefined || val === null) return [];
+            const s = String(val).trim().toUpperCase();
+            if (!s || s === '-' || s === 'N/A' || s === 'NULL') return [];
+            return s.split(/[,;\n|]+/).map(x => x.trim()).filter(Boolean);
+        }
+
+        function parseCustomCatalogSheetRows(aoa, fallbackUnit = '') {
+            if (!Array.isArray(aoa) || aoa.length === 0) return {};
+            const parsed = {};
+
+            // Find the header row within the first 10 rows
+            let headerRowIdx = -1;
+            let colArt = -1, colCol = -1, colSz = -1, colCat = -1, colUnit = -1;
+
+            for (let r = 0; r < Math.min(aoa.length, 10); r++) {
+                const row = aoa[r];
+                if (!Array.isArray(row)) continue;
+                const normHeaders = row.map(c => String(c ?? '').trim().toUpperCase().replace(/\s+/g, ' '));
+                const tryArt = _pickHeaderIndex(normHeaders, [
+                    /^(?:ARTICLE|ART)\s*(?:NO|NUM|NUMBER|CODE|NAME|\.)*$/,
+                    /ARTICLE|ART\.?\s*NO|MODEL|ITEM\s*(?:CODE|NO|NAME)/
+                ]);
+                if (tryArt !== -1) {
+                    headerRowIdx = r;
+                    colArt = tryArt;
+                    colCol = _pickHeaderIndex(normHeaders, [/^(?:COLOU?R|SHADE)S?$/, /COLOU?R|SHADE/]);
+                    colSz = _pickHeaderIndex(normHeaders, [/^(?:SIZES?|SIZE\s*RUN|SIZE\s*RANGE)$/, /\bSIZE\b/]);
+                    colCat = _pickHeaderIndex(normHeaders, [/^(?:CATEGORY|CAT|GROUP|SEGMENT)$/, /CATEGORY|GROUP|SEGMENT/]);
+                    colUnit = _pickHeaderIndex(normHeaders, [/^(?:UNIT|C\.?\s*UNIT|SUB[\s\-]*CAT(?:EGORY)?|SC|PLANT|DIVISION|COMPANY)$/, /\bUNIT\b|SUB[\s\-]*CAT|PLANT|DIVISION/]);
+                    break;
+                }
+            }
+
+            // Fallback: no clear header row — assume first non-empty column is Article (skip row 0 only if it looks like a title)
+            let startRow = headerRowIdx + 1;
+            if (colArt === -1) {
+                colArt = 0;
+                colCol = 1;
+                colSz = 2;
+                startRow = 0;
+            }
+
+            for (let r = startRow; r < aoa.length; r++) {
+                const row = aoa[r];
+                if (!Array.isArray(row) || row.length === 0) continue;
+                const rawArt = row[colArt];
+                if (rawArt === undefined || rawArt === null) continue;
+                const art = String(rawArt).trim().toUpperCase();
+                if (!art || art === '-' || /^(?:ARTICLE|ART\.?\s*NO|SR\.?\s*NO|SL\.?\s*NO|ITEM\s*CODE|TOTAL|GRAND\s*TOTAL)$/.test(art)) continue;
+
+                if (!parsed[art]) {
+                    parsed[art] = { a: art, c: '', sc: fallbackUnit, co: [], sz: [] };
+                }
+                const entry = parsed[art];
+
+                if (colCat !== -1 && row[colCat] !== undefined && row[colCat] !== null) {
+                    const cat = String(row[colCat]).trim().toUpperCase();
+                    if (cat && !entry.c) entry.c = cat;
+                }
+                if (colUnit !== -1 && row[colUnit] !== undefined && row[colUnit] !== null) {
+                    const unit = String(row[colUnit]).trim().toUpperCase();
+                    if (unit) entry.sc = unit;
+                }
+                if (colCol !== -1 && row[colCol] !== undefined && row[colCol] !== null) {
+                    _splitListCell(row[colCol]).forEach(co => {
+                        if (!entry.co.includes(co)) entry.co.push(co);
+                    });
+                }
+                if (colSz !== -1 && row[colSz] !== undefined && row[colSz] !== null) {
+                    _splitListCell(row[colSz]).forEach(sz => {
+                        const cleanSz = sz.replace(/\*/g, 'X').replace(/\s+/g, '');
+                        if (cleanSz && !entry.sz.includes(cleanSz)) entry.sz.push(cleanSz);
+                    });
+                }
+            }
+            return parsed;
+        }
+
+        function applyCustomCatalogDelta(customItems, sourceName = 'Custom List') {
+            ensureOfficialCatalogBackup();
+            const merged = Object.assign({}, _officialCatalogBackup.items);
+            let addedCount = 0;
+            let updatedCount = 0;
+
+            for (const [key, incoming] of Object.entries(customItems || {})) {
+                const art = String(key || '').trim().toUpperCase();
+                if (!art) continue;
+                if (merged[art]) {
+                    const base = merged[art];
+                    const coSet = new Set([...(base.co || []), ...(incoming.co || [])]);
+                    const szSet = new Set([...(base.sz || []), ...(incoming.sz || [])]);
+                    merged[art] = {
+                        a: art,
+                        c: incoming.c || base.c || '',
+                        sc: incoming.sc || base.sc || '',
+                        co: Array.from(coSet),
+                        sz: Array.from(szSet)
+                    };
+                    updatedCount++;
+                } else {
+                    merged[art] = {
+                        a: art,
+                        c: incoming.c || '',
+                        sc: incoming.sc || '',
+                        co: Array.isArray(incoming.co) ? incoming.co.slice() : [],
+                        sz: Array.isArray(incoming.sz) ? incoming.sz.slice() : []
+                    };
+                    addedCount++;
+                }
+            }
+
+            window.MASTER_CATALOG_ITEMS = merged;
+            window.MASTER_CATALOG_LIST = Object.keys(merged).sort();
+            const newNorm = Object.assign({}, _officialCatalogBackup.norm);
+            for (const art of window.MASTER_CATALOG_LIST) {
+                const normKey = art.replace(/[^A-Z0-9]/g, '');
+                if (normKey) newNorm[normKey] = art;
+            }
+            window.MASTER_NORM_LOOKUP = newNorm;
+
+            initCatalogDatalist(true);
+
+            const statusEl = document.getElementById('masterListStatus');
+            if (statusEl) {
+                const totalCustom = addedCount + updatedCount;
+                statusEl.innerHTML = `<span class="text-emerald-400 font-semibold"><i class="fa-solid fa-circle-check"></i> ${escapeHtml(sourceName)}</span>: ${totalCustom.toLocaleString()} row(s) (${addedCount} new, ${updatedCount} updated) &bull; <button type="button" onclick="resetToOfficialCatalog()" class="text-amber-300 underline hover:text-amber-200 font-bold">Reset</button>`;
+            }
+            return { addedCount, updatedCount, totalCount: addedCount + updatedCount };
+        }
+
+        function resetToOfficialCatalog() {
+            if (_officialCatalogBackup) {
+                window.MASTER_CATALOG_ITEMS = Object.assign({}, _officialCatalogBackup.items);
+                window.MASTER_CATALOG_LIST = _officialCatalogBackup.list.slice();
+                window.MASTER_NORM_LOOKUP = Object.assign({}, _officialCatalogBackup.norm);
+            }
+            try { localStorage.removeItem('order_scanner_custom_catalog'); } catch (_) {}
+            const fileInput = document.getElementById('masterListInput');
+            if (fileInput) fileInput.value = '';
+            const statusEl = document.getElementById('masterListStatus');
+            if (statusEl) statusEl.textContent = 'Official catalog active';
+            initCatalogDatalist(true);
+            showToast('Restored official master catalog');
+            if (typeof masterRows !== 'undefined' && masterRows.length > 0) {
+                rematchAllRows();
+            } else {
+                renderTable(masterRows);
+            }
+        }
+
+        async function handleMasterListUpload(event) {
+            const file = event && event.target && event.target.files ? event.target.files[0] : null;
+            if (!file) return;
+            const statusEl = document.getElementById('masterListStatus');
+            if (statusEl) statusEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin text-teal-400"></i> Reading ${escapeHtml(file.name)}...`;
+
+            try {
+                if (typeof XLSX === 'undefined') {
+                    throw new Error('Excel reader (SheetJS) is not loaded yet.');
+                }
+                const buf = await file.arrayBuffer();
+                const wb = XLSX.read(buf, { type: 'array' });
+                const combined = {};
+
+                for (const sheetName of wb.SheetNames) {
+                    const ws = wb.Sheets[sheetName];
+                    if (!ws) continue;
+                    const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+                    const sheetItems = parseCustomCatalogSheetRows(aoa, wb.SheetNames.length > 1 ? String(sheetName).trim().toUpperCase() : '');
+                    for (const [art, info] of Object.entries(sheetItems)) {
+                        if (!combined[art]) {
+                            combined[art] = info;
+                        } else {
+                            const tgt = combined[art];
+                            if (!tgt.c && info.c) tgt.c = info.c;
+                            if (info.sc) tgt.sc = info.sc;
+                            info.co.forEach(co => { if (!tgt.co.includes(co)) tgt.co.push(co); });
+                            info.sz.forEach(sz => { if (!tgt.sz.includes(sz)) tgt.sz.push(sz); });
+                        }
+                    }
+                }
+
+                const keys = Object.keys(combined);
+                if (keys.length === 0) {
+                    if (statusEl) statusEl.innerHTML = `<span class="text-amber-400">No articles found in ${escapeHtml(file.name)}</span>`;
+                    showToast(`No valid article rows found in ${file.name}`);
+                    return;
+                }
+
+                const res = applyCustomCatalogDelta(combined, file.name);
+
+                // Ensure catalog matching is enabled so user immediately sees matches
+                const toggle = document.getElementById('matchCatalogToggle');
+                if (toggle && !toggle.checked) {
+                    toggle.checked = true;
+                    localStorage.setItem('order_scanner_match_catalog', 'true');
+                }
+
+                showToast(`✓ Custom list loaded: ${res.totalCount.toLocaleString()} articles (${res.addedCount} new, ${res.updatedCount} updated)`);
+                if (masterRows.length > 0) {
+                    rematchAllRows();
+                } else {
+                    renderTable(masterRows);
+                }
+            } catch (err) {
+                console.error('Custom list upload failed:', err);
+                if (statusEl) statusEl.innerHTML = `<span class="text-rose-400">Error: ${escapeHtml(err.message)}</span>`;
+                showToast(`Failed to load custom list: ${err.message}`);
+            } finally {
+                if (event && event.target) event.target.value = '';
+            }
+        }
+
+        function rematchAllRows() {
+            if (!Array.isArray(masterRows) || masterRows.length === 0) {
+                showToast('No order rows to re-check yet.');
+                return;
+            }
+            const catalogOn = isCatalogMatchEnabled();
+            let matchedCount = 0;
+            let updatedCount = 0;
+
+            masterRows.forEach(row => {
+                if (!row) return;
+                const oldArt = String(row.article || '').trim().toUpperCase();
+                const oldCol = String(row.colour || '').trim().toUpperCase();
+
+                let newArt = oldArt;
+                if (catalogOn && oldArt && oldArt !== '-') {
+                    const norm = normalizeArticleName(oldArt);
+                    if (norm) newArt = norm;
+                    if (window.resolveCatalogArticleWithSize && newArt && row.size && row.size !== '-') {
+                        const sized = window.resolveCatalogArticleWithSize(newArt, row.size);
+                        if (sized) newArt = sized;
+                    }
+                }
+
+                let newCol = oldCol;
+                if (catalogOn && newArt && newCol && newCol !== '-' && window.matchCatalogColor) {
+                    const mCol = window.matchCatalogColor(newArt, expandColourValue(newCol));
+                    if (mCol) newCol = mCol;
+                }
+
+                if (newArt !== oldArt || newCol !== oldCol) {
+                    row.article = newArt;
+                    row.colour = newCol;
+                    updatedCount++;
+                }
+
+                if (window.MASTER_CATALOG_ITEMS && newArt) {
+                    const exact = window.MASTER_CATALOG_ITEMS[newArt];
+                    const resolved = !exact && window.matchCatalogArticle ? window.matchCatalogArticle(newArt) : null;
+                    if (exact || (resolved && window.MASTER_CATALOG_ITEMS[resolved])) {
+                        matchedCount++;
+                    }
+                }
+            });
+
+            renderTable(masterRows);
+            updateStats();
+            saveState();
+            showToast(`✓ Re-checked ${masterRows.length} row(s): ${matchedCount} matched, ${updatedCount} updated.`);
         }
 
         // --- UPPERCASE ARTICLE & MISSING DASH NORMALIZATION ---
