@@ -1934,10 +1934,23 @@
             modal.classList.toggle('hidden');
 
             if (isOpening) {
-                await startCameraStream();
+                if (builtInUsbActive && builtInUsbCloudRelay) {
+                    const statusOverlay = document.getElementById('camStatusOverlay');
+                    if (statusOverlay) statusOverlay.innerHTML = `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-circle-check"></i> Phone QR Live Syncing</span> — Snap on phone anytime!`;
+                    pollUsbPhoneCaptures();
+                } else {
+                    await startCameraStream();
+                }
             } else {
-                stopBuiltInUsbPhone();
-                stopCameraStream();
+                // Keep Wireless QR (No USB Debug) syncing in the background when user presses Done!
+                // That way pages snapped on the phone keep appearing live in the Excel table.
+                if (builtInUsbCloudRelay && builtInUsbActive) {
+                    stopCameraStream();
+                    showToast('✓ Phone QR stays connected in background — pages will keep syncing live!');
+                } else {
+                    stopBuiltInUsbPhone();
+                    stopCameraStream();
+                }
             }
         }
 
@@ -2538,9 +2551,11 @@ if (isIvCamActive) {
             }
         }
 
+        let qrCursorInitialized = false;
+
         async function connectHttpsQrPhone() {
             const statusOverlay = document.getElementById('camStatusOverlay');
-            if (statusOverlay) statusOverlay.innerHTML = `<span class="text-emerald-300 font-bold">Preparing Wireless QR link (works on any Wi-Fi or Mobile Data)...</span>`;
+            if (statusOverlay) statusOverlay.innerHTML = `<span class="text-emerald-300 font-bold">Connecting Wireless QR (works on any Wi-Fi or Mobile Data)...</span>`;
             try {
                 const tunnelUrl = isCloudHostedOrigin() ? window.location.origin : CLOUD_RELAY_ORIGIN;
                 const phoneCamUrl = `${tunnelUrl}/phone-cam?session=${encodeURIComponent(USER_SESSION_ID)}`;
@@ -2553,7 +2568,7 @@ if (isIvCamActive) {
                 if (sessEl) sessEl.innerText = USER_SESSION_ID;
                 if (linkEl) { linkEl.href = phoneCamUrl; linkEl.innerText = phoneCamUrl; }
                 if (infoEl) {
-                    infoEl.innerText = 'Scan QR with any iPhone or Android camera — Works on Wi-Fi or Mobile Data (No USB Debugging needed)!';
+                    infoEl.innerText = 'Scan QR with any iPhone or Android camera — stays connected even after pressing Done!';
                 }
                 if (qrEl) {
                     const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=${encodeURIComponent(phoneCamUrl)}`;
@@ -2565,11 +2580,16 @@ if (isIvCamActive) {
                     activeStream.getTracks().forEach(t => t.stop());
                     activeStream = null;
                 }
+                const relayBase = isCloudHostedOrigin() ? '' : CLOUD_RELAY_ORIGIN;
+                const wasAlreadyInitialized = qrCursorInitialized;
+                // Only sync cursor on the VERY FIRST connect so reconnecting NEVER skips pending/unsynced pages!
+                if (!qrCursorInitialized) {
+                    await syncCaptureCursor(relayBase, true);
+                    qrCursorInitialized = true;
+                }
                 builtInUsbActive = true;
                 builtInUsbCloudRelay = true;
                 builtInUsbLastFrameTs = 0;
-                const relayBase = isCloudHostedOrigin() ? '' : CLOUD_RELAY_ORIGIN;
-                await syncCaptureCursor(relayBase, true);
 
                 const video = document.getElementById('scannerVideo');
                 const img = document.getElementById('usbPhoneBridgeImg');
@@ -2578,9 +2598,15 @@ if (isIvCamActive) {
                     img.src = '';
                     img.classList.add('hidden');
                 }
-                if (statusOverlay) statusOverlay.innerHTML = `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-qrcode"></i> Wireless QR Ready (Fast Queue)</span> — Snap on phone to appear here instantly!`;
+                if (statusOverlay) {
+                    statusOverlay.innerHTML = wasAlreadyInitialized
+                        ? `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-rotate"></i> Reconnected — syncing any pending pages...</span>`
+                        : `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-qrcode"></i> Wireless QR Ready</span> — Snap on phone to sync live!`;
+                }
                 updateQueueBadge();
-                showToast('✓ Wireless QR ready! Every page snapped on phone appears here instantly.');
+                showToast(wasAlreadyInitialized
+                    ? '✓ Reconnected! Checking for pending pages from Phone...'
+                    : '✓ Wireless QR ready! Stays connected even after pressing Done.');
                 pollUsbPhoneCaptures();
             } catch (e) {
                 const msg = `Could not start Wireless QR (${e.message || 'error'}).`;
